@@ -1,6 +1,6 @@
 import { ulid } from '@kylrix/protocol'
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUp, Clock, FileSpreadsheet, Loader2, Plus, Sparkles, X } from 'lucide-react'
+import { ArrowUp, Clock, FileSpreadsheet, Loader2, Plus, X } from 'lucide-react'
 import { ObjectHistoryControls } from '../sidebar/ObjectHistoryControls'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { useNativeSidebar, useSidebarPanel } from '../sidebar/NativeSidebar'
@@ -21,7 +21,6 @@ import {
 import { DateTimePickerLayer } from '../sidebar/SidebarPickers'
 import type { DateTimePickerMessage } from '../sidebar/SidebarPickers'
 import { MarkdownEditor } from '../markdown/MarkdownEditor'
-import { MarkdownContent } from '../markdown/MarkdownContent'
 import { UpgradeSidebar } from '../settings/UpgradeSidebar'
 import { FormOptionEditor } from './FormOptionEditor'
 import { FormAnswerControl } from './FormAnswerControl'
@@ -240,7 +239,6 @@ function FormComposerContent({
   )
   const [closesAt, setClosesAt] = useState<string | null>(editForm?.closesAt ?? null)
   const [aiAllowed, setAiAllowed] = useState<boolean | null>(null)
-  const [aiMode, setAiMode] = useState(true)
   const [upgradeOpen, setUpgradeOpen] = useState(false)
   const [aiPrompt, setAiPrompt] = useState('')
   const [aiBusy, setAiBusy] = useState(false)
@@ -654,10 +652,6 @@ function FormComposerContent({
     setFields((rows) => rows.filter((row) => row.key !== key))
   }
 
-  const toggleAiMode = (next: boolean) => {
-    setAiMode(next)
-  }
-
   const sendAiPrompt = async () => {
     if (aiBusy) return
     const prompt = aiPrompt.trim()
@@ -731,7 +725,6 @@ function FormComposerContent({
         setAiNote(null)
         setAiIssues([])
         setAiReply(null)
-        setAiMode(false)
         return
       }
       setTitle(result.draft.title)
@@ -777,7 +770,6 @@ function FormComposerContent({
       setAiNote(null)
       setAiIssues([])
       setAiReply(null)
-      setAiMode(false)
     } finally {
       setAiBusy(false)
     }
@@ -816,52 +808,39 @@ function FormComposerContent({
         </div>
       }
       footer={
-        aiMode ? (
-          <div className="flex flex-col gap-2.5">
-            <div className="flex items-end gap-2 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-2 transition-colors focus-within:border-[#6366F1]/60">
-              <textarea
-                value={aiPrompt}
-                onChange={(event) => setAiPrompt(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' && !event.shiftKey) {
-                    event.preventDefault()
-                    void sendAiPrompt()
-                  }
-                }}
-                rows={1}
-                maxLength={1_500}
-                disabled={aiBusy}
-                placeholder="Describe your form or ask for a change…"
-                aria-label="AI form prompt"
-                className="max-h-24 min-h-[38px] flex-1 resize-none bg-transparent px-1.5 py-2 text-xs leading-5 text-white outline-none placeholder:text-white disabled:opacity-60"
-              />
-              <button
-                type="button"
-                onClick={() => void sendAiPrompt()}
-                disabled={aiBusy || !aiPrompt.trim()}
-                aria-label="Update form with Sidekick"
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#6366F1] bg-[#6366F1] text-white transition-colors hover:bg-[#5254E8] disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                {aiBusy ? <Loader2 size={14} className="animate-spin" /> : <ArrowUp size={15} />}
-              </button>
-            </div>
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-              <span className="font-mono text-[10px] text-white">
-                {aiBusy
-                  ? 'Updating form…'
-                  : `${validFields.length} ${validFields.length === 1 ? 'question' : 'questions'}`}
-              </span>
-              <span className="font-mono text-[10px] text-white">
-                {title.trim() || description.trim() || validFields.length > 0
-                  ? 'Saved automatically'
-                  : 'Changes save automatically'}
-              </span>
-            </div>
+        <div className="flex flex-col gap-2.5">
+          <div className="flex items-end gap-2 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-2 transition-colors focus-within:border-[#6366F1]/60">
+            <textarea
+              value={aiPrompt}
+              onChange={(event) => setAiPrompt(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && !event.shiftKey) {
+                  event.preventDefault()
+                  void sendAiPrompt()
+                }
+              }}
+              rows={1}
+              maxLength={1_500}
+              disabled={aiBusy}
+              placeholder="Describe your form or ask for a change…"
+              aria-label="AI form prompt"
+              className="max-h-24 min-h-[38px] flex-1 resize-none bg-transparent px-1.5 py-2 text-xs leading-5 text-white outline-none placeholder:text-white disabled:opacity-60"
+            />
+            <button
+              type="button"
+              onClick={() => void sendAiPrompt()}
+              disabled={aiBusy || !aiPrompt.trim()}
+              aria-label="Update form with Sidekick"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#6366F1] bg-[#6366F1] text-white transition-colors hover:bg-[#5254E8] disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              {aiBusy ? <Loader2 size={14} className="animate-spin" /> : <ArrowUp size={15} />}
+            </button>
           </div>
-        ) : (
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <span className="font-mono text-[10px] text-white">
-              {validFields.length} {validFields.length === 1 ? 'question' : 'questions'}
+              {aiBusy
+                ? 'Updating form…'
+                : `${validFields.length} ${validFields.length === 1 ? 'question' : 'questions'}`}
             </span>
             <span className="font-mono text-[10px] text-white">
               {title.trim() || description.trim() || validFields.length > 0
@@ -869,7 +848,7 @@ function FormComposerContent({
                 : 'Changes save automatically'}
             </span>
           </div>
-        )
+        </div>
       }
     >
       <UpgradeSidebar open={upgradeOpen} onClose={() => setUpgradeOpen(false)} />
@@ -879,343 +858,234 @@ function FormComposerContent({
         }}
         className="flex flex-col gap-4"
       >
-        <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#6366F1]/35 bg-[#6366F1]/10 p-3">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[#6366F1]/35 bg-[#6366F1]/15 text-white">
-              <Sparkles size={14} />
-            </span>
-            <div className="min-w-0">
-              <p className="text-xs font-bold text-white">{editing ? 'Edit with Sidekick' : 'Create with Sidekick'}</p>
-              <p className="mt-0.5 text-[11px] leading-5 text-white">
-                {aiMode
-                  ? editing
-                    ? 'Prompt to update this form, or use the manual builder.'
-                    : 'Prompt to build and refine the form.'
-                  : 'Use the manual builder below.'}
-              </p>
-            </div>
+        <SidebarTitleField
+          value={title}
+          onChange={setTitle}
+          maxLength={TITLE_LIMITS.form}
+          placeholder="Form title"
+          label="Title"
+        />
+
+        <div className="flex flex-col gap-2">
+          <SidebarLabel>Description</SidebarLabel>
+          <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-4 py-2 transition-colors focus-within:border-[#6366F1]/50">
+            <MarkdownEditor
+              value={description}
+              onChange={setDescription}
+              placeholder="Context people see before they start"
+              minHeight={96}
+            />
           </div>
-          <SettingsSwitch
-            checked={aiMode}
-            onChange={toggleAiMode}
-            label={editing ? 'Edit with Sidekick' : 'Create with Sidekick'}
-          />
         </div>
 
-        {aiMode ? (
-          <div className="flex flex-col gap-3">
-            <div className="flex items-center justify-between gap-2">
-              <SidebarLabel>Live form preview</SidebarLabel>
-              <span className="inline-flex items-center gap-1.5 font-mono text-[10px] text-white">
-                {aiBusy && <Loader2 size={11} className="animate-spin" />}
-                {aiBusy ? 'Updating…' : `${validFields.length} ${validFields.length === 1 ? 'question' : 'questions'}`}
-              </span>
+        <div className="flex flex-col gap-2.5 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-white">Poll mode</p>
+              <p className="mt-0.5 text-[11px] leading-5 text-white">
+                Ask single-choice questions and gather votes.
+              </p>
             </div>
-
-            <div className="rounded-[24px] border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3">
-              {title.trim() || description.trim() || validFields.length > 0 ? (
-                <div className="ob-depth-card rounded-[20px] border border-[var(--ob-border)] bg-[var(--ob-surface)] p-4">
-                  <div className="mb-2 flex flex-wrap items-center gap-1.5">
-                    <span className="ob-depth-chip inline-flex items-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-white">
-                      {isPoll ? 'Poll' : 'Form'}
-                    </span>
-                    {isPoll && pollPublicVotes && (
-                      <span className="ob-depth-chip inline-flex items-center rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-white">
-                        Public votes
-                      </span>
-                    )}
-                  </div>
-                  <h3 className="text-lg leading-tight font-black text-white [font-family:var(--font-display)]">
-                    {title.trim() || 'Untitled form'}
-                  </h3>
-                  {description.trim() ? (
-                    <MarkdownContent content={description} className="mt-1.5 text-xs" />
-                  ) : (
-                    <p className="mt-1.5 text-xs leading-5 text-white">
-                      Add a description in your prompt if respondents need context.
-                    </p>
-                  )}
-                  <div className="mt-4 flex flex-col gap-3">
-                    {validFields.map((field, index) => (
-                      <div key={field.id} className="flex flex-col gap-1.5">
-                        <span className="text-xs font-bold text-white">
-                          {index + 1}. {field.label}
-                          {field.required && <span className="ml-1 text-white">*</span>}
-                        </span>
-                        <FormAnswerControl
-                          field={field}
-                          value=""
-                          onChange={() => {}}
-                          disabled
-                        />
-                      </div>
-                    ))}
-                    {validFields.length === 0 && (
-                      <p className="rounded-xl border border-dashed border-[var(--ob-border-strong)] bg-[var(--ob-canvas)] px-3 py-5 text-center text-xs text-white">
-                        Ask for questions in the prompt bar to add them here.
-                      </p>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    disabled
-                    className="mt-4 w-full rounded-xl bg-[#6366F1] px-4 py-2.5 text-sm font-extrabold text-white"
-                  >
-                    {isPoll ? 'Submit vote' : 'Submit'}
-                  </button>
-                  <p className="mt-2 flex items-center justify-center gap-1 font-mono text-[10px] text-white">
-                    <Sparkles size={10} /> Live draft preview
-                  </p>
-                </div>
-              ) : (
-                <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
-                  <span className="flex h-10 w-10 items-center justify-center rounded-2xl border border-[#6366F1]/35 bg-[#6366F1]/15 text-white">
-                    <Sparkles size={18} />
-                  </span>
-                  <p className="text-sm font-bold text-white">Your form will appear here</p>
-                  <p className="max-w-xs text-xs leading-5 text-white">
-                    Describe the form or poll you want in the prompt bar below. Every prompt updates
-                    this preview progressively.
-                  </p>
-                </div>
-              )}
-            </div>
-
-            {(aiMessages.length > 0 || aiNote || aiIssues.length > 0) && (
-              <div className="flex flex-col gap-2 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3">
-                {aiMessages.slice(-4).map((message, index) => (
-                  <p key={`${message.role}-${index}`} className="text-[11px] leading-5 text-white">
-                    <span className="mr-1.5 font-mono text-[9px] font-bold uppercase tracking-wider text-white">
-                      {message.role === 'user' ? 'You' : 'AI'}
-                    </span>
-                    {message.text}
-                  </p>
-                ))}
-                {aiReply && aiMessages.length === 0 && (
-                  <p className="text-[11px] leading-5 text-white">{aiReply}</p>
-                )}
-                {aiNote && (
-                  <p className="border-t border-[var(--ob-border)] pt-2 text-[11px] leading-5 text-white">
-                    {aiNote}
-                  </p>
-                )}
-                {aiIssues.length > 0 && (
-                  <ul className="flex flex-col gap-1 border-t border-[var(--ob-border)] pt-2">
-                    {aiIssues.slice(0, 5).map((issue) => (
-                      <li key={issue} className="text-[11px] leading-4 text-white">
-                        • {issue}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            )}
-
+            <SettingsSwitch checked={isPoll} onChange={togglePoll} label="Poll mode" />
           </div>
-        ) : (
-          <>
-          <SidebarTitleField
-            value={title}
-            onChange={setTitle}
-            maxLength={TITLE_LIMITS.form}
-            placeholder="Form title"
-            label="Title"
-          />
-
-          <div className="flex flex-col gap-2">
-            <SidebarLabel>Description</SidebarLabel>
-            <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-4 py-2 transition-colors focus-within:border-[#6366F1]/50">
-              <MarkdownEditor
-                value={description}
-                onChange={setDescription}
-                placeholder="Context people see before they start"
-                minHeight={96}
-              />
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-2.5 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3">
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-xs font-bold text-white">Poll mode</p>
-                <p className="mt-0.5 text-[11px] leading-5 text-white">
-                  Ask single-choice questions and gather votes.
-                </p>
-              </div>
-              <SettingsSwitch checked={isPoll} onChange={togglePoll} label="Poll mode" />
-            </div>
-            {isPoll && (
-              <div className="flex items-center justify-between gap-3 border-t border-[var(--ob-border)] pt-2.5">
-                <div className="min-w-0">
-                  <p className="text-xs font-bold text-white">Make poll votes public</p>
-                  <p className="mt-0.5 text-[11px] leading-5 text-white">
-                    Voters see vote counts for each option after voting.
-                  </p>
-                </div>
-                <SettingsSwitch
-                  checked={pollPublicVotes}
-                  onChange={setPollPublicVotes}
-                  label="Make poll votes public"
-                />
-              </div>
-            )}
-          </div>
-
-          <div className="flex flex-col gap-2.5 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3">
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-xs font-bold text-white">Allow response editing</p>
-                <p className="mt-0.5 text-[11px] leading-5 text-white">
-                  Respondents can reopen and update the response they submitted.
-                </p>
-              </div>
-              <SettingsSwitch
-                checked={allowResponseEdit}
-                onChange={setAllowResponseEdit}
-                label="Allow response editing"
-              />
-            </div>
+          {isPoll && (
             <div className="flex items-center justify-between gap-3 border-t border-[var(--ob-border)] pt-2.5">
               <div className="min-w-0">
-                <p className="text-xs font-bold text-white">Allow multiple responses</p>
+                <p className="text-xs font-bold text-white">Make poll votes public</p>
                 <p className="mt-0.5 text-[11px] leading-5 text-white">
-                  Let the same person submit more than one response.
+                  Voters see vote counts for each option after voting.
                 </p>
               </div>
               <SettingsSwitch
-                checked={allowMultipleSubmissions}
-                onChange={setAllowMultipleSubmissions}
-                label="Allow multiple responses"
+                checked={pollPublicVotes}
+                onChange={setPollPublicVotes}
+                label="Make poll votes public"
               />
             </div>
-            <div className="border-t border-[var(--ob-border)] pt-2.5">
-              <button
-                type="button"
-                onClick={openClosurePicker}
-                className="flex w-full items-center justify-between gap-3 text-left"
-                aria-label="Set closure date"
-              >
-                <div className="min-w-0 flex-1">
-                  <p className="text-xs font-bold text-white">Closure date</p>
-                  <p className="mt-0.5 text-[11px] leading-5 text-white">
-                    {closesAt
-                      ? `Closes ${formatClosureDate(closesAt)}`
-                      : 'No closing date. Responses stay open until you close it.'}
-                  </p>
-                </div>
-                <span className="flex shrink-0 items-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 py-1.5 text-[11px] font-bold text-white">
-                  <Clock size={12} />
-                  {closesAt ? 'Change' : 'Set date'}
-                </span>
-              </button>
+          )}
+        </div>
+
+        <div className="flex flex-col gap-2.5 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-white">Allow response editing</p>
+              <p className="mt-0.5 text-[11px] leading-5 text-white">
+                Respondents can reopen and update the response they submitted.
+              </p>
             </div>
+            <SettingsSwitch
+              checked={allowResponseEdit}
+              onChange={setAllowResponseEdit}
+              label="Allow response editing"
+            />
           </div>
-
-          <div className="flex flex-col gap-3">
-            <div className="flex items-center justify-between gap-2">
-              <SidebarLabel>Questions</SidebarLabel>
-              <button
-                type="button"
-                onClick={() => setFields((rows) => [...rows, emptyDraftField(isPoll)])}
-                className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2.5 py-1.5 text-[11px] font-bold text-white transition-colors hover:border-[var(--ob-border-strong)]"
-              >
-                <Plus size={12} /> Add question
-              </button>
+          <div className="flex items-center justify-between gap-3 border-t border-[var(--ob-border)] pt-2.5">
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-white">Allow multiple responses</p>
+              <p className="mt-0.5 text-[11px] leading-5 text-white">
+                Let the same person submit more than one response.
+              </p>
             </div>
-
-            {fields.length === 0 ? (
-              <button
-                type="button"
-                onClick={() => setFields([emptyDraftField(isPoll)])}
-                className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-[var(--ob-border-strong)] bg-[var(--ob-canvas)] px-4 py-8 text-center text-xs text-white transition-colors hover:border-[#6366F1]/60"
-              >
-                <Plus size={18} />
-                Add your first question
-              </button>
-            ) : (
-              <div className="flex flex-col gap-2.5">
-                {fields.map((field, index) => (
-                  <div
-                    key={field.key}
-                    className="flex flex-col gap-2.5 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3"
-                  >
-                    <div className="flex items-center gap-2">
-                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-[#6366F1]/30 bg-[#6366F1]/15 font-mono text-[10px] font-bold text-white">
-                        {index + 1}
-                      </span>
-                      <input
-                        value={field.label}
-                        onChange={(event) => updateField(field.key, { label: event.target.value })}
-                        placeholder="Question"
-                        aria-label={`Question ${index + 1}`}
-                        maxLength={200}
-                        className={`${SIDEBAR_INPUT_NESTED} min-w-0 flex-1`}
-                      />
-                      <button
-                        type="button"
-                        aria-label="Remove question"
-                        onClick={() => removeField(field.key)}
-                        className="rounded-lg border border-transparent p-1.5 text-white transition-colors hover:border-[var(--ob-border-strong)]"
-                      >
-                        <X size={14} />
-                      </button>
-                    </div>
-
-                    <div className="flex flex-col gap-2 pl-8 sm:flex-row sm:items-center sm:gap-3">
-                      <SidebarChoiceButton
-                        value={fieldTypeLabel(field.type)}
-                        ariaLabel={`Question ${index + 1} type`}
-                        onClick={() =>
-                          openChoice({
-                            title: `Question ${index + 1} type`,
-                            subtitle: 'Choose how people answer this question',
-                            options: fieldTypeOptions,
-                            value: field.type,
-                            accent: '#6366F1',
-                            onSelect: (type) => {
-                              const nextType = normalizeFieldType(type, isPoll)
-                              updateField(field.key, {
-                                type: nextType,
-                                options:
-                                  CHOICE_TYPES.has(nextType) && field.options.length === 0
-                                    ? ['', '']
-                                    : field.options,
-                              })
-                            },
-                          })
-                        }
-                        className="sm:w-auto sm:min-w-[170px]"
-                      />
-                      <div className="flex shrink-0 items-center gap-2 text-xs text-white">
-                        <span>Required</span>
-                        <SettingsSwitch
-                          checked={field.required}
-                          onChange={(next) => updateField(field.key, { required: next })}
-                          label="Required question"
-                        />
-                      </div>
-                    </div>
-
-                    {CHOICE_TYPES.has(field.type) && (
-                      <FormOptionEditor
-                        value={field.options}
-                        onChange={(options) => updateField(field.key, { options })}
-                        className="pl-0 sm:pl-8"
-                      />
-                    )}
-                  </div>
-                ))}
+            <SettingsSwitch
+              checked={allowMultipleSubmissions}
+              onChange={setAllowMultipleSubmissions}
+              label="Allow multiple responses"
+            />
+          </div>
+          <div className="border-t border-[var(--ob-border)] pt-2.5">
+            <button
+              type="button"
+              onClick={openClosurePicker}
+              className="flex w-full items-center justify-between gap-3 text-left"
+              aria-label="Set closure date"
+            >
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-bold text-white">Closure date</p>
+                <p className="mt-0.5 text-[11px] leading-5 text-white">
+                  {closesAt
+                    ? `Closes ${formatClosureDate(closesAt)}`
+                    : 'No closing date. Responses stay open until you close it.'}
+                </p>
               </div>
-            )}
-            <p className="text-[11px] leading-5 text-white">
-              {isPoll
-                ? 'New polls start as drafts. Publish and share a link when you are ready.'
-                : 'New forms start as drafts. Publish and share a link when you are ready.'}
-            </p>
+              <span className="flex shrink-0 items-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 py-1.5 text-[11px] font-bold text-white">
+                <Clock size={12} />
+                {closesAt ? 'Change' : 'Set date'}
+              </span>
+            </button>
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-2">
+            <SidebarLabel>Questions</SidebarLabel>
+            <button
+              type="button"
+              onClick={() => setFields((rows) => [...rows, emptyDraftField(isPoll)])}
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2.5 py-1.5 text-[11px] font-bold text-white transition-colors hover:border-[var(--ob-border-strong)]"
+            >
+              <Plus size={12} /> Add question
+            </button>
           </div>
 
+          {fields.length === 0 ? (
+            <button
+              type="button"
+              onClick={() => setFields([emptyDraftField(isPoll)])}
+              className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-[var(--ob-border-strong)] bg-[var(--ob-canvas)] px-4 py-8 text-center text-xs text-white transition-colors hover:border-[#6366F1]/60"
+            >
+              <Plus size={18} />
+              Add your first question
+            </button>
+          ) : (
+            <div className="flex flex-col gap-2.5">
+              {fields.map((field, index) => (
+                <div
+                  key={field.key}
+                  className="flex flex-col gap-2.5 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3"
+                >
+                  <div className="flex items-center gap-2">
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-[#6366F1]/30 bg-[#6366F1]/15 font-mono text-[10px] font-bold text-white">
+                      {index + 1}
+                    </span>
+                    <input
+                      value={field.label}
+                      onChange={(event) => updateField(field.key, { label: event.target.value })}
+                      placeholder="Question"
+                      aria-label={`Question ${index + 1}`}
+                      maxLength={200}
+                      className={`${SIDEBAR_INPUT_NESTED} min-w-0 flex-1`}
+                    />
+                    <button
+                      type="button"
+                      aria-label="Remove question"
+                      onClick={() => removeField(field.key)}
+                      className="rounded-lg border border-transparent p-1.5 text-white transition-colors hover:border-[var(--ob-border-strong)]"
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
 
-          </>
+                  <div className="flex flex-col gap-2 pl-8 sm:flex-row sm:items-center sm:gap-3">
+                    <SidebarChoiceButton
+                      value={fieldTypeLabel(field.type)}
+                      ariaLabel={`Question ${index + 1} type`}
+                      onClick={() =>
+                        openChoice({
+                          title: `Question ${index + 1} type`,
+                          subtitle: 'Choose how people answer this question',
+                          options: fieldTypeOptions,
+                          value: field.type,
+                          accent: '#6366F1',
+                          onSelect: (type) => {
+                            const nextType = normalizeFieldType(type, isPoll)
+                            updateField(field.key, {
+                              type: nextType,
+                              options:
+                                CHOICE_TYPES.has(nextType) && field.options.length === 0
+                                  ? ['', '']
+                                  : field.options,
+                            })
+                          },
+                        })
+                      }
+                      className="sm:w-auto sm:min-w-[170px]"
+                    />
+                    <div className="flex shrink-0 items-center gap-2 text-xs text-white">
+                      <span>Required</span>
+                      <SettingsSwitch
+                        checked={field.required}
+                        onChange={(next) => updateField(field.key, { required: next })}
+                        label="Required question"
+                      />
+                    </div>
+                  </div>
+
+                  {CHOICE_TYPES.has(field.type) && (
+                    <FormOptionEditor
+                      value={field.options}
+                      onChange={(options) => updateField(field.key, { options })}
+                      className="pl-0 sm:pl-8"
+                    />
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+          <p className="text-[11px] leading-5 text-white">
+            {isPoll
+              ? 'New polls start as drafts. Publish and share a link when you are ready.'
+              : 'New forms start as drafts. Publish and share a link when you are ready.'}
+          </p>
+        </div>
+
+        {(aiMessages.length > 0 || aiNote || aiIssues.length > 0) && (
+          <div className="flex flex-col gap-2 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3">
+            {aiMessages.slice(-4).map((message, index) => (
+              <p key={`${message.role}-${index}`} className="text-[11px] leading-5 text-white">
+                <span className="mr-1.5 font-mono text-[9px] font-bold uppercase tracking-wider text-white">
+                  {message.role === 'user' ? 'You' : 'AI'}
+                </span>
+                {message.text}
+              </p>
+            ))}
+            {aiReply && aiMessages.length === 0 && (
+              <p className="text-[11px] leading-5 text-white">{aiReply}</p>
+            )}
+            {aiNote && (
+              <p className="border-t border-[var(--ob-border)] pt-2 text-[11px] leading-5 text-white">
+                {aiNote}
+              </p>
+            )}
+            {aiIssues.length > 0 && (
+              <ul className="flex flex-col gap-1 border-t border-[var(--ob-border)] pt-2">
+                {aiIssues.slice(0, 5).map((issue) => (
+                  <li key={issue} className="text-[11px] leading-4 text-white">
+                    • {issue}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         )}
       </form>
     </SidebarFrame>

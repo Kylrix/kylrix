@@ -8,7 +8,6 @@ import {
   Paperclip,
   Rss,
   SlidersHorizontal,
-  Sparkles,
 } from 'lucide-react'
 import { ObjectHistoryControls } from '../sidebar/ObjectHistoryControls'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
@@ -20,8 +19,6 @@ import {
   SidebarTitleField,
 } from '../sidebar/SidebarChrome'
 import { MarkdownEditor } from '../markdown/MarkdownEditor'
-import { MarkdownContent } from '../markdown/MarkdownContent'
-import { SettingsSwitch } from '../settings/SidebarChoiceField'
 import { UpgradeSidebar } from '../settings/UpgradeSidebar'
 import type { FeedAttachmentInput } from '../../lib/feed'
 import {
@@ -131,7 +128,6 @@ function FeedComposerContent({
   const [filter, setFilter] = useState('')
   const [panel, setPanel] = useState<'attach' | 'options' | null>(null)
   const [aiAllowed, setAiAllowed] = useState<boolean | null>(null)
-  const [aiMode, setAiMode] = useState(true)
   const [upgradeOpen, setUpgradeOpen] = useState(false)
   const [aiPrompt, setAiPrompt] = useState('')
   const [aiBusy, setAiBusy] = useState(false)
@@ -561,10 +557,6 @@ function FeedComposerContent({
     }
   }, [])
 
-  const toggleAiMode = (next: boolean) => {
-    setAiMode(next)
-  }
-
   const sendAiPrompt = async () => {
     if (aiBusy) return
     const prompt = aiPrompt.trim()
@@ -635,7 +627,6 @@ function FeedComposerContent({
         setAiNote(null)
         setAiIssues([])
         setAiReply(null)
-        setAiMode(false)
         return
       }
       const nextTitle = result.draft.title.trim() || current.title.trim()
@@ -694,7 +685,6 @@ function FeedComposerContent({
       setAiNote(null)
       setAiIssues([])
       setAiReply(null)
-      setAiMode(false)
     } finally {
       setAiBusy(false)
     }
@@ -708,10 +698,6 @@ function FeedComposerContent({
   const hasContent = isArticle
     ? Boolean(title.trim() || body.trim())
     : Boolean(body.trim())
-  const hasPreviewContent = Boolean(title.trim() || body.trim())
-  const previewTitle = isArticle
-    ? title.trim() || 'Untitled article'
-    : title.trim() || derivePostTitle(body) || 'Untitled update'
   const togglePanel = (next: 'attach' | 'options') => {
     setPanel((current) => (current === next ? null : next))
   }
@@ -746,70 +732,58 @@ function FeedComposerContent({
         </div>
       }
       footer={
-        aiMode ? (
-          <div className="flex flex-col gap-2.5">
-            <div className="flex items-end gap-2 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-2 transition-colors">
-              <textarea
-                value={aiPrompt}
-                onChange={(event) => setAiPrompt(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' && !event.shiftKey) {
-                    event.preventDefault()
-                    void sendAiPrompt()
-                  }
-                }}
-                rows={1}
-                maxLength={1_500}
-                disabled={aiBusy}
-                placeholder={
-                  isArticle
-                    ? 'Describe your article or ask for a change…'
-                    : 'Describe your post or ask for a change…'
+        <div className="flex flex-col gap-2.5">
+          <div className="flex items-end gap-2 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-2 transition-colors">
+            <textarea
+              value={aiPrompt}
+              onChange={(event) => setAiPrompt(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && !event.shiftKey) {
+                  event.preventDefault()
+                  void sendAiPrompt()
                 }
-                aria-label={isArticle ? 'AI article prompt' : 'AI post prompt'}
-                className="max-h-24 min-h-[38px] flex-1 resize-none bg-transparent px-1.5 py-2 text-xs leading-5 text-white outline-none placeholder:text-white disabled:opacity-60"
-              />
-              <button
-                type="button"
-                onClick={() => void sendAiPrompt()}
-                disabled={aiBusy || !aiPrompt.trim()}
-                aria-label={isArticle ? 'Draft article with Sidekick' : 'Draft post with Sidekick'}
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border text-white transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
-                style={{ borderColor: accent, backgroundColor: accent }}
-              >
-                {aiBusy ? <Loader2 size={14} className="animate-spin" /> : <ArrowUp size={15} />}
-              </button>
-            </div>
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-              <span className="font-mono text-[10px] text-white">
-                {aiBusy
-                  ? isArticle
-                    ? 'Drafting article…'
-                    : 'Drafting post…'
-                  : isArticle
-                    ? hasContent
-                      ? 'Ready to publish'
-                      : 'Describe it in a sentence'
-                    : body.trim()
-                      ? 'Ready to post'
-                      : 'Describe it in a sentence'}
-              </span>
-              <span className="font-mono text-[10px] text-white">
-                {hasContent ? 'Saved automatically' : 'Changes save automatically'}
-              </span>
-            </div>
+              }}
+              rows={1}
+              maxLength={1_500}
+              disabled={aiBusy}
+              placeholder={
+                isArticle
+                  ? 'Describe your article or ask for a change…'
+                  : 'Describe your post or ask for a change…'
+              }
+              aria-label={isArticle ? 'AI article prompt' : 'AI post prompt'}
+              className="max-h-24 min-h-[38px] flex-1 resize-none bg-transparent px-1.5 py-2 text-xs leading-5 text-white outline-none placeholder:text-white disabled:opacity-60"
+            />
+            <button
+              type="button"
+              onClick={() => void sendAiPrompt()}
+              disabled={aiBusy || !aiPrompt.trim()}
+              aria-label={isArticle ? 'Draft article with Sidekick' : 'Draft post with Sidekick'}
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border text-white transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
+              style={{ borderColor: accent, backgroundColor: accent }}
+            >
+              {aiBusy ? <Loader2 size={14} className="animate-spin" /> : <ArrowUp size={15} />}
+            </button>
           </div>
-        ) : (
-          <span className="font-mono text-[10px] text-white">
-            {isArticle
-              ? hasContent
-                ? 'Saved automatically'
-                : 'Changes save automatically'
-              : body.trim()
-                ? 'Saved automatically'
-                : 'Write something to post'}
-          </span>
-        )
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <span className="font-mono text-[10px] text-white">
+              {aiBusy
+                ? isArticle
+                  ? 'Drafting article…'
+                  : 'Drafting post…'
+                : isArticle
+                  ? hasContent
+                    ? 'Ready to publish'
+                    : 'Describe it in a sentence'
+                  : body.trim()
+                    ? 'Ready to post'
+                    : 'Describe it in a sentence'}
+            </span>
+            <span className="font-mono text-[10px] text-white">
+              {hasContent ? 'Saved automatically' : 'Changes save automatically'}
+            </span>
+          </div>
+        </div>
       }
     >
       <UpgradeSidebar
@@ -823,173 +797,61 @@ function FeedComposerContent({
         }}
         className="flex flex-col gap-4"
       >
-        <div
-          className={`flex items-center justify-between gap-3 rounded-2xl border p-3 ${
-            isArticle
-              ? 'border-[#F59E0B]/35 bg-[#F59E0B]/10'
-              : 'border-[#6366F1]/35 bg-[#6366F1]/10'
-          }`}
-        >
-          <div className="flex min-w-0 items-center gap-2.5">
-            <span
-              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border text-white ${
-                isArticle
-                  ? 'border-[#F59E0B]/35 bg-[#F59E0B]/15'
-                  : 'border-[#6366F1]/35 bg-[#6366F1]/15'
-              }`}
-            >
-              <Sparkles size={14} />
-            </span>
-            <div className="min-w-0">
-              <p className="text-xs font-bold text-white">Create with Sidekick</p>
-              <p className="mt-0.5 text-[11px] leading-5 text-white">
-                {aiMode
-                  ? `Describe the ${isArticle ? 'article' : 'post'}, then refine it with follow-up prompts.`
-                  : 'Use the manual editor below.'}
-              </p>
-            </div>
-          </div>
-          <SettingsSwitch
-            checked={aiMode}
-            onChange={toggleAiMode}
-            label="Create with Sidekick"
+        {isArticle && (
+          <SidebarTitleField
+            value={title}
+            onChange={setTitle}
+            maxLength={206}
+            placeholder="Article title…"
+            label="Article Title"
           />
+        )}
+
+        <div className="flex flex-col gap-2">
+          {isArticle && <SidebarLabel>Article content</SidebarLabel>}
+          <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-4 py-2 transition-colors focus-within:border-[#6366F1]/50">
+            <MarkdownEditor
+              value={body}
+              onChange={setBody}
+              placeholder={
+                isArticle
+                  ? 'Write the opening of your article. Add chapters after publishing…'
+                  : 'Write a post…'
+              }
+              minHeight={isArticle ? 360 : 180}
+              autoFocus
+            />
+          </div>
         </div>
 
-        {aiMode ? (
-          <div className="flex flex-col gap-3">
-            <div className="flex items-center justify-between gap-2">
-              <SidebarLabel>Live preview</SidebarLabel>
-              <span className="inline-flex items-center gap-1.5 font-mono text-[10px] text-white">
-                {aiBusy && <Loader2 size={11} className="animate-spin" />}
-                {aiBusy
-                  ? 'Updating…'
-                  : !isArticle && selectedCount > 0
-                    ? `${selectedCount} attached`
-                    : 'Draft preview'}
-              </span>
-            </div>
-
-            <div className="rounded-[24px] border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3">
-              {hasPreviewContent ? (
-                <div className="ob-depth-card rounded-[20px] border border-[var(--ob-border)] bg-[var(--ob-surface)] p-4">
-                  <div className="mb-2 flex flex-wrap items-center gap-1.5">
-                    <span className="ob-depth-chip inline-flex items-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2 py-0.5 font-mono text-[9px] font-bold tracking-wider text-white uppercase">
-                      {isArticle ? 'Article' : 'Post'}
-                    </span>
-                    {!isArticle && (
-                      <span
-                        className="ob-depth-chip inline-flex items-center rounded-lg border px-2 py-0.5 font-mono text-[9px] font-bold tracking-wider text-white uppercase"
-                        style={{
-                          borderColor: `${coverColor}66`,
-                          backgroundColor: `${coverColor}1a`,
-                        }}
-                      >
-                        {category}
-                      </span>
-                    )}
-                    {!isArticle && selectedCount > 0 && (
-                      <span className="font-mono text-[9px] font-bold text-white">
-                        {selectedCount} attached
-                      </span>
-                    )}
-                  </div>
-                  <h3 className="text-lg leading-tight font-black text-white [font-family:var(--font-display)]">
-                    {previewTitle}
-                  </h3>
-                  {body.trim() ? (
-                    <MarkdownContent content={body} className="mt-2 text-xs" />
-                  ) : (
-                    <p className="mt-1.5 text-xs leading-5 text-white">
-                      Add details in the prompt bar and they will appear here.
-                    </p>
-                  )}
-                  <p className="mt-4 flex items-center justify-center gap-1 border-t border-[var(--ob-border)] pt-3 font-mono text-[10px] text-white">
-                    <Sparkles size={10} /> Live draft preview
-                  </p>
-                </div>
-              ) : (
-                <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
-                  <span
-                    className={`flex h-10 w-10 items-center justify-center rounded-2xl border text-white ${
-                      isArticle
-                        ? 'border-[#F59E0B]/35 bg-[#F59E0B]/15'
-                        : 'border-[#6366F1]/35 bg-[#6366F1]/15'
-                    }`}
-                  >
-                    <Sparkles size={18} />
-                  </span>
-                  <p className="text-sm font-bold text-white">
-                    Your {isArticle ? 'article' : 'post'} will appear here
-                  </p>
-                  <p className="max-w-xs text-xs leading-5 text-white">
-                    Describe the {isArticle ? 'article' : 'post'} you have in mind in the prompt
-                    bar below. Every prompt updates this preview.
-                  </p>
-                </div>
-              )}
-            </div>
-
-            {(aiMessages.length > 0 || aiNote || aiIssues.length > 0) && (
-              <div className="flex flex-col gap-2 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3">
-                {aiMessages.slice(-4).map((message, index) => (
-                  <p key={`${message.role}-${index}`} className="text-[11px] leading-5 text-white">
-                    <span className="mr-1.5 font-mono text-[9px] font-bold tracking-wider text-white uppercase">
-                      {message.role === 'user' ? 'You' : 'AI'}
-                    </span>
-                    {message.text}
-                  </p>
+        {(aiMessages.length > 0 || aiNote || aiIssues.length > 0) && (
+          <div className="flex flex-col gap-2 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3">
+            {aiMessages.slice(-4).map((message, index) => (
+              <p key={`${message.role}-${index}`} className="text-[11px] leading-5 text-white">
+                <span className="mr-1.5 font-mono text-[9px] font-bold tracking-wider text-white uppercase">
+                  {message.role === 'user' ? 'You' : 'AI'}
+                </span>
+                {message.text}
+              </p>
+            ))}
+            {aiReply && aiMessages.length === 0 && (
+              <p className="text-[11px] leading-5 text-white">{aiReply}</p>
+            )}
+            {aiNote && (
+              <p className="border-t border-[var(--ob-border)] pt-2 text-[11px] leading-5 text-white">
+                {aiNote}
+              </p>
+            )}
+            {aiIssues.length > 0 && (
+              <ul className="flex flex-col gap-1 border-t border-[var(--ob-border)] pt-2">
+                {aiIssues.slice(0, 5).map((issue) => (
+                  <li key={issue} className="text-[11px] leading-4 text-white">
+                    • {issue}
+                  </li>
                 ))}
-                {aiReply && aiMessages.length === 0 && (
-                  <p className="text-[11px] leading-5 text-white">{aiReply}</p>
-                )}
-                {aiNote && (
-                  <p className="border-t border-[var(--ob-border)] pt-2 text-[11px] leading-5 text-white">
-                    {aiNote}
-                  </p>
-                )}
-                {aiIssues.length > 0 && (
-                  <ul className="flex flex-col gap-1 border-t border-[var(--ob-border)] pt-2">
-                    {aiIssues.slice(0, 5).map((issue) => (
-                      <li key={issue} className="text-[11px] leading-4 text-white">
-                        • {issue}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
+              </ul>
             )}
-
           </div>
-        ) : (
-          <>
-            {isArticle && (
-              <SidebarTitleField
-                value={title}
-                onChange={setTitle}
-                maxLength={206}
-                placeholder="Article title…"
-                label="Article Title"
-              />
-            )}
-
-            <div className="flex flex-col gap-2">
-              {isArticle && <SidebarLabel>Article content</SidebarLabel>}
-              <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-4 py-2 transition-colors focus-within:border-[#6366F1]/50">
-                <MarkdownEditor
-                  value={body}
-                  onChange={setBody}
-                  placeholder={
-                    isArticle
-                      ? 'Write the opening of your article. Add chapters after publishing…'
-                      : 'Write a post…'
-                  }
-                  minHeight={isArticle ? 360 : 180}
-                  autoFocus
-                />
-              </div>
-            </div>
-          </>
         )}
 
         {!isArticle && (

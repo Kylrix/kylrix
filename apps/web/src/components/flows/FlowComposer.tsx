@@ -1,6 +1,6 @@
 import { ulid } from '@kylrix/protocol'
 import { useEffect, useRef, useState } from 'react'
-import { Plus, Sparkles, Workflow } from 'lucide-react'
+import { ArrowUp, Loader2, Plus, Sparkles, Workflow } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { MarkdownEditor } from '../markdown/MarkdownEditor'
 import { useSidebarPanel } from '../sidebar/NativeSidebar'
@@ -313,16 +313,73 @@ function FlowComposerContent({
         </div>
       }
       footer={
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="font-mono text-[10px] text-white">
-            {steps.length} steps · {triggers.length} triggers
-            {issues.length > 0 ? ` · ${issues.length} to fix` : ''}
-          </span>
-          <span className="font-mono text-[10px] text-white">
-            {name.trim() || description.trim() || steps.length > 0
-              ? 'Saved automatically'
-              : 'Changes save automatically'}
-          </span>
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <SidebarLabel>Create with Sidekick</SidebarLabel>
+                <p className="text-[11px] text-white">
+                  Describe the outcome once. Review the steps before saving.
+                </p>
+              </div>
+              <Sparkles size={15} className="shrink-0 text-white" />
+            </div>
+            <div className="flex items-end gap-2 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-2 transition-colors focus-within:border-[#A855F7]/60">
+              <textarea
+                value={assistPrompt}
+                onChange={(event) => setAssistPrompt(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' && !event.shiftKey) {
+                    event.preventDefault()
+                    void draftWithAi()
+                  }
+                }}
+                rows={1}
+                maxLength={1_200}
+                disabled={assistBusy}
+                placeholder="When I save a new idea tagged urgent, create a high-priority goal and notify me."
+                aria-label="AI flow prompt"
+                className="max-h-24 min-h-[38px] flex-1 resize-none bg-transparent px-1.5 py-2 text-xs leading-5 text-white outline-none placeholder:text-white disabled:opacity-60"
+              />
+              <button
+                type="button"
+                onClick={() => void draftWithAi()}
+                disabled={assistBusy || !assistPrompt.trim()}
+                aria-label="Draft flow with Sidekick"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#A855F7] bg-[#A855F7] text-white transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                {assistBusy ? <Loader2 size={14} className="animate-spin" /> : <ArrowUp size={15} />}
+              </button>
+            </div>
+            {assistNote && <p className="text-[11px] leading-4 text-white">{assistNote}</p>}
+            {assistIssues.length > 0 && (
+              <ul className="flex flex-col gap-0.5">
+                {assistIssues.slice(0, 4).map((issue) => (
+                  <li key={issue} className="text-[10px] text-white">
+                    • {issue}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <span className="font-mono text-[10px] text-white">
+              {assistBusy
+                ? 'Drafting flow…'
+                : assistIssues.length > 0
+                  ? `${assistIssues.length} suggestion(s) to review`
+                  : 'Only flow text is sent.'}
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-mono text-[10px] text-white">
+              {steps.length} steps · {triggers.length} triggers
+              {issues.length > 0 ? ` · ${issues.length} to fix` : ''}
+            </span>
+            <span className="font-mono text-[10px] text-white">
+              {name.trim() || description.trim() || steps.length > 0
+                ? 'Saved automatically'
+                : 'Changes save automatically'}
+            </span>
+          </div>
         </div>
       }
     >
@@ -348,47 +405,6 @@ function FlowComposerContent({
               autoFocus
             />
           </div>
-        </SidebarCard>
-
-        <SidebarCard className="flex flex-col gap-2 border-[#A855F7]/30 bg-[#A855F7]/5">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <SidebarLabel>Draft it with Sidekick</SidebarLabel>
-              <p className="text-[11px] text-white">Describe the outcome once. Review the steps before saving.</p>
-            </div>
-            <Sparkles size={15} className="shrink-0 text-white" />
-          </div>
-          <textarea
-            value={assistPrompt}
-            onChange={(event) => setAssistPrompt(event.target.value)}
-            rows={3}
-            maxLength={1_200}
-            placeholder="When I save a new idea tagged urgent, create a high-priority goal and notify me."
-            className="w-full rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2.5 py-2 text-xs text-white outline-none placeholder:text-white/60 focus:border-[#A855F7]/60"
-          />
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[10px] text-white">
-              {assistIssues.length > 0 ? `${assistIssues.length} suggestion(s) to review` : 'Only flow text is sent.'}
-            </span>
-            <button
-              type="button"
-              onClick={() => void draftWithAi()}
-              disabled={assistBusy || !assistPrompt.trim()}
-              className="flex items-center gap-1.5 rounded-lg border border-[#A855F7]/50 bg-[#A855F7]/15 px-2.5 py-1.5 text-[11px] font-bold text-white disabled:opacity-40"
-            >
-              <Sparkles size={12} /> {assistBusy ? 'Drafting…' : 'Draft flow'}
-            </button>
-          </div>
-          {assistNote && <p className="text-[11px] leading-4 text-white">{assistNote}</p>}
-          {assistIssues.length > 0 && (
-            <ul className="flex flex-col gap-0.5">
-              {assistIssues.slice(0, 4).map((issue) => (
-                <li key={issue} className="text-[10px] text-white">
-                  • {issue}
-                </li>
-              ))}
-            </ul>
-          )}
         </SidebarCard>
 
         <FlowTemplateGallery onUse={applyTemplate} limit={4} />

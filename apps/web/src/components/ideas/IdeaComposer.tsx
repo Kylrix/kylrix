@@ -7,7 +7,6 @@ import {
   Loader2,
   Lock,
   Plus,
-  Sparkles,
   Tag as TagIcon,
   X,
 } from 'lucide-react'
@@ -23,8 +22,6 @@ import {
 } from '../sidebar/SidebarChrome'
 import { TITLE_LIMITS, deriveAutoTitle, useAutoTitle } from '../sidebar/useAutoTitle'
 import { MarkdownEditor } from '../markdown/MarkdownEditor'
-import { MarkdownContent } from '../markdown/MarkdownContent'
-import { SettingsSwitch } from '../settings/SidebarChoiceField'
 import { UpgradeSidebar } from '../settings/UpgradeSidebar'
 import { useTagDrawer } from '../sidebar/TagDrawer'
 import type { Idea } from '../../server/ideas'
@@ -80,7 +77,6 @@ function IdeaComposerContent({
   const [tags, setTags] = useState<string[]>([])
   const [isPublic, setIsPublic] = useState(false)
   const [aiAllowed, setAiAllowed] = useState<boolean | null>(null)
-  const [aiMode, setAiMode] = useState(true)
   const [upgradeOpen, setUpgradeOpen] = useState(false)
   const [aiPrompt, setAiPrompt] = useState('')
   const [aiBusy, setAiBusy] = useState(false)
@@ -282,10 +278,6 @@ function IdeaComposerContent({
     }
   }, [])
 
-  const toggleAiMode = (next: boolean) => {
-    setAiMode(next)
-  }
-
   const sendAiPrompt = async () => {
     if (aiBusy) return
     const prompt = aiPrompt.trim()
@@ -348,7 +340,6 @@ function IdeaComposerContent({
         setAiNote(null)
         setAiIssues([])
         setAiReply(null)
-        setAiMode(false)
         return
       }
       const nextTitle = result.draft.title.trim() || current.title.trim()
@@ -394,7 +385,6 @@ function IdeaComposerContent({
       setAiNote(null)
       setAiIssues([])
       setAiReply(null)
-      setAiMode(false)
     } finally {
       setAiBusy(false)
     }
@@ -431,58 +421,47 @@ function IdeaComposerContent({
         </div>
       }
       footer={
-        aiMode ? (
-          <div className="flex flex-col gap-2.5">
-            <div className="flex items-end gap-2 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-2 transition-colors focus-within:border-[#EC4899]/60">
-              <textarea
-                value={aiPrompt}
-                onChange={(event) => setAiPrompt(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' && !event.shiftKey) {
-                    event.preventDefault()
-                    void sendAiPrompt()
-                  }
-                }}
-                rows={1}
-                maxLength={1_500}
-                disabled={aiBusy}
-                placeholder="Describe your idea or ask for a change…"
-                aria-label="AI idea prompt"
-                className="max-h-24 min-h-[38px] flex-1 resize-none bg-transparent px-1.5 py-2 text-xs leading-5 text-white outline-none placeholder:text-white disabled:opacity-60"
-              />
-              <button
-                type="button"
-                onClick={() => void sendAiPrompt()}
-                disabled={aiBusy || !aiPrompt.trim()}
-                aria-label="Draft idea with Sidekick"
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#EC4899] bg-[#EC4899] text-white transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                {aiBusy ? <Loader2 size={14} className="animate-spin" /> : <ArrowUp size={15} />}
-              </button>
-            </div>
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-              <span className="font-mono text-[10px] text-white">
-                {aiBusy
-                  ? 'Drafting idea…'
-                  : words > 0
-                    ? `${words} ${words === 1 ? 'word' : 'words'}`
-                    : 'Describe it in a sentence'}
-              </span>
-              <span className="font-mono text-[10px] text-white">
-                {hasContent ? 'Saved automatically' : 'Changes save automatically'}
-              </span>
-            </div>
+        <div className="flex flex-col gap-2.5">
+          <div className="flex items-end gap-2 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-2 transition-colors focus-within:border-[#EC4899]/60">
+            <textarea
+              value={aiPrompt}
+              onChange={(event) => setAiPrompt(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && !event.shiftKey) {
+                  event.preventDefault()
+                  void sendAiPrompt()
+                }
+              }}
+              rows={1}
+              maxLength={1_500}
+              disabled={aiBusy}
+              placeholder="Describe your idea or ask for a change…"
+              aria-label="AI idea prompt"
+              className="max-h-24 min-h-[38px] flex-1 resize-none bg-transparent px-1.5 py-2 text-xs leading-5 text-white outline-none placeholder:text-white disabled:opacity-60"
+            />
+            <button
+              type="button"
+              onClick={() => void sendAiPrompt()}
+              disabled={aiBusy || !aiPrompt.trim()}
+              aria-label="Draft idea with Sidekick"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#EC4899] bg-[#EC4899] text-white transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              {aiBusy ? <Loader2 size={14} className="animate-spin" /> : <ArrowUp size={15} />}
+            </button>
           </div>
-        ) : (
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <span className="font-mono text-[10px] text-white">
-              {words > 0 ? `${words} ${words === 1 ? 'word' : 'words'}` : 'Start writing'}
+              {aiBusy
+                ? 'Drafting idea…'
+                : words > 0
+                  ? `${words} ${words === 1 ? 'word' : 'words'}`
+                  : 'Describe it in a sentence'}
             </span>
             <span className="font-mono text-[10px] text-white">
               {hasContent ? 'Saved automatically' : 'Changes save automatically'}
             </span>
           </div>
-        )
+        </div>
       }
     >
       <UpgradeSidebar
@@ -496,149 +475,61 @@ function IdeaComposerContent({
         }}
         className="flex flex-col gap-4"
       >
-        <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#EC4899]/35 bg-[#EC4899]/10 p-3">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[#EC4899]/35 bg-[#EC4899]/15 text-white">
-              <Sparkles size={14} />
+        <SidebarTitleField
+          value={title}
+          onChange={setTitle}
+          maxLength={TITLE_LIMITS.idea}
+          placeholder="Give it a short, clear title…"
+          label="Title"
+          auto={!isManual}
+        />
+
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <SidebarLabel>Content</SidebarLabel>
+            <span className="font-mono text-[10px] text-white">
+              {words > 0 ? `${words} ${words === 1 ? 'word' : 'words'}` : 'Markdown'}
             </span>
-            <div className="min-w-0">
-              <p className="text-xs font-bold text-white">Create with Sidekick</p>
-              <p className="mt-0.5 text-[11px] leading-5 text-white">
-                {aiMode
-                  ? 'Describe the idea, then refine it with follow-up prompts.'
-                  : 'Use the manual editor below.'}
-              </p>
-            </div>
           </div>
-          <SettingsSwitch
-            checked={aiMode}
-            onChange={toggleAiMode}
-            label="Create with Sidekick"
-          />
+          <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-4 py-2 transition-colors focus-within:border-[#EC4899]/50">
+            <MarkdownEditor
+              value={content}
+              onChange={setContent}
+              placeholder="Write it down before it disappears…"
+              minHeight={240}
+              autoFocus
+            />
+          </div>
         </div>
 
-        {aiMode ? (
-          <div className="flex flex-col gap-3">
-            <div className="flex items-center justify-between gap-2">
-              <SidebarLabel>Live preview</SidebarLabel>
-              <span className="inline-flex items-center gap-1.5 font-mono text-[10px] text-white">
-                {aiBusy && <Loader2 size={11} className="animate-spin" />}
-                {aiBusy
-                  ? 'Updating…'
-                  : tags.length > 0
-                    ? `${tags.length} ${tags.length === 1 ? 'tag' : 'tags'}`
-                    : 'Draft preview'}
-              </span>
-            </div>
-
-            <div className="rounded-[24px] border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3">
-              {title.trim() || content.trim() || tags.length > 0 ? (
-                <div className="ob-depth-card rounded-[20px] border border-[var(--ob-border)] bg-[var(--ob-surface)] p-4">
-                  <div className="mb-2 flex flex-wrap items-center gap-1.5">
-                    <span className="ob-depth-chip inline-flex items-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2 py-0.5 font-mono text-[9px] font-bold tracking-wider text-white uppercase">
-                      Idea
-                    </span>
-                    {tags.slice(0, 3).map((tag) => (
-                      <span
-                        key={tag}
-                        className="ob-depth-chip inline-flex items-center rounded-lg border border-[#EC4899]/35 bg-[#EC4899]/10 px-2 py-0.5 font-mono text-[9px] font-bold tracking-wider text-white uppercase"
-                      >
-                        {tag}
-                      </span>
-                    ))}
-                    {tags.length > 3 && (
-                      <span className="font-mono text-[9px] font-bold text-white">
-                        +{tags.length - 3}
-                      </span>
-                    )}
-                  </div>
-                  <h3 className="text-lg leading-tight font-black text-white [font-family:var(--font-display)]">
-                    {title.trim() || 'Untitled idea'}
-                  </h3>
-                  {content.trim() ? (
-                    <MarkdownContent content={content} className="mt-2 text-xs" />
-                  ) : (
-                    <p className="mt-1.5 text-xs leading-5 text-white">
-                      Add details in the prompt bar and they will appear here.
-                    </p>
-                  )}
-                  <p className="mt-4 flex items-center justify-center gap-1 border-t border-[var(--ob-border)] pt-3 font-mono text-[10px] text-white">
-                    <Sparkles size={10} /> Live draft preview
-                  </p>
-                </div>
-              ) : (
-                <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
-                  <span className="flex h-10 w-10 items-center justify-center rounded-2xl border border-[#EC4899]/35 bg-[#EC4899]/15 text-white">
-                    <Sparkles size={18} />
-                  </span>
-                  <p className="text-sm font-bold text-white">Your idea will appear here</p>
-                  <p className="max-w-xs text-xs leading-5 text-white">
-                    Describe the idea you have in mind in the prompt bar below. Every prompt
-                    updates this preview and adds useful tags.
-                  </p>
-                </div>
-              )}
-            </div>
-
-            {(aiMessages.length > 0 || aiNote || aiIssues.length > 0) && (
-              <div className="flex flex-col gap-2 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3">
-                {aiMessages.slice(-4).map((message, index) => (
-                  <p key={`${message.role}-${index}`} className="text-[11px] leading-5 text-white">
-                    <span className="mr-1.5 font-mono text-[9px] font-bold tracking-wider text-white uppercase">
-                      {message.role === 'user' ? 'You' : 'AI'}
-                    </span>
-                    {message.text}
-                  </p>
+        {(aiMessages.length > 0 || aiNote || aiIssues.length > 0) && (
+          <div className="flex flex-col gap-2 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3">
+            {aiMessages.slice(-4).map((message, index) => (
+              <p key={`${message.role}-${index}`} className="text-[11px] leading-5 text-white">
+                <span className="mr-1.5 font-mono text-[9px] font-bold tracking-wider text-white uppercase">
+                  {message.role === 'user' ? 'You' : 'AI'}
+                </span>
+                {message.text}
+              </p>
+            ))}
+            {aiReply && aiMessages.length === 0 && (
+              <p className="text-[11px] leading-5 text-white">{aiReply}</p>
+            )}
+            {aiNote && (
+              <p className="border-t border-[var(--ob-border)] pt-2 text-[11px] leading-5 text-white">
+                {aiNote}
+              </p>
+            )}
+            {aiIssues.length > 0 && (
+              <ul className="flex flex-col gap-1 border-t border-[var(--ob-border)] pt-2">
+                {aiIssues.slice(0, 5).map((issue) => (
+                  <li key={issue} className="text-[11px] leading-4 text-white">
+                    • {issue}
+                  </li>
                 ))}
-                {aiReply && aiMessages.length === 0 && (
-                  <p className="text-[11px] leading-5 text-white">{aiReply}</p>
-                )}
-                {aiNote && (
-                  <p className="border-t border-[var(--ob-border)] pt-2 text-[11px] leading-5 text-white">
-                    {aiNote}
-                  </p>
-                )}
-                {aiIssues.length > 0 && (
-                  <ul className="flex flex-col gap-1 border-t border-[var(--ob-border)] pt-2">
-                    {aiIssues.slice(0, 5).map((issue) => (
-                      <li key={issue} className="text-[11px] leading-4 text-white">
-                        • {issue}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
+              </ul>
             )}
           </div>
-        ) : (
-          <>
-            <SidebarTitleField
-              value={title}
-              onChange={setTitle}
-              maxLength={TITLE_LIMITS.idea}
-              placeholder="Give it a short, clear title…"
-              label="Title"
-              auto={!isManual}
-            />
-
-            <div className="flex flex-col gap-2">
-              <div className="flex items-center justify-between gap-2">
-                <SidebarLabel>Content</SidebarLabel>
-                <span className="font-mono text-[10px] text-white">
-                  {words > 0 ? `${words} ${words === 1 ? 'word' : 'words'}` : 'Markdown'}
-                </span>
-              </div>
-              <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-4 py-2 transition-colors focus-within:border-[#EC4899]/50">
-                <MarkdownEditor
-                  value={content}
-                  onChange={setContent}
-                  placeholder="Write it down before it disappears…"
-                  minHeight={240}
-                  autoFocus
-                />
-              </div>
-            </div>
-          </>
         )}
 
         <div className="flex flex-col gap-3 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4">
