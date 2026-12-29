@@ -112,7 +112,11 @@ export function ObjectFlowMenu({
                 onClick={() => void toggle(flow)}
                 disabled={busyId === flow.id}
                 aria-pressed={flow.enabled}
-                className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-[var(--ob-canvas)] disabled:opacity-50"
+                className={`flex w-full items-center justify-between gap-2 rounded-lg border px-2 py-1.5 text-left transition-colors disabled:opacity-50 ${
+                  flow.enabled
+                    ? 'border-[var(--ob-primary)] bg-[var(--ob-surface-alt)]'
+                    : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] hover:border-[var(--ob-border-strong)] hover:bg-[var(--ob-surface-alt)]'
+                }`}
               >
                 <span className="min-w-0">
                   <span className="block truncate text-xs font-medium text-[var(--ob-text-strong)]">

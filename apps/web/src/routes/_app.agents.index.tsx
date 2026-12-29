@@ -224,7 +224,7 @@ function AgentSessionsPage() {
         <ul className="flex flex-col gap-2">
           {visible.map((session) => {
             const cardClass =
-              'flex items-center gap-3 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 transition-colors hover:border-[var(--ob-border-mid)]'
+              'flex items-center gap-3 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3 transition-colors hover:border-[var(--ob-border-strong)]'
             const body = (
               <>
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--ob-canvas)] text-white">
@@ -270,7 +270,7 @@ function AgentSessionsPage() {
                     workspaceId={session.workspaceId ?? null}
                     row={session}
                     onDelete={() => removeSession(session)}
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-transparent text-white transition-colors hover:border-[var(--ob-border-strong)]"
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] text-white transition-colors hover:border-[var(--ob-border-strong)]"
                   />
                 </ContextMenuTarget>
               </li>

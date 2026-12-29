@@ -1057,7 +1057,7 @@ function WorkspaceCopilotPanelContent({
             key={chip.label}
             type="button"
             onClick={() => setInput(chip.command)}
-            className="flex items-baseline gap-2 rounded-xl px-2.5 py-1.5 text-left transition-colors hover:bg-[var(--ob-canvas)]"
+            className="flex items-baseline gap-2 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2.5 py-1.5 text-left transition-colors hover:border-[var(--ob-border-strong)] hover:bg-[var(--ob-surface-alt)]"
           >
             <span className="shrink-0 font-mono text-[11px] font-bold text-white">
               {chip.label}

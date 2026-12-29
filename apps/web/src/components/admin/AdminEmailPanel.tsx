@@ -641,7 +641,7 @@ export function AdminEmailPanel() {
                       className={`w-full cursor-pointer rounded-lg border px-3 py-2.5 text-left transition-colors ${
                         selected
                           ? 'border-[var(--ob-primary)] bg-[var(--ob-surface-alt)]'
-                          : 'border-transparent hover:border-[var(--ob-border)] hover:bg-[var(--ob-canvas)]'
+                          : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] hover:border-[var(--ob-border-strong)] hover:bg-[var(--ob-surface-alt)]'
                       }`}
                     >
                       <span className="block truncate text-xs font-bold text-[var(--ob-text-strong)]">

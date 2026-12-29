@@ -412,7 +412,7 @@ function FeedComposerContent({
                 <button
                   type="button"
                   onClick={() => onSwitchMode('article')}
-                  className="ml-auto inline-flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-[11px] font-bold text-white transition-colors hover:bg-white/[0.06]"
+                  className="ml-auto inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2.5 py-2 text-[11px] font-bold text-white transition-colors hover:border-[var(--ob-border-strong)] hover:bg-[var(--ob-surface-alt)]"
                 >
                   <Newspaper size={13} />
                   <span>Write article</span>

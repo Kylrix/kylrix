@@ -911,14 +911,7 @@ function SearchPanelContent({
                         key={app.name}
                         type="button"
                         onClick={() => go(app.to)}
-                        className="flex min-w-0 items-center gap-2.5 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2.5 text-left transition-all hover:-translate-y-px "
-                        style={{ borderColor: 'rgba(var(--ob-ink-rgb), 0.12)' }}
-                        onMouseEnter={(event) => {
-                          event.currentTarget.style.borderColor = `color-mix(in srgb, ${app.color} 40%, transparent)`
-                        }}
-                        onMouseLeave={(event) => {
-                          event.currentTarget.style.borderColor = 'rgba(var(--ob-ink-rgb), 0.12)'
-                        }}
+                        className="flex min-w-0 items-center gap-2.5 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2.5 text-left transition-all hover:-translate-y-px hover:border-[var(--ob-border-strong)]"
                       >
                         <Icon size={18} strokeWidth={2} className="shrink-0" style={{ color: app.color }} />
                         <span className="min-w-0 truncate text-[0.82rem] font-extrabold text-white">

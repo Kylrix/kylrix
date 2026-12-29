@@ -344,8 +344,8 @@ function InboxNewConversationContent({
                     }
                     className={`flex w-full items-center gap-2.5 rounded-xl border px-3 py-2 text-left transition-colors ${
                       isSelected
-                        ? 'border-[var(--ob-primary)] bg-black'
-                        : 'border-transparent hover:border-[var(--ob-border-strong)] hover:bg-[var(--ob-hover)]'
+                        ? 'border-[var(--ob-primary)] bg-[var(--ob-surface-alt)]'
+                        : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] hover:border-[var(--ob-border-strong)] hover:bg-[var(--ob-surface-alt)]'
                     }`}
                   >
                     <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-black text-white">

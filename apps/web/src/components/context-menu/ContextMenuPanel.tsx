@@ -69,7 +69,7 @@ export function ContextMenuPanel({
           <button
             type="button"
             onClick={onCloseAction}
-            className="cursor-pointer rounded-lg border border-transparent px-2 py-0.5 text-xs font-bold text-white transition-colors hover:border-[var(--ob-border-strong)] hover:text-white"
+            className="cursor-pointer rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2 py-0.5 text-xs font-bold text-white transition-colors hover:border-[var(--ob-border-strong)] hover:text-white"
           >
             Close
           </button>

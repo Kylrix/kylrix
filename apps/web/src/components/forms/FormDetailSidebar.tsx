@@ -598,8 +598,8 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                   onClick={() => setTab(key)}
                   className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition-colors ${
                     active
-                      ? 'border-[#6366F1]/60 bg-[#6366F1]/15 text-white'
-                      : 'border-transparent bg-[var(--ob-surface)] text-white hover:border-[var(--ob-border-strong)]'
+                      ? 'border-[var(--ob-primary)] bg-[#6366F1]/15 text-white'
+                      : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] text-white hover:border-[var(--ob-border-strong)]'
                   }`}
                 >
                   <Icon size={13} />

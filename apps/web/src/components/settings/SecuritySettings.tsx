@@ -61,7 +61,7 @@ const PRIMARY_BUTTON =
 
 const SECURITY_SURFACES = {
   surface: 'rounded-[26px] border-2 border-[var(--ob-border)] bg-[var(--ob-surface)] shadow-[0_18px_48px_-28px_rgba(0,0,0,0.85)]',
-  panel: 'rounded-[22px] border border-[var(--ob-border-mid)] bg-[var(--ob-surface)]',
+  panel: 'rounded-[22px] border border-[var(--ob-border)] bg-[var(--ob-surface)]',
   raised: 'rounded-[20px] border border-[var(--ob-border)] bg-[var(--ob-surface)]',
   inset: 'rounded-[18px] border border-[var(--ob-border)] bg-[var(--ob-surface)]',
   featured: 'rounded-[26px] border-2 border-[var(--ob-border-strong)] bg-[var(--ob-surface)] shadow-[0_18px_48px_-28px_rgba(0,0,0,0.85)]',

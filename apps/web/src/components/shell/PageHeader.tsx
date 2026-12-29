@@ -9,7 +9,7 @@ type EmptyStateProps = {
 
 export function EmptyState({ icon, title, description, action }: EmptyStateProps) {
   return (
-    <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-[var(--ob-border-mid)] bg-[var(--ob-surface)] px-6 py-16 text-center">
+    <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-[var(--ob-border)] bg-[var(--ob-surface)] px-6 py-16 text-center">
       <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--ob-canvas)] text-white">
         {icon}
       </span>

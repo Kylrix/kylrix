@@ -2797,8 +2797,10 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                         <div
                           key={channel.id}
                           onContextMenu={(event) => openChannelMenu(event, channel)}
-                          className={`group flex items-center gap-1 rounded-lg px-2 py-1.5 ${
-                            isActive ? 'bg-[var(--ob-surface)]' : 'hover:bg-[var(--ob-hover)]'
+                          className={`group flex items-center gap-1 rounded-lg border px-2 py-1.5 ${
+                            isActive
+                              ? 'border-[var(--ob-primary)] bg-[var(--ob-surface-alt)]'
+                              : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] hover:border-[var(--ob-border-strong)] hover:bg-[var(--ob-surface-alt)]'
                           }`}
                         >
                           <button

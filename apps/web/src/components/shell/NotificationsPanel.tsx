@@ -275,16 +275,15 @@ function NotificationsPanelContent({
                 onClick={() => setActiveTab(tab.id)}
                 className={`flex shrink-0 items-center gap-[6px] whitespace-nowrap rounded-full border px-[11px] py-[6px] text-[11.5px] leading-none transition-all ${
                   isActive
-                    ? 'font-extrabold text-white'
-                    : 'bg-[var(--ob-canvas)] font-semibold text-white'
+                    ? 'border-[var(--ob-primary)] font-extrabold text-white'
+                    : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] font-semibold text-white hover:border-[var(--ob-border-strong)]'
                 }`}
                 style={
                   isActive
                     ? {
-                        borderColor: ACCENT,
                         backgroundColor: `color-mix(in srgb, ${ACCENT} 22%, transparent)`,
                       }
-                    : { borderColor: 'rgba(var(--ob-ink-rgb), 0.12)' }
+                    : undefined
                 }
               >
                 <span className="flex items-center">
@@ -314,13 +313,7 @@ function NotificationsPanelContent({
           return (
             <div
               key={row.id}
-              className="flex w-full items-start gap-[10px] rounded-[14px] border px-[14px] py-3 transition-all hover:-translate-y-px"
-              style={{
-                backgroundColor: 'var(--ob-canvas)',
-                borderColor: row.isRead
-                  ? 'rgba(var(--ob-ink-rgb), 0.12)'
-                  : `color-mix(in srgb, ${accent} 35%, transparent)`,
-              }}
+              className="flex w-full items-start gap-[10px] rounded-[14px] border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-[14px] py-3 transition-all hover:-translate-y-px hover:border-[var(--ob-border-strong)]"
             >
               <button
                 type="button"

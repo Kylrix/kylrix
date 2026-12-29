@@ -301,8 +301,8 @@ export function InboxComposer({
                   onClick={() => choose(option)}
                   className={`flex w-full items-center gap-2 rounded-lg border px-2 py-1.5 text-left transition-colors ${
                     active
-                      ? 'border-[var(--ob-border)] bg-black'
-                      : 'border-transparent hover:border-[var(--ob-border-strong)] hover:bg-[var(--ob-hover)]'
+                      ? 'border-[var(--ob-primary)] bg-[var(--ob-surface-alt)]'
+                      : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] hover:border-[var(--ob-border-strong)] hover:bg-[var(--ob-surface-alt)]'
                   }`}
                 >
                   <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-[var(--ob-border)] bg-black text-white">

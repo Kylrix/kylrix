@@ -77,7 +77,7 @@ export function AccountMenu({ user }: { user: SessionUser | null }) {
               params={{ username: user.username }}
               role="menuitem"
               onClick={() => setOpen(false)}
-              className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-[var(--ob-text)] transition-colors hover:bg-[var(--ob-canvas)]"
+              className="flex w-full items-center gap-2 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2 text-sm text-[var(--ob-text)] transition-colors hover:border-[var(--ob-border-strong)] hover:bg-[var(--ob-surface-alt)]"
             >
               <UserRound size={15} className="text-white" />
               Your profile
@@ -87,7 +87,7 @@ export function AccountMenu({ user }: { user: SessionUser | null }) {
             to="/pricing"
             role="menuitem"
             onClick={() => setOpen(false)}
-            className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-[var(--ob-text)] transition-colors hover:bg-[var(--ob-canvas)]"
+            className="flex w-full items-center gap-2 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2 text-sm text-[var(--ob-text)] transition-colors hover:border-[var(--ob-border-strong)] hover:bg-[var(--ob-surface-alt)]"
           >
             <Sparkles size={15} className="text-white" />
             Upgrade
@@ -96,7 +96,7 @@ export function AccountMenu({ user }: { user: SessionUser | null }) {
             to="/settings"
             role="menuitem"
             onClick={() => setOpen(false)}
-            className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-[var(--ob-text)] transition-colors hover:bg-[var(--ob-canvas)]"
+            className="flex w-full items-center gap-2 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2 text-sm text-[var(--ob-text)] transition-colors hover:border-[var(--ob-border-strong)] hover:bg-[var(--ob-surface-alt)]"
           >
             <Settings size={15} className="text-white" />
             Settings
@@ -108,7 +108,7 @@ export function AccountMenu({ user }: { user: SessionUser | null }) {
               setOpen(false)
               void signOutAndReset()
             }}
-            className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-[var(--ob-text)] transition-colors hover:bg-[var(--ob-canvas)]"
+            className="flex w-full items-center gap-2 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2 text-sm text-[var(--ob-text)] transition-colors hover:border-[var(--ob-border-strong)] hover:bg-[var(--ob-surface-alt)]"
           >
             <LogOut size={15} className="text-white" />
             Sign out

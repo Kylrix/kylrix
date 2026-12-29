@@ -605,8 +605,8 @@ function CreateScopedKeyContent({
                     aria-pressed={active}
                     className={`flex cursor-pointer items-center justify-between gap-2 rounded-lg border px-2 py-2 text-left transition-colors ${
                       active
-                        ? 'border-[#6366F1]/50 bg-[#6366F1]/15'
-                        : 'border-transparent hover:border-[var(--ob-border)] hover:bg-[var(--ob-canvas)]'
+                        ? 'border-[var(--ob-primary)] bg-[#6366F1]/15'
+                        : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] hover:border-[var(--ob-border-strong)] hover:bg-[var(--ob-surface-alt)]'
                     }`}
                   >
                     <span className="min-w-0">

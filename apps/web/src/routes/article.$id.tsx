@@ -474,8 +474,8 @@ function ArticlePage() {
                           aria-current={active ? 'location' : undefined}
                           className={`flex items-start gap-2.5 rounded-xl border px-3 py-2.5 text-left transition-colors ${
                             active
-                              ? 'border-amber-400/50 bg-amber-400/10'
-                              : 'border-transparent hover:border-[var(--ob-border-strong)]'
+                              ? 'border-[var(--ob-primary)] bg-[var(--ob-surface-alt)]'
+                              : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] hover:border-[var(--ob-border-strong)]'
                           }`}
                         >
                           <span className="mt-0.5 font-mono text-[10px] font-black text-white">

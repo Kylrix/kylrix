@@ -174,19 +174,19 @@ function SidebarSupportLinks({
           ...itemStyle,
           color: '#6366F1',
           backgroundColor: 'var(--ob-canvas)',
-          border: '1px solid rgba(99, 102, 241, 0.2)',
+          border: '1px solid var(--ob-border)',
         }}
         onMouseEnter={(event) =>
           hover(event, {
             color: '#818CF8',
-            border: 'rgba(99, 102, 241, 0.4)',
+            border: 'var(--ob-border-strong)',
           })
         }
         onMouseLeave={(event) =>
           hover(event, {
             color: '#6366F1',
             background: 'var(--ob-canvas)',
-            border: 'rgba(99, 102, 241, 0.2)',
+            border: 'var(--ob-border)',
           })
         }
       >
@@ -204,19 +204,19 @@ function SidebarSupportLinks({
           ...itemStyle,
           color: 'var(--ob-text-strong)',
           backgroundColor: 'var(--ob-canvas)',
-          border: '1px solid rgba(var(--ob-ink-rgb), 0.08)',
+          border: '1px solid var(--ob-border)',
         }}
         onMouseEnter={(event) =>
           hover(event, {
             color: 'var(--ob-text-strong)',
-            border: 'rgba(255, 255, 255, 0.18)',
+            border: 'var(--ob-border-strong)',
           })
         }
         onMouseLeave={(event) =>
           hover(event, {
             color: 'var(--ob-text-strong)',
-            background: 'var(--ob-surface)',
-            border: 'rgba(var(--ob-ink-rgb), 0.08)',
+            background: 'var(--ob-canvas)',
+            border: 'var(--ob-border)',
           })
         }
       >
@@ -245,19 +245,19 @@ function SidebarSupportLinks({
           ...itemStyle,
           color: 'var(--ob-text-strong)',
           backgroundColor: 'var(--ob-canvas)',
-          border: '1px solid rgba(88, 101, 242, 0.3)',
+          border: '1px solid var(--ob-border)',
         }}
         onMouseEnter={(event) =>
           hover(event, {
             color: 'var(--ob-text-strong)',
-            border: 'rgba(88, 101, 242, 0.5)',
+            border: 'var(--ob-border-strong)',
           })
         }
         onMouseLeave={(event) =>
           hover(event, {
             color: 'var(--ob-text-strong)',
-            background: 'var(--ob-surface)',
-            border: 'rgba(88, 101, 242, 0.3)',
+            background: 'var(--ob-canvas)',
+            border: 'var(--ob-border)',
           })
         }
       >

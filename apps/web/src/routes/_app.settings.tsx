@@ -370,7 +370,7 @@ const THEME_OPTIONS: { value: ThemeChoice; label: string; icon: typeof Sun }[] =
 
 const CARD_SURFACES = {
   surface: 'rounded-[26px] border-2 border-[var(--ob-border)] bg-[var(--ob-surface)] shadow-[0_18px_48px_-28px_rgba(0,0,0,0.85)]',
-  panel: 'rounded-[22px] border border-[var(--ob-border-mid)] bg-[var(--ob-surface)]',
+  panel: 'rounded-[22px] border border-[var(--ob-border)] bg-[var(--ob-surface)]',
   raised: 'rounded-[20px] border border-[var(--ob-border)] bg-[var(--ob-surface)]',
   inset: 'rounded-[18px] border border-[var(--ob-border)] bg-[var(--ob-surface)]',
   featured: 'rounded-[26px] border-2 border-[var(--ob-border-strong)] bg-[var(--ob-surface)] shadow-[0_18px_48px_-28px_rgba(0,0,0,0.85)]',
@@ -676,8 +676,8 @@ function SettingsPage() {
                           title={description}
                           className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border-2 px-3 py-2 text-left text-xs font-bold transition-colors ${
                             isActive
-                              ? 'border-[var(--ob-primary)] bg-[var(--ob-canvas)] text-[var(--ob-text-strong)]'
-                              : 'border-transparent text-white hover:border-[var(--ob-border)] hover:bg-[var(--ob-canvas)] hover:text-[var(--ob-text)]'
+                              ? 'border-[var(--ob-primary)] bg-[var(--ob-surface-alt)] text-[var(--ob-text-strong)]'
+                              : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] text-white hover:border-[var(--ob-border-strong)] hover:bg-[var(--ob-surface-alt)] hover:text-[var(--ob-text)]'
                           }`}
                         >
                           <span className="flex min-w-0 items-center gap-2.5">

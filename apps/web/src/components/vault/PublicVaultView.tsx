@@ -534,7 +534,7 @@ export function PublicVaultView({
                       {decrypted.customFields.map((pair) => (
                         <div
                           key={`${pair.label}-${pair.value}`}
-                          className="flex items-start justify-between gap-3 rounded-xl bg-[var(--ob-surface)] px-3 py-2"
+                          className="flex items-start justify-between gap-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-2"
                         >
                           <dt className="font-mono text-[11px] font-bold text-white">{pair.label}</dt>
                           <dd className="min-w-0 break-all text-right font-mono text-[11px] text-white">
