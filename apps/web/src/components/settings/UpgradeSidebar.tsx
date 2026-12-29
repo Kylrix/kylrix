@@ -33,7 +33,7 @@ const PLANS = [
   },
 ] as const
 
-export type UpgradeFeature = 'form' | 'idea'
+export type UpgradeFeature = 'form' | 'idea' | 'goal' | 'event' | 'feed'
 
 const UPGRADE_COPY: Record<
   UpgradeFeature,
@@ -63,6 +63,33 @@ const UPGRADE_COPY: Record<
       'Describe the idea you want and Kylrix drafts a clear title, useful Markdown content, and relevant tags in the live preview. Refine it with follow-up prompts until it is ready.',
     chips: ['Agentic edits', 'Live preview', 'Smart tags'],
     note: 'Close this drawer to keep your typed prompt. Upgrading unlocks AI idea creation whenever you send a prompt, and your idea draft is saved locally as you work.',
+  },
+  goal: {
+    key: 'goal-ai-upgrade',
+    subtitle: 'Upgrade to draft goals with AI',
+    title: 'Unlock AI goal creation',
+    description:
+      'Describe the goal you want and Kylrix drafts a clear title, milestones, priority, due date, and tags in the live preview. Refine it with follow-up prompts until it is ready.',
+    chips: ['Agentic edits', 'Live preview', 'Smart planning'],
+    note: 'Close this drawer to keep your typed prompt. Upgrading unlocks AI goal creation whenever you send a prompt, and your goal draft is saved locally as you work.',
+  },
+  event: {
+    key: 'event-ai-upgrade',
+    subtitle: 'Upgrade to draft events with AI',
+    title: 'Unlock AI event creation',
+    description:
+      'Describe the event you want and Kylrix drafts a title, schedule, location, meeting link, and details in the live preview. Refine it with follow-up prompts until it is ready.',
+    chips: ['Agentic edits', 'Live preview', 'Smart scheduling'],
+    note: 'Close this drawer to keep your typed prompt. Upgrading unlocks AI event creation whenever you send a prompt, and your event draft is saved locally as you work.',
+  },
+  feed: {
+    key: 'feed-ai-upgrade',
+    subtitle: 'Upgrade to draft posts with AI',
+    title: 'Unlock AI feed creation',
+    description:
+      'Describe the post or article you want and Kylrix drafts a title, body, category, and accent in the live preview. Refine it with follow-up prompts until it is ready.',
+    chips: ['Agentic edits', 'Live preview', 'Posts & articles'],
+    note: 'Close this drawer to keep your typed prompt. Upgrading unlocks AI feed creation whenever you send a prompt, and your draft is saved locally as you work.',
   },
 }
 

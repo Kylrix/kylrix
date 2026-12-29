@@ -13,7 +13,7 @@ import {
 } from 'lucide-react'
 import type { ContextMenuItem } from './ContextMenuProvider'
 
-export type ObjectMenuKind = 'idea' | 'goal' | 'event' | 'form' | 'flow' | 'vault' | 'totp' | 'agent'
+export type ObjectMenuKind = 'idea' | 'goal' | 'event' | 'form' | 'flow' | 'feed' | 'vault' | 'totp' | 'agent'
 
 export type ObjectMenuOptions = {
   kind: ObjectMenuKind
@@ -42,6 +42,7 @@ const KIND_LABEL: Record<ObjectMenuKind, string> = {
   event: 'Event',
   form: 'Form',
   flow: 'Flow',
+  feed: 'Post',
   vault: 'Vault item',
   totp: 'Smart code',
   agent: 'Session',

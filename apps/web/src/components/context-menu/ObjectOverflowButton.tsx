@@ -61,13 +61,16 @@ export function ObjectOverflowButton({
         : resolvedRow && resolvedRow.workspaceId === null
           ? null
           : undefined
-  const moveItems = getMoveItems({
-    kind,
-    id,
-    title,
-    row: resolvedRow,
-    sourceWorkspaceId: resolvedWorkspaceId,
-  })
+  const moveItems =
+    kind === 'feed'
+      ? undefined
+      : getMoveItems({
+          kind,
+          id,
+          title,
+          row: resolvedRow,
+          sourceWorkspaceId: resolvedWorkspaceId,
+        })
 
   return (
     <button

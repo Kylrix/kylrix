@@ -17,6 +17,8 @@ import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { SidebarFrame, SidebarLabel } from '../sidebar/SidebarChrome'
 import { ObjectHistoryControls } from '../sidebar/ObjectHistoryControls'
 import { ObjectSessionActions } from '../sidebar/ObjectSessionActions'
+import { ObjectOverflowButton } from '../context-menu/ObjectOverflowButton'
+import { ObjectMetadataCard } from '../common/ObjectMetadataCard'
 import { MarkdownContent } from '../markdown/MarkdownContent'
 import { MarkdownEditor } from '../markdown/MarkdownEditor'
 import { IdentityAvatar } from '../common/IdentityAvatar'
@@ -525,17 +527,15 @@ export function FeedDetailSidebar({
                     <Pin size={14} />
                   </button>
                 )}
-                {!item.localOnly && (
-                  <button
-                    type="button"
-                    onClick={() => void remove()}
-                    disabled={busy}
-                    title="Move post to trash"
-                    className="flex h-8 w-8 items-center justify-center rounded-xl border border-red-500/30 bg-red-500/10 text-white disabled:opacity-40"
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                )}
+                <ObjectOverflowButton
+                  kind="feed"
+                  id={item.id}
+                  title={item.title || 'Untitled post'}
+                  workspaceId={null}
+                  row={item}
+                  onDelete={() => void remove()}
+                  disabled={busy}
+                />
               </>
             )}
           </>
@@ -932,6 +932,13 @@ export function FeedDetailSidebar({
               </div>
             )}
           </section>
+
+          <ObjectMetadataCard
+            id={item.id}
+            workspaceId={null}
+            createdAt={item.createdAt}
+            updatedAt={item.updatedAt}
+          />
         </div>
       )}
     </SidebarFrame>
