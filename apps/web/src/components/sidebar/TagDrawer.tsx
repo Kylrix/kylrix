@@ -1,15 +1,90 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { Check, Plus, Search, Tag as TagIcon, X } from 'lucide-react'
 import type { SidebarLayerApi } from './NativeSidebar'
 import { useNativeSidebar } from './NativeSidebar'
 import { resolveAccent, SidebarFrame, SidebarLabel } from './SidebarChrome'
-import { listTags } from '../../server/tags'
+import { useCachedRows, useLocalRows } from '../../lib/local-first/hooks'
 import type { TagSummary } from '../../server/tags'
 
 const TAG_MAX_LENGTH = 40
 
+type TagSourceRow = {
+  id: string
+  tags?: unknown
+  updatedAt?: string | null
+  createdAt?: string | null
+  isTrashed?: boolean
+  isTrash?: boolean
+  isDeleted?: boolean
+  deletedAt?: string | null
+  pendingDelete?: boolean
+  pendingKind?: string
+}
+
 function cleanTag(raw: string): string {
   return raw.trim().replace(/^#+/, '').replace(/\s+/g, ' ').slice(0, TAG_MAX_LENGTH)
+}
+
+function tagsFromRow(row: TagSourceRow): string[] {
+  const raw = row.tags
+  let values: unknown[] = []
+  if (Array.isArray(raw)) {
+    values = raw
+  } else if (typeof raw === 'string' && raw.trim()) {
+    try {
+      const parsed: unknown = JSON.parse(raw)
+      values = Array.isArray(parsed) ? parsed : raw.split(',')
+    } catch {
+      values = raw.split(',')
+    }
+  }
+  return values
+    .filter((value): value is string => typeof value === 'string')
+    .map(cleanTag)
+    .filter(Boolean)
+}
+
+function isActiveTagRow(row: TagSourceRow): boolean {
+  return !(
+    row.pendingDelete ||
+    row.pendingKind === 'delete' ||
+    row.isTrashed ||
+    row.isTrash ||
+    row.isDeleted ||
+    (typeof row.deletedAt === 'string' && row.deletedAt)
+  )
+}
+
+function mergeTagRows(local: TagSourceRow[], cached: TagSourceRow[]): TagSourceRow[] {
+  const merged = new Map<string, TagSourceRow>()
+  for (const row of cached) if (row.id) merged.set(row.id, row)
+  for (const row of local) if (row.id) merged.set(row.id, row)
+  return Array.from(merged.values())
+}
+
+function buildTagSummaries(
+  ideas: TagSourceRow[],
+  goals: TagSourceRow[],
+): TagSummary[] {
+  const counts = new Map<string, TagSummary>()
+  const bump = (tag: string, kind: 'ideas' | 'goals') => {
+    const key = tag.toLowerCase()
+    const existing = counts.get(key) ?? { tag, ideas: 0, goals: 0, total: 0 }
+    existing[kind] += 1
+    existing.total += 1
+    counts.set(key, existing)
+  }
+  for (const idea of ideas) {
+    if (!isActiveTagRow(idea)) continue
+    for (const tag of tagsFromRow(idea)) bump(tag, 'ideas')
+  }
+  for (const goal of goals) {
+    if (!isActiveTagRow(goal)) continue
+    for (const tag of tagsFromRow(goal)) bump(tag, 'goals')
+  }
+  return Array.from(counts.values()).sort(
+    (a, b) => b.total - a.total || a.tag.localeCompare(b.tag),
+  )
 }
 
 function sameTag(a: string, b: string): boolean {
@@ -44,29 +119,21 @@ export function TagPickerLayer({
     }
     return result
   })
-  const [suggestions, setSuggestions] = useState<TagSummary[]>([])
-  const [loading, setLoading] = useState(true)
   const [draft, setDraft] = useState('')
   const onChangeRef = useRef(onChange)
   onChangeRef.current = onChange
-
-  useEffect(() => {
-    let cancelled = false
-    void listTags()
-      .then((rows) => {
-        if (cancelled) return
-        setSuggestions(Array.isArray(rows) ? rows : [])
-      })
-      .catch(() => {
-        if (!cancelled) setSuggestions([])
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [])
+  const localIdeas = useLocalRows<TagSourceRow>('idea')
+  const localGoals = useLocalRows<TagSourceRow>('goal')
+  const cachedIdeas = useCachedRows<TagSourceRow>('ideas')
+  const cachedGoals = useCachedRows<TagSourceRow>('goals')
+  const suggestions = useMemo(
+    () =>
+      buildTagSummaries(
+        mergeTagRows(localIdeas, cachedIdeas),
+        mergeTagRows(localGoals, cachedGoals),
+      ),
+    [localIdeas, localGoals, cachedIdeas, cachedGoals],
+  )
 
   const commit = (next: string[]) => {
     setSelected(next)
@@ -231,9 +298,7 @@ export function TagPickerLayer({
             </button>
           ) : null}
 
-          {loading ? (
-            <p className="py-6 text-center font-mono text-[10px] text-white">Loading tags…</p>
-          ) : filteredSuggestions.length === 0 ? (
+          {filteredSuggestions.length === 0 ? (
             <p className="rounded-xl border border-dashed border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-5 text-center text-[11px] leading-5 text-white">
               {needle
                 ? 'No existing tag matches. Press Enter to create it.'
