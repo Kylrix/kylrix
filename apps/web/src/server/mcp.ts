@@ -354,7 +354,7 @@ function assertCommentScope(auth: BearerAuth, args: JsonObject, field: 'read' | 
 const stringProp = (description: string) => ({ type: 'string', description })
 const numberProp = (description: string) => ({ type: 'number', description })
 const toolMek = (args: JsonObject, ctx?: McpToolContext): Uint8Array<ArrayBuffer> | null =>
-  resolveMek(args.mek) ?? resolveMek(ctx?.request?.headers.get('x-mek'))
+  resolveMek(args.mek) ?? resolveMek(ctx?.request.headers.get('x-mek'))
 const booleanProp = (description: string) => ({ type: 'boolean', description })
 
 const listQueryProps = {
@@ -4106,7 +4106,7 @@ const TOOLS: ToolDef[] = [
         formId: String(args.formId),
         visitorId: typeof args.visitorId === 'string' ? args.visitorId : undefined,
         userId: auth.userId,
-        headers: ctx?.request?.headers ?? new Headers(),
+        headers: ctx?.request.headers ?? new Headers(),
       })
       if (!submission) throw new Error('Submission not found')
       return submission
@@ -4138,7 +4138,7 @@ const TOOLS: ToolDef[] = [
           visitorId: typeof args.visitorId === 'string' ? args.visitorId : undefined,
           responseId: typeof args.responseId === 'string' ? args.responseId : undefined,
           userId: auth.userId,
-          headers: ctx?.request?.headers ?? new Headers(),
+          headers: ctx?.request.headers ?? new Headers(),
         })
       } catch (error) {
         throw new Error(error instanceof Error ? error.message : 'Could not submit form')
@@ -4971,10 +4971,10 @@ export async function handleMcp(request: Request, auth: BearerAuth | null): Prom
     if (protectedTool && auth) {
       const guideTool = protectedTool.name === 'get_agent_guide'
       const scopeAllowedFor = (scope: string): boolean => {
-        if (auth!.scopes.includes(scope as PatScope)) return true
+        if (auth.scopes.includes(scope as PatScope)) return true
         const [resource, field, ...extra] = scope.split(':')
         if (extra.length === 0 && resource && (field === 'read' || field === 'write')) {
-          return scopeOk(auth!.scopes, resource, field)
+          return scopeOk(auth.scopes, resource, field)
         }
         return false
       }

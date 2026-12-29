@@ -313,8 +313,8 @@ function FeedComposerContent({
     dirtyRef.current = false
     if (isArticle) {
       const local = row as unknown as LocalIdea
-      const restoredTitle = local.title === 'Untitled article' ? '' : local.title ?? ''
-      const restoredBody = local.content ?? ''
+      const restoredTitle = local.title === 'Untitled article' ? '' : local.title
+      const restoredBody = local.content
       articleDraftRef.current = local
       articleIdRef.current = local.id
       lastSavedSignatureRef.current = feedDraftSignature({
@@ -330,12 +330,12 @@ function FeedComposerContent({
       return
     }
     const local = row as unknown as LocalFeedItem
-    const restoredBody = local.body ?? ''
+    const restoredBody = local.body
     const derivedTitle = derivePostTitle(restoredBody)
     const autoTitle = !local.title.trim() || local.title === derivedTitle
     const restoredTitle = autoTitle ? '' : local.title
     const restoredSelected: Record<string, FeedAttachmentInput> = {}
-    for (const entry of local.objects ?? []) {
+    for (const entry of local.objects) {
       const key = `${entry.entityKind}:${entry.entityId}`
       restoredSelected[key] = {
         entityKind: entry.entityKind,

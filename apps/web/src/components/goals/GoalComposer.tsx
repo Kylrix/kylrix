@@ -153,7 +153,7 @@ function GoalComposerContent({
     dirtyRef.current = false
     const local = row as unknown as LocalGoal
     const restoredTags = Array.isArray(local.tags) ? local.tags : []
-    const restoredDescription = local.description ?? ''
+    const restoredDescription = local.description
     const derivedTitle = deriveAutoTitle(
       restoredDescription.trim() ? restoredDescription : restoredTags.join(' '),
       TITLE_LIMITS.goal,
@@ -360,13 +360,7 @@ function GoalComposerContent({
       if (nextTitle) setTitle(nextTitle)
       else resetTitle()
       setDescription(result.draft.description)
-      setPriority(
-        result.draft.priority === 'low' ||
-          result.draft.priority === 'medium' ||
-          result.draft.priority === 'high'
-          ? result.draft.priority
-          : 'medium',
-      )
+      setPriority(result.draft.priority)
       setDueDate(result.draft.dueDate ?? '')
       setTags(Array.isArray(result.draft.tags) ? result.draft.tags : [])
       setAiReply(result.reply)

@@ -1629,17 +1629,17 @@ async function handle(request: Request, method: string, splat: string): Promise<
       if (method === 'POST') {
         const body = await bodyOf(request)
         const targetType = String(body.targetType ?? body.resourceType ?? 'note')
-        const targetId = String(body.targetId ?? body.resourceId ?? body.id ?? id ?? '').trim()
+        const targetId = String(body.targetId ?? body.resourceId ?? body.id ?? (id || '')).trim()
         const content = String(body.content ?? '')
         if (!targetId) throw new ApiError(400, 'targetId is required')
         const target = resolveTarget(targetType)
         requireScope(auth, target.scopeResource, 'write')
         const profile = await apiProfile(auth.userId, auth)
-        const actor = { id: auth.userId, name: profile.name || 'Someone' }
+        const commentActor = { id: auth.userId, name: profile.name || 'Someone' }
         try {
           const result = target.isNote
-            ? await addNoteCommentForUser(actor, targetId, content)
-            : await addObjectCommentForUser(actor, target.objectType, targetId, content)
+            ? await addNoteCommentForUser(commentActor, targetId, content)
+            : await addObjectCommentForUser(commentActor, target.objectType, targetId, content)
           return json(result, 201)
         } catch (error) {
           throw new ApiError(400, error instanceof Error ? error.message : 'Could not add comment')
@@ -3131,10 +3131,10 @@ async function handle(request: Request, method: string, splat: string): Promise<
     if (resource === 'scheduler' && id === 'jobs') {
       const jobId = segments[2]
       const redactJob = (job: Awaited<ReturnType<typeof listScheduledJobs>>[number]) => {
-        if (job.toolId === 'agent.run' && !auth!.scopes.includes('agents:write')) {
+        if (job.toolId === 'agent.run' && !auth.scopes.includes('agents:write')) {
           return { ...job, params: {}, result: null }
         }
-        if (job.toolId === 'flow.run' && !auth!.scopes.includes('flows:write')) {
+        if (job.toolId === 'flow.run' && !auth.scopes.includes('flows:write')) {
           return { ...job, params: {}, result: null }
         }
         return job

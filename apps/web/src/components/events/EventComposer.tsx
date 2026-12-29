@@ -208,7 +208,7 @@ function EventComposerContent({
     const local = row as unknown as LocalEvent
     const restoredLocation = local.location ?? ''
     const restoredMeetingUrl = local.meetingUrl ?? ''
-    const restoredDescription = local.description ?? ''
+    const restoredDescription = local.description
     const restoredStart = local.startTime || defaultStart()
     const restoredEnd = local.endTime || restoredStart
     const source = restoredDescription.trim()

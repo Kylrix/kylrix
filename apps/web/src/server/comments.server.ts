@@ -198,7 +198,7 @@ export async function addNoteCommentForUser(
   noteId: string,
   rawContent: string,
 ) {
-    const content = String(rawContent ?? '').trim().slice(0, MAX_COMMENT_LENGTH)
+    const content = rawContent.trim().slice(0, MAX_COMMENT_LENGTH)
     if (!content) throw new Error('Write a comment first')
     if (!(await canReadNote(actor.id, noteId))) {
       throw new Error('This note is not open for comments')
@@ -423,7 +423,7 @@ export async function addObjectCommentForUser(
   rawContent: string,
 ) {
     const targetType = parseCommentTargetType(targetTypeRaw)
-    const content = String(rawContent ?? '').trim().slice(0, MAX_COMMENT_LENGTH)
+    const content = rawContent.trim().slice(0, MAX_COMMENT_LENGTH)
     if (!content) throw new Error('Write a comment first')
     if (!(await canReadTarget(actor.id, targetType, targetId))) {
       throw new Error('This item is not open for comments')

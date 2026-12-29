@@ -1480,9 +1480,6 @@ export async function apiCreateIdea(
     },
     workspaceId,
   )
-  if (isPublished) {
-    await syncPublishedObjectToFeed({ ownerId: userId, sourceKind: 'idea', sourceId: id, published: true })
-  }
   return { id, title: resolvedTitle, content, tags, isPublic, isGuest, isPublished, isArticle, workspaceId, createdAt: now, updatedAt: now }
 }
 
@@ -4458,7 +4455,7 @@ async function resolveAgentMek(
       } catch {
         /* fall back to legacy agent config */
       }
-      const cfg = parseJsonMeta(agentRow.config ?? null)
+      const cfg = parseJsonMeta(agentRow.config)
       const raw =
         (typeof cfg.mekHex === 'string' && cfg.mekHex) ||
         (typeof cfg.mek === 'string' && cfg.mek) ||
