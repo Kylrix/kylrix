@@ -5,6 +5,7 @@ import { isFormEffectivelyClosed, normalizeFormClosesAt } from '../lib/form-clos
 import {
   account as accountTable,
   agents,
+  agentKeychains,
   agenticSessionMessages,
   agenticSessions,
   billingTransactions,
@@ -35,6 +36,7 @@ import {
   workspaces,
 } from './db/schema'
 import { ensureUsernameForUser, ensureUsernameSchema } from './usernames'
+import { decryptAtRestValue } from './at-rest'
 import { actorLimitsForUser } from './actor-auth'
 import {
   getUserDailyUsage,
@@ -4428,19 +4430,42 @@ async function resolveAgentMek(
   const ids = Array.from(new Set([clean, `agent_${clean}`]))
   try {
     const rows = await db
-      .select({ config: agents.config })
+      .select({ id: agents.id, config: agents.config })
       .from(agents)
       .where(and(inArray(agents.id, ids), eq(agents.ownerId, ownerId)))
       .limit(1)
-    const cfg = parseJsonMeta(rows.at(0)?.config ?? null)
-    const raw =
-      (typeof cfg.mekHex === 'string' && cfg.mekHex) ||
-      (typeof cfg.mek === 'string' && cfg.mek) ||
-      (typeof cfg.entropyHex === 'string' && cfg.entropyHex) ||
-      null
-    if (raw) {
-      const mek = resolveMek(raw)
-      if (mek) return mek
+    const agentRow = rows.at(0)
+    if (agentRow) {
+      try {
+        const keychainRows = await db
+          .select({ sealedMek: agentKeychains.sealedMek })
+          .from(agentKeychains)
+          .where(
+            and(
+              eq(agentKeychains.agentId, agentRow.id),
+              eq(agentKeychains.status, 'active'),
+            ),
+          )
+          .orderBy(desc(agentKeychains.createdAt))
+          .limit(1)
+        const sealed = keychainRows.at(0)?.sealedMek
+        if (sealed) {
+          const mek = resolveMek(decryptAtRestValue(sealed))
+          if (mek) return mek
+        }
+      } catch {
+        /* fall back to legacy agent config */
+      }
+      const cfg = parseJsonMeta(agentRow.config ?? null)
+      const raw =
+        (typeof cfg.mekHex === 'string' && cfg.mekHex) ||
+        (typeof cfg.mek === 'string' && cfg.mek) ||
+        (typeof cfg.entropyHex === 'string' && cfg.entropyHex) ||
+        null
+      if (raw) {
+        const mek = resolveMek(raw)
+        if (mek) return mek
+      }
     }
   } catch {
     /* try profile */
@@ -4528,35 +4553,15 @@ async function resolveMekForActor(
   const bodyMek = resolveMek(opts?.bodyMek)
   if (bodyMek) return bodyMek
 
-  let targetAgentId = opts?.agentId?.trim()
+  const explicitAgentId = opts?.agentId?.trim()
     ? opts.agentId.trim().replace(/^agent_/, '')
     : null
-  let agentBound = Boolean(targetAgentId)
-  if (!targetAgentId && actor && actorIsAgent(actor) && actor.agentId) {
-    targetAgentId = actor.agentId.trim().replace(/^agent_/, '')
-    agentBound = true
-  }
-  if (!targetAgentId && opts?.workspaceId) {
-    const wsRows = await db
-      .select({
-        isAgentic: workspaces.isAgentic,
-        ownerId: workspaces.ownerId,
-        creatorId: workspaces.creatorId,
-      })
-      .from(workspaces)
-      .where(eq(workspaces.id, opts.workspaceId))
-      .limit(1)
-    const ws = wsRows.at(0)
-    if (ws?.isAgentic) {
-      agentBound = true
-      const candidates = [actor?.agentId, ws.ownerId, ws.creatorId].filter(
-        (value): value is string => typeof value === 'string' && value.trim().length > 0,
-      )
-      if (candidates.length > 0) {
-        targetAgentId = candidates[0].trim().replace(/^agent_/, '')
-      }
-    }
-  }
+  const actingAgentId =
+    !explicitAgentId && actor && actorIsAgent(actor) && actor.agentId
+      ? actor.agentId.trim().replace(/^agent_/, '')
+      : null
+  const targetAgentId = explicitAgentId ?? actingAgentId
+  const agentBound = Boolean(targetAgentId) || Boolean(actor && actorIsAgent(actor))
   if (agentBound) {
     if (targetAgentId) {
       const agentMek = await resolveAgentMek(targetAgentId, userId)
