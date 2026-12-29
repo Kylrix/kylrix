@@ -4575,6 +4575,61 @@ async function resolveMekForActor(
   })
 }
 
+async function vaultWriteKeyError(
+  userId: string,
+  actor: BearerAuth | null | undefined,
+  action: string,
+  opts?: { ownerLocked?: boolean; allowBoundCollaborator?: boolean },
+): Promise<ApiError> {
+  if (
+    opts?.ownerLocked ||
+    (actor && isBoundCollaboratorToken(actor) && !opts?.allowBoundCollaborator)
+  ) {
+    return new ApiError(403, LOCKED_SECRET_MESSAGE, 'owner_key_required')
+  }
+  if (actor?.category === 'agent_enclave_token') {
+    return new ApiError(
+      400,
+      `This agent envelope token can only decrypt granted items locally, so it cannot ${action} without an unlocked vault key. Pass mek with the request or use an account token with the managed keychain.`,
+      'mek_required',
+    )
+  }
+  if (actor && actorIsAgent(actor)) {
+    return new ApiError(
+      400,
+      `This agent token has no unlocked identity key, so it cannot ${action}. Pass mek or use an agent identity that has sealed key material.`,
+      'mek_required',
+    )
+  }
+  let personalKeychain = false
+  let managedEnabled = true
+  try {
+    personalKeychain = await hasPersonalKeychain(userId)
+    managedEnabled = await isConvenienceEnabled(userId)
+  } catch {
+    /* fall back to generic guidance */
+  }
+  if (personalKeychain && !managedEnabled) {
+    return new ApiError(
+      400,
+      `Managed unlock is disabled for this personal-keychain account, so the server cannot ${action}. Pass an unlocked vault key (X-MEK header or mek argument), or enable managed unlock in Vault settings.`,
+      'mek_required',
+    )
+  }
+  if (personalKeychain) {
+    return new ApiError(
+      400,
+      `This personal-keychain account has no server-managed key available, so it cannot ${action} without your vault key. Pass an unlocked vault key (X-MEK header or mek argument), or enable managed unlock in Vault settings.`,
+      'mek_required',
+    )
+  }
+  return new ApiError(
+    400,
+    `The managed vault keychain is unavailable, so the server cannot ${action} right now. Try again, pass an unlocked vault key (X-MEK header or mek argument), or re-enable managed unlock in Vault settings.`,
+    'mek_required',
+  )
+}
+
 type TotpReadOptions = {
   mek?: Uint8Array<ArrayBuffer> | null
   sealed?: boolean
@@ -4888,6 +4943,8 @@ export async function apiGetTotp(userId: string, id: string, opts?: TotpReadOpti
     if (!link.allowedWorkspaceId) throw new ApiError(404, 'Authenticator not found')
   }
   const keyMeta = parseWorkspaceObjectKeyMeta(row.metadata)
+  const effectiveWorkspaceId =
+    opts?.workspaceId ?? workspaceContext.primary ?? keyMeta?.workspaceId ?? null
   const mek = opts?.sealed
     ? null
     : (opts?.mek ??
@@ -4900,7 +4957,7 @@ export async function apiGetTotp(userId: string, id: string, opts?: TotpReadOpti
         : await resolveMekForActor(userId, opts?.actor, {
             allowProvision: false,
             allowBoundCollaborator: actorHasActiveGrant(opts?.actor, 'totp', row.id),
-            workspaceId: workspaceContext.primary ?? keyMeta?.workspaceId ?? null,
+            workspaceId: effectiveWorkspaceId,
           })))
   return totpViewAsync(row, {
     ...opts,
@@ -4992,6 +5049,10 @@ export async function apiCreateTotp(
   const id = resolveId(body.id)
   const now = new Date().toISOString()
   const workspaceId = optionalStr(opts?.workspaceId ?? body.workspaceId, 100)
+  if (workspaceId && !(await canWriteWithWorkspaceKeychain(userId, workspaceId))) {
+    throw new ApiError(403, 'You cannot write encrypted items in this workspace')
+  }
+
   const mek = await resolveMekForActor(userId, opts?.actor, {
     mek: opts?.mek,
     bodyMek: body.mek,
@@ -5000,34 +5061,29 @@ export async function apiCreateTotp(
     agentId: optionalStr(body.agentId, 100),
   })
 
-  if (workspaceId && !(await canWriteWithWorkspaceKeychain(userId, workspaceId))) {
-    throw new ApiError(403, 'You cannot write encrypted items in this workspace')
-  }
-
   let workspaceKey: Awaited<ReturnType<WorkspaceObjectKeyResolver['resolveActiveObjectKey']>> = null
-  if (plainSecret && workspaceId) {
-    const keyResolver = createWorkspaceObjectKeyResolver()
-    const scheme = await keyResolver.workspaceKeyScheme(workspaceId)
-    if (scheme === 'wdek_v1') {
-      workspaceKey = await keyResolver.resolveActiveObjectKey({
-        userId,
-        mek,
-        workspaceId,
-        objectId: id,
-      })
-      if (!workspaceKey) {
-        throw new ApiError(
-          403,
-          'Could not unlock the workspace key to encrypt this authenticator',
-          'workspace_key_required',
-        )
-      }
-    }
-  }
-
   if (plainSecret) {
     if (!mek) {
-      throw new ApiError(400, 'Pass an unlocked vault key (X-MEK) to store this secret', 'mek_required')
+      throw await vaultWriteKeyError(userId, opts?.actor, 'create this authenticator')
+    }
+    if (workspaceId) {
+      const keyResolver = createWorkspaceObjectKeyResolver()
+      const scheme = await keyResolver.workspaceKeyScheme(workspaceId)
+      if (scheme === 'wdek_v1') {
+        workspaceKey = await keyResolver.resolveActiveObjectKey({
+          userId,
+          mek,
+          workspaceId,
+          objectId: id,
+        })
+        if (!workspaceKey) {
+          throw new ApiError(
+            403,
+            'This workspace uses its own encryption key, but your workspace key envelope could not be unlocked. Make sure you have keychain access to this workspace, then retry.',
+            'workspace_key_required',
+          )
+        }
+      }
     }
     const { sealed, metadata } = await sealTotpPayload(
       {
@@ -5147,6 +5203,9 @@ export async function apiUpdateTotp(
   const plainSecret = (str(body.secret, 20_000) || str(body.secretKey, 20_000)).trim()
   const existingMeta = parseJsonMeta(row.metadata)
   const existingKeyMeta = parseWorkspaceObjectKeyMeta(row.metadata)
+  const effectiveWorkspaceId =
+    opts?.workspaceId ?? workspaceContext.primary ?? existingKeyMeta?.workspaceId ?? null
+  const boundCollaborator = actorHasActiveGrant(opts?.actor, 'totp', row.id)
   const mek =
     opts?.mek ||
     resolveMek(body.mek) ||
@@ -5154,20 +5213,26 @@ export async function apiUpdateTotp(
       ? await resolveOwnerEscrowMek(
           opts?.actor,
           row.userId,
-          actorHasActiveGrant(opts?.actor, 'totp', row.id),
+          boundCollaborator,
         )
       : await resolveMekForActor(userId, opts?.actor, {
           mek: opts?.mek,
           bodyMek: body.mek,
           allowProvision: Boolean(plainSecret),
-          allowBoundCollaborator: actorHasActiveGrant(opts?.actor, 'totp', row.id),
-          workspaceId: opts?.workspaceId ?? workspaceContext.primary ?? existingKeyMeta?.workspaceId ?? null,
+          allowBoundCollaborator: boundCollaborator,
+          workspaceId: effectiveWorkspaceId,
           agentId: optionalStr(body.agentId, 100),
         }))
 
   if (plainSecret) {
     if (!mek) {
-      throw new ApiError(400, 'Pass an unlocked vault key (X-MEK) to update this secret', 'mek_required')
+      const preferOwnMek = row.userId === userId || Boolean(existingKeyMeta)
+      if (!preferOwnMek) {
+        throw new ApiError(403, LOCKED_SECRET_MESSAGE, 'owner_key_required')
+      }
+      throw await vaultWriteKeyError(userId, opts?.actor, 'update this authenticator', {
+        allowBoundCollaborator: boundCollaborator,
+      })
     }
     const keyResolver = createWorkspaceObjectKeyResolver()
     const existingKey = existingKeyMeta
@@ -5179,7 +5244,11 @@ export async function apiUpdateTotp(
         })
       : null
     if (existingKeyMeta && !existingKey) {
-      throw new ApiError(403, LOCKED_SECRET_MESSAGE, 'owner_key_required')
+      throw new ApiError(
+        403,
+        'This workspace uses its own encryption key, but your workspace key envelope could not be unlocked. Make sure you have keychain access to this workspace, then retry.',
+        'workspace_key_required',
+      )
     }
     const existingSource = {
       issuer: metaString(existingMeta, 'issuer'),
@@ -5258,7 +5327,10 @@ export async function apiUpdateTotp(
       if (!encryptedSecret) throw new ApiError(400, 'Missing encrypted secret')
       patch.encryptedSecret = encryptedSecret
     }
-    if (body.metadata !== undefined) patch.metadata = normalizedMetadata(body.metadata)
+    if (body.metadata !== undefined) {
+      const incomingMeta = parseJsonMeta(normalizedMetadata(body.metadata))
+      patch.metadata = JSON.stringify({ ...existingMeta, ...incomingMeta })
+    }
   }
 
   if (Object.keys(patch).length > 0) {
@@ -5269,7 +5341,11 @@ export async function apiUpdateTotp(
         eq(totpSecrets.id, row.id),
       )
   }
-  return apiGetTotp(userId, row.id, { mek, actor: opts?.actor })
+  return apiGetTotp(userId, row.id, {
+    mek,
+    actor: opts?.actor,
+    workspaceId: effectiveWorkspaceId,
+  })
 }
 
 export async function apiDeleteTotp(
@@ -6139,6 +6215,9 @@ export async function apiCreateVaultItem(
   const name = (str(body.name, 200) || str(body.title, 200)).trim()
   if (!name) throw new ApiError(400, 'name required')
   const workspaceId = optionalStr(opts?.workspaceId ?? body.workspaceId ?? body.projectId, 100)
+  if (workspaceId && !(await canWriteWithWorkspaceKeychain(userId, workspaceId))) {
+    throw new ApiError(403, 'You cannot write encrypted items in this workspace')
+  }
   const mek = await resolveMekForActor(userId, opts?.actor, {
     mek: opts?.mek,
     bodyMek: body.mek,
@@ -6147,15 +6226,7 @@ export async function apiCreateVaultItem(
     agentId: optionalStr(body.agentId, 100),
   })
   if (!mek) {
-    throw new ApiError(
-      400,
-      'Vault creation requires an unlocked vault key (X-MEK or mek)',
-      'mek_required',
-    )
-  }
-
-  if (workspaceId && !(await canWriteWithWorkspaceKeychain(userId, workspaceId))) {
-    throw new ApiError(403, 'You cannot write encrypted items in this workspace')
+    throw await vaultWriteKeyError(userId, opts?.actor, 'create this vault item')
   }
 
   const rawSecret =
@@ -6185,9 +6256,9 @@ export async function apiCreateVaultItem(
 
   const id = resolveId(body.id)
   const keyResolver = createWorkspaceObjectKeyResolver()
+  const workspaceScheme = workspaceId ? await keyResolver.workspaceKeyScheme(workspaceId) : 'legacy'
   const workspaceKey =
-    workspaceId &&
-    (await keyResolver.workspaceKeyScheme(workspaceId)) === 'wdek_v1'
+    workspaceId && workspaceScheme === 'wdek_v1'
       ? await keyResolver.resolveActiveObjectKey({
           userId,
           mek,
@@ -6195,14 +6266,10 @@ export async function apiCreateVaultItem(
           objectId: id,
         })
       : null
-  if (
-    workspaceId &&
-    (await keyResolver.workspaceKeyScheme(workspaceId)) === 'wdek_v1' &&
-    !workspaceKey
-  ) {
+  if (workspaceId && workspaceScheme === 'wdek_v1' && !workspaceKey) {
     throw new ApiError(
       403,
-      'This workspace key is not available to encrypt the item',
+      'This workspace uses its own encryption key, but your workspace key envelope could not be unlocked. Make sure you have keychain access to this workspace, then retry.',
       'workspace_key_required',
     )
   }
@@ -6323,8 +6390,15 @@ export async function apiUpdateVaultItem(
   const secretInput: Record<string, string | null | undefined> = {}
   if (name) secretInput.name = name
   if (body.username !== undefined) secretInput.username = vaultString(body.username)
-  if (body.password !== undefined || body.secret !== undefined || body.encrypted_data !== undefined) {
-    secretInput.password = vaultString(body.password ?? body.secret ?? body.encrypted_data)
+  if (
+    body.password !== undefined ||
+    body.secret !== undefined ||
+    body.encrypted_data !== undefined ||
+    body.encryptedData !== undefined
+  ) {
+    secretInput.password = vaultString(
+      body.password ?? body.secret ?? body.encrypted_data ?? body.encryptedData,
+    )
   }
   if (body.url !== undefined) secretInput.url = vaultString(body.url)
   if (body.notes !== undefined) secretInput.notes = vaultString(body.notes)
@@ -6386,11 +6460,9 @@ export async function apiUpdateVaultItem(
       if (!preferOwnMek) {
         throw new ApiError(403, LOCKED_SECRET_MESSAGE, 'owner_key_required')
       }
-      throw new ApiError(
-        400,
-        'Updating secret fields requires an unlocked vault key (X-MEK)',
-        'mek_required',
-      )
+      throw await vaultWriteKeyError(userId, opts?.actor, 'update secret fields in this vault item', {
+        allowBoundCollaborator: actorHasActiveGrant(opts?.actor, 'vault', row.id),
+      })
     }
     resolvedMek = mek
     const workspaceKey = existingKeyMeta
@@ -6402,7 +6474,11 @@ export async function apiUpdateVaultItem(
         })
       : null
     if (existingKeyMeta && !workspaceKey) {
-      throw new ApiError(403, LOCKED_SECRET_MESSAGE, 'owner_key_required')
+      throw new ApiError(
+        403,
+        'This workspace uses its own encryption key, but your workspace key envelope could not be unlocked. Make sure you have keychain access to this workspace, then retry.',
+        'workspace_key_required',
+      )
     }
     let payload = secretInput
     if (migrateToV2) {
@@ -6492,11 +6568,9 @@ export async function apiPruneVaultEnvItem(
   }
   if (!mek) {
     if (!preferOwnMek) throw new ApiError(403, LOCKED_SECRET_MESSAGE, 'owner_key_required')
-    throw new ApiError(
-      400,
-      'Pruning secret fields requires an unlocked vault key (X-MEK)',
-      'mek_required',
-    )
+    throw await vaultWriteKeyError(userId, opts?.actor, 'prune secret fields in this vault item', {
+      allowBoundCollaborator: actorHasActiveGrant(opts?.actor, 'vault', row.id),
+    })
   }
   const keyResolver = createWorkspaceObjectKeyResolver()
   const workspaceKey = existingKeyMeta
@@ -6508,7 +6582,11 @@ export async function apiPruneVaultEnvItem(
       })
     : null
   if (existingKeyMeta && !workspaceKey) {
-    throw new ApiError(403, LOCKED_SECRET_MESSAGE, 'owner_key_required')
+    throw new ApiError(
+      403,
+      'This workspace uses its own encryption key, but your workspace key envelope could not be unlocked. Make sure you have keychain access to this workspace, then retry.',
+      'workspace_key_required',
+    )
   }
 
   const fields = vaultRowFields(row)
@@ -6630,7 +6708,7 @@ export async function apiDeleteVaultItem(
     .update(vaultItems)
     .set({ isTrashed: true, deletedAt: new Date().toISOString(), updatedAt: new Date().toISOString() })
     .where(eq(vaultItems.id, id))
-  return { id, deleted: true, success: true }
+  return { id, deleted: true, trashed: true, success: true }
 }
 
 export type VaultKeychainStatus = {

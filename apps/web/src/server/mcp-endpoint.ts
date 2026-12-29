@@ -11,7 +11,7 @@ export { publicOrigin }
 const corsHeaders = {
   'access-control-allow-origin': '*',
   'access-control-allow-headers':
-    'authorization, content-type, accept, mcp-protocol-version, mcp-session-id, last-event-id',
+    'authorization, content-type, accept, x-mek, mcp-protocol-version, mcp-session-id, last-event-id',
   'access-control-allow-methods': 'POST, GET, HEAD, OPTIONS',
   'access-control-expose-headers': 'www-authenticate, retry-after, mcp-protocol-version',
 }

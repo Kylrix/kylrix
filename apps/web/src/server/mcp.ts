@@ -235,6 +235,8 @@ type PublicToolDef = {
 
 const stringProp = (description: string) => ({ type: 'string', description })
 const numberProp = (description: string) => ({ type: 'number', description })
+const toolMek = (args: JsonObject, ctx?: McpToolContext): Uint8Array<ArrayBuffer> | null =>
+  resolveMek(args.mek) ?? resolveMek(ctx?.request?.headers.get('x-mek'))
 const booleanProp = (description: string) => ({ type: 'boolean', description })
 
 const listQueryProps = {
@@ -2077,30 +2079,39 @@ const TOOLS: ToolDef[] = [
       properties: {
         workspaceId: stringProp('Optional workspace filter'),
         limit: numberProp('Maximum entries to return'),
+        sealed: { type: 'boolean', description: 'Return sealed ciphertext without decrypting' },
       },
     },
     run: (auth, args) =>
       apiListTotp(auth.userId, {
         limit: typeof args.limit === 'number' ? args.limit : undefined,
         workspaceId: args.workspaceId ? String(args.workspaceId) : null,
+        sealed: args.sealed === true,
         actor: auth,
       }),
   },
   {
     name: 'get_authenticator',
-    description: 'Read one authenticator (TOTP) entry. Pass the vault key to decrypt its secret.',
+    description: 'Read one authenticator (TOTP) entry. Pass the vault key to decrypt its secret, or use sealed=true for ciphertext.',
     resource: 'vault',
     field: 'read',
     inputSchema: {
       type: 'object',
       properties: {
         id: stringProp('Authenticator id'),
+        workspaceId: stringProp('Optional workspace hint'),
+        sealed: { type: 'boolean', description: 'Return sealed ciphertext without decrypting' },
         mek: stringProp('Unlocked vault key (hex or base64)'),
       },
       required: ['id'],
     },
-    run: (auth, args) =>
-      apiGetTotp(auth.userId, String(args.id), { mek: resolveMek(args.mek), actor: auth }),
+    run: (auth, args, ctx) =>
+      apiGetTotp(auth.userId, String(args.id), {
+        mek: toolMek(args, ctx),
+        sealed: args.sealed === true,
+        workspaceId: args.workspaceId ? String(args.workspaceId) : null,
+        actor: auth,
+      }),
   },
   {
     name: 'create_authenticator',
@@ -2116,6 +2127,11 @@ const TOOLS: ToolDef[] = [
         account: stringProp('Alias for accountName'),
         secret: stringProp('2FA secret key'),
         secretKey: stringProp('Alias for secret'),
+        encryptedSecret: stringProp('Pre-encrypted secret when storing a client-sealed entry'),
+        metadata: {
+          type: ['string', 'object'],
+          description: 'Optional metadata JSON for a pre-encrypted entry',
+        },
         url: stringProp('Optional URL'),
         algorithm: stringProp('SHA1 | SHA256 | SHA512'),
         digits: numberProp('Code length (default 6)'),
@@ -2123,41 +2139,53 @@ const TOOLS: ToolDef[] = [
         workspaceId: stringProp('Optional workspace'),
         mek: stringProp('Optional unlocked vault key (hex or base64); managed keychain is used by default'),
       },
-      required: ['secret'],
+      anyOf: [
+        { required: ['secret'] },
+        { required: ['secretKey'] },
+        { required: ['encryptedSecret'] },
+      ],
     },
-    run: (auth, args) =>
+    run: (auth, args, ctx) =>
       apiCreateTotp(auth.userId, args, {
-        mek: resolveMek(args.mek),
+        mek: toolMek(args, ctx),
         workspaceId: args.workspaceId ? String(args.workspaceId) : null,
         actor: auth,
       }),
   },
   {
     name: 'update_authenticator',
-    description: 'Rename or update an authenticator (TOTP) entry.',
+    description: 'Rename or update an authenticator (TOTP) entry. Uses the managed vault keychain automatically; pass mek only to encrypt with a specific key.',
     resource: 'vault',
     field: 'write',
     inputSchema: {
       type: 'object',
       properties: {
         id: stringProp('Authenticator id'),
+        workspaceId: stringProp('Optional workspace hint'),
         name: stringProp('Display label'),
         issuer: stringProp('Issuer'),
         accountName: stringProp('Account label'),
+        account: stringProp('Alias for accountName'),
         secret: stringProp('New 2FA secret key'),
         secretKey: stringProp('Alias for secret'),
+        encryptedSecret: stringProp('Pre-encrypted secret for a client-sealed update'),
+        metadata: {
+          type: ['string', 'object'],
+          description: 'Optional metadata JSON to merge for a pre-encrypted update',
+        },
         url: stringProp('Optional URL'),
         algorithm: stringProp('SHA1 | SHA256 | SHA512'),
         digits: numberProp('Code length'),
         period: numberProp('Refresh window in seconds'),
-        mek: stringProp('Unlocked vault key (hex or base64)'),
+        mek: stringProp('Optional unlocked vault key (hex or base64); managed keychain is used by default'),
       },
       required: ['id'],
     },
-    run: (auth, args) => {
+    run: (auth, args, ctx) => {
       const { id, ...body } = args
       return apiUpdateTotp(auth.userId, String(id), body, {
-        mek: resolveMek(args.mek),
+        mek: toolMek(args, ctx),
+        workspaceId: args.workspaceId ? String(args.workspaceId) : null,
         actor: auth,
       })
     },
@@ -2184,16 +2212,18 @@ const TOOLS: ToolDef[] = [
       properties: {
         workspaceId: stringProp('Optional workspace filter'),
         mek: stringProp('Unlocked vault key (hex or base64) to decrypt secrets'),
+        sealed: { type: 'boolean', description: 'Return sealed ciphertext without decrypting' },
         limit: { type: 'number', description: 'Max rows (default 50)' },
         format: stringProp('Optional output format; use "names" to return env variable names only'),
         pure: { type: 'boolean', description: 'Return pure text output without metadata' },
       },
     },
-    run: (auth, args) =>
+    run: (auth, args, ctx) =>
       apiListVaultItems(auth.userId, {
         limit: typeof args.limit === 'number' ? args.limit : 50,
         workspaceId: args.workspaceId ? String(args.workspaceId) : null,
-        mek: resolveMek(args.mek),
+        mek: toolMek(args, ctx),
+        sealed: args.sealed === true,
         format: typeof args.format === 'string' ? args.format : null,
         pure: args.pure === true,
         actor: auth,
@@ -2210,14 +2240,16 @@ const TOOLS: ToolDef[] = [
         id: stringProp('Vault item id'),
         workspaceId: stringProp('Optional workspace hint'),
         mek: stringProp('Unlocked vault key (hex or base64) to decrypt secrets'),
+        sealed: { type: 'boolean', description: 'Return sealed ciphertext without decrypting' },
         format: stringProp('Optional output format; use "names" to return env variable names only'),
         pure: { type: 'boolean', description: 'Return pure text output without metadata' },
       },
       required: ['id'],
     },
-    run: (auth, args) =>
+    run: (auth, args, ctx) =>
       apiGetVaultItem(auth.userId, String(args.id), {
-        mek: resolveMek(args.mek),
+        mek: toolMek(args, ctx),
+        sealed: args.sealed === true,
         workspaceId: args.workspaceId ? String(args.workspaceId) : null,
         format: typeof args.format === 'string' ? args.format : null,
         pure: args.pure === true,
@@ -2256,19 +2288,38 @@ const TOOLS: ToolDef[] = [
       type: 'object',
       properties: {
         name: stringProp('Item name'),
+        title: stringProp('Alias for name'),
         username: stringProp('Username or email'),
         password: stringProp('Password or secret value'),
+        secret: stringProp('Alias for password'),
         url: stringProp('Website URL'),
         notes: stringProp('Free-form notes'),
+        customFields: {
+          type: ['object', 'array', 'string'],
+          description: 'Custom fields or environment variables',
+        },
+        cardNumber: stringProp('Card number'),
+        cardholderName: stringProp('Cardholder name'),
+        cardExpiry: stringProp('Card expiry'),
+        cardCVV: stringProp('Card CVV'),
+        cardPIN: stringProp('Card PIN'),
         itemType: stringProp('login | note | card | identity | env (default login)'),
+        folderId: stringProp('Optional folder id'),
+        isFavorite: { type: 'boolean', description: 'Mark as favorite' },
+        isPinned: { type: 'boolean', description: 'Pin the item' },
+        isEnv: { type: 'boolean', description: 'Treat as environment variables' },
+        isPublic: { type: 'boolean', description: 'Make shareable as a public secret' },
+        isGuest: { type: 'boolean', description: 'Allow guest access' },
+        isShared: { type: 'boolean', description: 'Share within the workspace' },
+        tags: { type: 'array', items: { type: 'string' }, description: 'Tags to attach' },
         workspaceId: stringProp('Optional workspace to file it under'),
         mek: stringProp('Optional unlocked vault key (hex or base64); managed keychain is used by default'),
       },
-      required: ['name'],
+      anyOf: [{ required: ['name'] }, { required: ['title'] }],
     },
-    run: (auth, args) =>
+    run: (auth, args, ctx) =>
       apiCreateVaultItem(auth.userId, args, {
-        mek: resolveMek(args.mek),
+        mek: toolMek(args, ctx),
         workspaceId: args.workspaceId ? String(args.workspaceId) : null,
         actor: auth,
       }),
@@ -2284,18 +2335,37 @@ const TOOLS: ToolDef[] = [
         id: stringProp('Vault item id'),
         workspaceId: stringProp('Optional workspace hint'),
         name: stringProp('Item name'),
+        title: stringProp('Alias for name'),
         username: stringProp('Username or email'),
         password: stringProp('Password or secret value'),
+        secret: stringProp('Alias for password'),
         url: stringProp('Website URL'),
         notes: stringProp('Free-form notes'),
+        customFields: {
+          type: ['object', 'array', 'string'],
+          description: 'Custom fields or environment variables',
+        },
+        cardNumber: stringProp('Card number'),
+        cardholderName: stringProp('Cardholder name'),
+        cardExpiry: stringProp('Card expiry'),
+        cardCVV: stringProp('Card CVV'),
+        cardPIN: stringProp('Card PIN'),
         itemType: stringProp('Item type'),
+        folderId: stringProp('Optional folder id'),
+        isFavorite: { type: 'boolean', description: 'Mark as favorite' },
+        isPinned: { type: 'boolean', description: 'Pin the item' },
+        isEnv: { type: 'boolean', description: 'Treat as environment variables' },
+        isPublic: { type: 'boolean', description: 'Make shareable as a public secret' },
+        isGuest: { type: 'boolean', description: 'Allow guest access' },
+        isShared: { type: 'boolean', description: 'Share within the workspace' },
+        tags: { type: 'array', items: { type: 'string' }, description: 'Tags to attach' },
         mek: stringProp('Optional unlocked vault key (hex or base64); managed keychain is used by default'),
       },
       required: ['id'],
     },
-    run: (auth, args) =>
+    run: (auth, args, ctx) =>
       apiUpdateVaultItem(auth.userId, String(args.id), args, {
-        mek: resolveMek(args.mek),
+        mek: toolMek(args, ctx),
         actor: auth,
         workspaceId: args.workspaceId ? String(args.workspaceId) : null,
       }),
@@ -2319,9 +2389,9 @@ const TOOLS: ToolDef[] = [
       },
       required: ['id'],
     },
-    run: (auth, args) =>
+    run: (auth, args, ctx) =>
       apiPruneVaultEnvItem(auth.userId, String(args.id), args, {
-        mek: resolveMek(args.mek),
+        mek: toolMek(args, ctx),
         actor: auth,
         source: 'mcp',
         workspaceId: args.workspaceId ? String(args.workspaceId) : null,
@@ -3451,6 +3521,7 @@ const AGENT_BLOCKED_TOOLS = new Set<string>([
   'delete_tag',
   'delete_workspace',
   'delete_vault_item',
+  'delete_authenticator',
   'delete_agent_session',
   'delete_feed_item',
   'send_actor_email_verification',
@@ -3565,7 +3636,7 @@ export async function handleMcp(request: Request, auth: BearerAuth | null): Prom
     'content-type': 'application/json',
     'access-control-allow-origin': '*',
     'access-control-allow-headers':
-      'authorization, content-type, accept, mcp-protocol-version, mcp-session-id, last-event-id',
+      'authorization, content-type, accept, x-mek, mcp-protocol-version, mcp-session-id, last-event-id',
     'access-control-allow-methods': 'POST, GET, HEAD, OPTIONS',
     'access-control-expose-headers': 'www-authenticate, retry-after, mcp-protocol-version',
   }

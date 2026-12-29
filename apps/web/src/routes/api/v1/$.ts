@@ -253,7 +253,7 @@ function json(
     headers: {
       'content-type': 'application/json',
       'access-control-allow-origin': '*',
-      'access-control-allow-headers': 'authorization, content-type, x-api-key',
+      'access-control-allow-headers': 'authorization, content-type, x-api-key, x-mek',
       'access-control-expose-headers': 'retry-after',
       'access-control-allow-methods': 'GET, POST, PATCH, DELETE, OPTIONS',
       ...headers,
