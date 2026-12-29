@@ -811,6 +811,16 @@ type ReplyTarget = {
   channelId?: string | null
 }
 
+type ReplyPreviewData = {
+  messageId?: string | null
+  label: string
+  snippet: string
+  channelLabel?: string | null
+  targetContent?: string
+  targetEncrypted?: boolean
+  aad?: string
+}
+
 type LegacyReplyPreview = {
   label: string
   snippet: string
@@ -831,13 +841,41 @@ function ReplyPreview({
   label,
   snippet,
   channelLabel,
+  targetContent,
+  targetEncrypted = false,
+  aad = '',
+  mek = null,
+  unlocking = false,
+  onClick,
 }: {
   label: string
   snippet: string
   channelLabel?: string | null
+  targetContent?: string
+  targetEncrypted?: boolean
+  aad?: string
+  mek?: Uint8Array<ArrayBuffer> | null
+  unlocking?: boolean
+  onClick?: () => void
 }) {
-  return (
-    <div className="mb-1.5 flex max-w-full items-start gap-2 rounded-lg border border-[var(--ob-border)] border-l-2 border-l-[var(--ob-primary)] bg-[var(--ob-canvas)] px-2 py-1.5 text-left">
+  const { text, pending } = useInboxDecryptedText(
+    targetContent ?? snippet,
+    targetEncrypted,
+    aad,
+    mek,
+    unlocking,
+  )
+  const resolvedSnippet = targetEncrypted
+    ? pending
+      ? 'Decrypting…'
+      : (text ?? 'Encrypted message')
+    : snippet
+  const preview = resolvedSnippet.replace(/\s+/g, ' ').trim()
+  const className = `mb-1.5 flex max-w-full items-start gap-2 rounded-lg border border-[var(--ob-border)] border-l-2 border-l-[var(--ob-primary)] bg-[var(--ob-canvas)] px-2 py-1.5 text-left ${
+    onClick ? 'cursor-pointer transition-colors hover:border-[var(--ob-border-strong)]' : ''
+  }`
+  const content = (
+    <>
       <Reply size={10} className="mt-0.5 shrink-0 text-white" />
       <div className="min-w-0 flex-1">
         <p className="truncate text-[10px] font-semibold text-white">
@@ -848,10 +886,23 @@ function ReplyPreview({
             </span>
           ) : null}
         </p>
-        <p className="line-clamp-2 break-words text-[11px] leading-snug text-white">{snippet}</p>
+        <p className="line-clamp-2 break-words text-[11px] leading-snug text-white">{preview}</p>
       </div>
-    </div>
+    </>
   )
+  if (onClick) {
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        title="Jump to replied message"
+        className={className}
+      >
+        {content}
+      </button>
+    )
+  }
+  return <div className={className}>{content}</div>
 }
 
 type InboxDraftTarget = {
@@ -1127,6 +1178,9 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
   const threadComposerRef = useRef<HTMLTextAreaElement | null>(null)
   const searchInputRef = useRef<HTMLInputElement | null>(null)
   const messagesEndRef = useRef<HTMLDivElement | null>(null)
+  const messageNodeRefs = useRef<Map<string, HTMLDivElement>>(new Map())
+  const skipNextAutoScrollRef = useRef(false)
+  const preserveReplyTargetOnChannelChangeRef = useRef(false)
   const processedAgentRef = useRef<string | null>(null)
   const scopeRef = useRef<string | null>(null)
   const initialChannelRef = useRef<string | null>(initialChannelId ?? null)
@@ -1399,6 +1453,10 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
   }, [selectedId])
 
   useEffect(() => {
+    if (preserveReplyTargetOnChannelChangeRef.current) {
+      preserveReplyTargetOnChannelChangeRef.current = false
+      return
+    }
     setReplyTarget(null)
   }, [channelId])
 
@@ -1638,6 +1696,10 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
   }, [rawThreadMessages, activeThread])
 
   useEffect(() => {
+    if (skipNextAutoScrollRef.current) {
+      skipNextAutoScrollRef.current = false
+      return
+    }
     messagesEndRef.current?.scrollIntoView({ block: 'end' })
   }, [activeMessages.length, activeThreadMessages.length, selectedId, activeChannel?.id, activeThreadId])
 
@@ -1662,14 +1724,66 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
 
   const messagePlainText = async (message: InboxMessage): Promise<string> => {
     if (!message.isEncrypted) return message.content
-    if (!mek) return 'Encrypted message'
-    const decoded = await decryptInboxContent(
-      message.content,
-      mek,
-      `kylrix-inbox:${message.conversationId}`,
-    )
-    return decoded ?? 'Encrypted message'
+    const aad = `kylrix-inbox:${message.conversationId}`
+    if (!mek) {
+      return message.content.startsWith(MESSAGE_LOCK_PREFIX) ? 'Encrypted message' : message.content
+    }
+    const cached = readCachedInboxDecryption(mek, aad, message.content)
+    if (cached !== null) return cached
+    const decoded = await decryptInboxContent(message.content, mek, aad)
+    if (decoded === null) return 'Encrypted message'
+    writeCachedInboxDecryption(mek, aad, message.content, decoded)
+    return decoded
   }
+
+  const scrollToMessage = useCallback((messageId: string) => {
+    if (!messageId) return
+    const attempt = (remaining: number) => {
+      const node = messageNodeRefs.current.get(messageId)
+      if (node) {
+        node.scrollIntoView({ behavior: 'smooth', block: 'center' })
+        return
+      }
+      if (remaining > 0) {
+        window.setTimeout(() => attempt(remaining - 1), 80)
+      }
+    }
+    window.requestAnimationFrame(() => attempt(12))
+  }, [])
+
+  const jumpToMessage = useCallback(
+    (messageId: string) => {
+      const target = conversationMessagesById.get(messageId)
+      if (
+        target &&
+        selectedConversation &&
+        supportsChannels(selectedConversation) &&
+        activeChannel
+      ) {
+        const inActiveChannel = target.channelId
+          ? target.channelId === activeChannel.id
+          : activeChannel.slug === 'general'
+        if (!inActiveChannel) {
+          const targetChannel = target.channelId
+            ? conversationChannels.find((channel) => channel.id === target.channelId) ?? null
+            : conversationChannels.find((channel) => channel.slug === 'general') ?? null
+          if (targetChannel && targetChannel.id !== activeChannel.id) {
+            skipNextAutoScrollRef.current = true
+            preserveReplyTargetOnChannelChangeRef.current = true
+            setChannelId(targetChannel.id)
+          }
+        }
+      }
+      scrollToMessage(messageId)
+    },
+    [
+      activeChannel,
+      conversationChannels,
+      conversationMessagesById,
+      scrollToMessage,
+      selectedConversation,
+    ],
+  )
 
   const copyText = async (text: string) => {
     try {
@@ -3015,16 +3129,20 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                         replyTargetMessage && !replyTargetMessage.isEncrypted
                           ? parseLegacyReplyText(replyTargetMessage.content)
                           : null
-                      const replyPreview = replyTargetMessage
+                      const replyPreview: ReplyPreviewData | null = replyTargetMessage
                         ? {
+                            messageId: replyTargetMessage.id,
                             label: senderNameFor(replyTargetMessage),
                             snippet: replyTargetMessage.isEncrypted
-                              ? 'Encrypted message'
+                              ? ''
                               : (replyTargetLegacy?.body ?? replyTargetMessage.content)
                                   .replace(/\s+/g, ' ')
                                   .trim()
                                   .slice(0, 220),
                             channelLabel: channelLabelForId(replyTargetMessage.channelId),
+                            targetContent: replyTargetMessage.content,
+                            targetEncrypted: replyTargetMessage.isEncrypted,
+                            aad: `kylrix-inbox:${replyTargetMessage.conversationId}`,
                           }
                         : message.replyTo
                           ? {
@@ -3043,6 +3161,10 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                       return (
                         <div
                           key={message.id}
+                          ref={(node) => {
+                            if (node) messageNodeRefs.current.set(message.id, node)
+                            else messageNodeRefs.current.delete(message.id)
+                          }}
                           onContextMenu={(event) => openMessageMenu(event, message)}
                           className={`group flex items-start gap-2 border-l-2 border-r-2 px-3 py-1.5 transition-colors hover:bg-white/[0.025] ${
                             isOwn ? 'flex-row-reverse' : 'flex-row'
@@ -3117,6 +3239,16 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                                   label={replyPreview.label}
                                   snippet={replyPreview.snippet}
                                   channelLabel={replyPreview.channelLabel}
+                                  targetContent={replyPreview.targetContent}
+                                  targetEncrypted={replyPreview.targetEncrypted}
+                                  aad={replyPreview.aad}
+                                  mek={mek}
+                                  unlocking={vaultResolving}
+                                  onClick={
+                                    replyPreview.messageId
+                                      ? () => jumpToMessage(replyPreview.messageId!)
+                                      : undefined
+                                  }
                                 />
                               )}
                               {editingTarget?.scope === 'message' &&
@@ -3215,26 +3347,33 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
               <div className="shrink-0 border-t border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2.5 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))]">
                 {replyTarget && (
                   <div className="mb-2 flex items-start gap-2 rounded-lg border border-[var(--ob-border)] border-l-2 border-l-[var(--ob-primary)] bg-[var(--ob-surface)] px-2.5 py-2">
-                    <Reply size={12} className="mt-0.5 shrink-0 text-white" />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-[10px] font-semibold text-white">
-                        Replying to {replyTarget.senderName}
-                        {replyTarget.channelLabel ? (
-                          <span className="ml-1 font-mono text-[9px] font-normal text-white">
-                            in {replyTarget.channelLabel}
-                          </span>
-                        ) : null}
-                      </p>
-                      <div className="line-clamp-2 text-[11px] leading-snug text-white">
-                        <MessageBody
-                          content={replyTarget.plainText}
-                          isEncrypted={false}
-                          aad=""
-                          mek={null}
-                          viewer={viewer}
-                        />
+                    <button
+                      type="button"
+                      onClick={() => jumpToMessage(replyTarget.messageId)}
+                      title="Jump to replied message"
+                      className="flex min-w-0 flex-1 items-start gap-2 text-left"
+                    >
+                      <Reply size={12} className="mt-0.5 shrink-0 text-white" />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[10px] font-semibold text-white">
+                          Replying to {replyTarget.senderName}
+                          {replyTarget.channelLabel ? (
+                            <span className="ml-1 font-mono text-[9px] font-normal text-white">
+                              in {replyTarget.channelLabel}
+                            </span>
+                          ) : null}
+                        </p>
+                        <div className="line-clamp-2 text-[11px] leading-snug text-white">
+                          <MessageBody
+                            content={replyTarget.plainText}
+                            isEncrypted={false}
+                            aad=""
+                            mek={null}
+                            viewer={viewer}
+                          />
+                        </div>
                       </div>
-                    </div>
+                    </button>
                     <button
                       type="button"
                       onClick={() => setReplyTarget(null)}
