@@ -35,8 +35,7 @@ export function InboxAgentsPanel({ open, ...props }: Props & { open: boolean }) 
   useSidebarPanel(open, {
     key: 'inbox-agents',
     width: 420,
-    presentation: 'bottom',
-    mobileHeight: 88,
+    presentation: 'fullscreen',
     onClose: props.onClose,
     render: () => <InboxAgentsPanelContent {...props} />,
   })

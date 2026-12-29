@@ -122,8 +122,8 @@ export function TagPickerLayer({
   const [draft, setDraft] = useState('')
   const onChangeRef = useRef(onChange)
   onChangeRef.current = onChange
-  const localIdeas = useLocalRows<TagSourceRow>('idea')
-  const localGoals = useLocalRows<TagSourceRow>('goal')
+  const { rows: localIdeas } = useLocalRows<TagSourceRow>('idea')
+  const { rows: localGoals } = useLocalRows<TagSourceRow>('goal')
   const cachedIdeas = useCachedRows<TagSourceRow>('ideas')
   const cachedGoals = useCachedRows<TagSourceRow>('goals')
   const suggestions = useMemo(
@@ -369,7 +369,7 @@ export function useTagDrawer({
   onChange,
   accent = '#6366F1',
   width = 440,
-  mobileHeight = 82,
+  mobileHeight = 60,
 }: {
   value: string[]
   onChange: (tags: string[]) => void

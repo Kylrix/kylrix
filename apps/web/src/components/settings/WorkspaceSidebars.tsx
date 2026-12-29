@@ -70,7 +70,7 @@ export function WorkspaceDetailsSidebar({
     key: `workspace-details-${workspace.id}`,
     width: 460,
     presentation: 'bottom',
-    mobileHeight: 70,
+    mobileHeight: 60,
     onClose,
     render: (api) => (
       <WorkspaceDetailsContent api={api} workspace={workspace} onSaved={onSaved} />
@@ -196,7 +196,7 @@ export function AddCollaboratorSidebar({
     key: `workspace-add-collaborator-${workspaceId}`,
     width: 440,
     presentation: 'bottom',
-    mobileHeight: 56,
+    mobileHeight: 60,
     onClose,
     render: (api) => (
       <AddCollaboratorContent
@@ -427,7 +427,7 @@ export function EditCollaboratorSidebar({
     key: `workspace-edit-collaborator-${workspaceId}-${member?.userId ?? 'none'}`,
     width: 440,
     presentation: 'bottom',
-    mobileHeight: 64,
+    mobileHeight: 60,
     onClose,
     render: (api) =>
       member ? (
@@ -569,8 +569,7 @@ export function ScopedInvitesSidebar({
   useSidebarPanel(open, {
     key: `workspace-scoped-invites-${workspaceId}`,
     width: 500,
-    presentation: 'bottom',
-    mobileHeight: 82,
+    presentation: 'fullscreen',
     onClose,
     render: (api) => (
       <ScopedInvitesContent

@@ -353,7 +353,7 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
       key: 'datetime-picker',
       width: 460,
       presentation: 'bottom',
-      mobileHeight: 82,
+      mobileHeight: 60,
       render: (pickerApi) => (
         <DateTimePickerLayer
           api={pickerApi}
@@ -372,7 +372,7 @@ export function EventDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
       key: 'location-picker',
       width: 460,
       presentation: 'bottom',
-      mobileHeight: 78,
+      mobileHeight: 60,
       render: (pickerApi) => (
         <LocationPickerLayer
           api={pickerApi}

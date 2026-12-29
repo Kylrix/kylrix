@@ -368,7 +368,7 @@ export function FeedInteractionBar({
       width: 460,
       title: 'Repost',
       presentation: 'bottom',
-      mobileHeight: 84,
+      mobileHeight: 60,
       render: (layerApi) => (
         <RepostDrawer api={layerApi} item={item} currentMode={repostModeRef.current} />
       ),

@@ -26,7 +26,7 @@ export function LandingShell({ user, mcpUri }: { user: SessionUser | null; mcpUr
       key: 'landing-get-started',
       width: 480,
       presentation: 'bottom',
-      mobileHeight: 76,
+      mobileHeight: 60,
       render: (api) => (
         <GetStartedSidebar
           key={plan}

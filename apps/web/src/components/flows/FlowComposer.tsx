@@ -67,8 +67,7 @@ export function FlowComposer({
   useSidebarPanel(open, {
     key: 'flow-composer',
     width: 520,
-    presentation: 'bottom',
-    mobileHeight: 92,
+    presentation: 'fullscreen',
     onClose,
     render: (api) => (
       <FlowComposerContent

@@ -68,8 +68,7 @@ export function CreateTokenSidebar({
   useSidebarPanel(open, {
     key: 'create-agent-token',
     width: 460,
-    presentation: 'bottom',
-    mobileHeight: 76,
+    presentation: 'fullscreen',
     onClose,
     render: (api) => <CreateTokenContent api={api} onCreated={onCreated} />,
   })

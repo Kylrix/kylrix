@@ -42,8 +42,7 @@ export function AgentComposer({
   useSidebarPanel(open, {
     key: 'agent-composer',
     width: 440,
-    presentation: 'bottom',
-    mobileHeight: 88,
+    presentation: 'fullscreen',
     onClose,
     render: (api) => (
       <AgentComposerContent

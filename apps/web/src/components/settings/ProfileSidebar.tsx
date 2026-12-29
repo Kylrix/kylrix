@@ -45,8 +45,7 @@ export function ProfileSidebar({
   useSidebarPanel(open, {
     key: 'profile-edit',
     width: 460,
-    presentation: 'bottom',
-    mobileHeight: 76,
+    presentation: 'fullscreen',
     onClose,
     render: (api) => (
       <ProfileEditContent

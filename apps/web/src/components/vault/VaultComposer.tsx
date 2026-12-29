@@ -562,8 +562,7 @@ export function VaultComposer({
   useSidebarPanel(open, {
     key: 'vault-composer',
     width: 520,
-    presentation: 'bottom',
-    mobileHeight: 92,
+    presentation: 'fullscreen',
     onClose,
     render: (api) => (
       <VaultComposerContent api={api} onSaved={onSaved} />

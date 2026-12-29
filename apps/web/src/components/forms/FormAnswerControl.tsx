@@ -82,7 +82,7 @@ export function FormAnswerControl({
       key: `form-date-${field.id || 'field'}`,
       width: 460,
       presentation: 'bottom',
-      mobileHeight: 78,
+      mobileHeight: 60,
       title: field.label || 'Pick a date',
       render: (pickerApi) => (
         <DatePickerLayer

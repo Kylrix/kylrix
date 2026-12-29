@@ -351,8 +351,7 @@ export function TotpComposer({
   useSidebarPanel(open, {
     key: 'totp-composer',
     width: 560,
-    presentation: 'bottom',
-    mobileHeight: 92,
+    presentation: 'fullscreen',
     onClose,
     render: (api) => (
       <TotpComposerContent api={api} onSaved={onSaved} />

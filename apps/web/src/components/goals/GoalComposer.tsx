@@ -172,7 +172,7 @@ function GoalComposerContent({
       key: 'date-picker',
       width: 460,
       presentation: 'bottom',
-      mobileHeight: 78,
+      mobileHeight: 60,
       render: (pickerApi) => (
         <DatePickerLayer
           api={pickerApi}
@@ -365,8 +365,7 @@ export function GoalComposer({
   useSidebarPanel(open, {
     key: 'goal-composer',
     width: 480,
-    presentation: 'bottom',
-    mobileHeight: 92,
+    presentation: 'fullscreen',
     onClose,
     render: (api) => (
       <GoalComposerContent api={api} workspaceId={workspaceId} />

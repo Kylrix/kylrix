@@ -110,8 +110,7 @@ export function LockedAccountScreen({ user }: { user: SessionUser }) {
   useSidebarPanel(drawerOpen, {
     key: 'account-unlock',
     width: 460,
-    presentation: 'bottom',
-    mobileHeight: 76,
+    presentation: 'fullscreen',
     onClose: () => setDrawerOpen(false),
     render: (api) =>
       status ? (

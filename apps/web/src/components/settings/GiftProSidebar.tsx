@@ -40,7 +40,7 @@ export function GiftProSidebar({
     key: 'gift-pro',
     width: 460,
     presentation: 'bottom',
-    mobileHeight: 62,
+    mobileHeight: 60,
     onClose,
     render: (api) => <GiftProContent api={api} />,
   })

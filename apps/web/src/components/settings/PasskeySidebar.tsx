@@ -55,7 +55,7 @@ export function PasskeySidebar({
     key: 'passkey-edit',
     width: 440,
     presentation: 'bottom',
-    mobileHeight: 58,
+    mobileHeight: 60,
     onClose,
     render: (api) =>
       target ? (

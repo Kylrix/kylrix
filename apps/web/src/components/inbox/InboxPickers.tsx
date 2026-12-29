@@ -46,7 +46,7 @@ export function InboxIdentitySidebar({
     key: 'inbox-identity-picker',
     width: 380,
     presentation: 'bottom',
-    mobileHeight: 72,
+    mobileHeight: 60,
     onClose,
     render: (api) => (
       <InboxIdentityPickerContent
@@ -197,7 +197,7 @@ export function InboxChannelsSidebar({
     key: 'inbox-channel-picker',
     width: 380,
     presentation: 'bottom',
-    mobileHeight: 76,
+    mobileHeight: 60,
     onClose,
     render: (api) => (
       <InboxChannelsPickerContent

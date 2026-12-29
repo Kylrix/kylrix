@@ -96,8 +96,7 @@ export function AuthorizeGate({
   useSidebarPanel(open, {
     key: 'authorize-gate',
     width: 460,
-    presentation: 'bottom',
-    mobileHeight: 78,
+    presentation: 'fullscreen',
     onClose,
     render: () => (
       <AuthorizeGateDrawer

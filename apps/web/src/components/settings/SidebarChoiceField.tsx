@@ -32,7 +32,7 @@ export function useSidebarChoice() {
       key: `choice-picker-${title.trim().toLowerCase().replace(/\s+/g, '-')}`,
       width: 440,
       presentation: 'bottom',
-      mobileHeight: 62,
+      mobileHeight: 60,
       title,
       render: (api) => (
         <ChoicePickerLayer

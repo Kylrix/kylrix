@@ -96,7 +96,7 @@ export function NulrixComingSoonPanel({
     key: `nulrix-${feature}`,
     width: 420,
     presentation: 'bottom',
-    mobileHeight: 56,
+    mobileHeight: 60,
     onClose,
     render: (api) => (
       <ComingSoonContent

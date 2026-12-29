@@ -1322,8 +1322,7 @@ function AdminEmailPreviewSidebar({
   useSidebarPanel(true, {
     key: 'admin-email-preview',
     width: 620,
-    presentation: 'bottom',
-    mobileHeight: 92,
+    presentation: 'fullscreen',
     onClose,
     render: (api) => (
       <AdminEmailPreviewEditor
@@ -1432,8 +1431,7 @@ function AdminEmailRecipientFilterSidebar({
   useSidebarPanel(true, {
     key: 'admin-email-recipient-filter',
     width: 460,
-    presentation: 'bottom',
-    mobileHeight: 72,
+    presentation: 'fullscreen',
     onClose,
     render: (api) => (
       <AdminEmailRecipientFilterEditor
@@ -1549,8 +1547,7 @@ function AdminEmailTemplateSidebar({
   useSidebarPanel(true, {
     key: `admin-email-template-${mode === 'edit' ? template?.id ?? 'edit' : 'new'}`,
     width: 640,
-    presentation: 'bottom',
-    mobileHeight: 92,
+    presentation: 'fullscreen',
     onClose,
     render: (api) => (
       <AdminEmailTemplateEditor
@@ -1773,8 +1770,7 @@ function AdminEmailListSidebar({
   useSidebarPanel(true, {
     key: 'admin-email-list-new',
     width: 460,
-    presentation: 'bottom',
-    mobileHeight: 72,
+    presentation: 'fullscreen',
     onClose,
     render: (api) => <AdminEmailListEditor api={api} onCreated={onCreated} />,
   })

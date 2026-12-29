@@ -181,8 +181,7 @@ export function CreateOAuthClientSidebar({
   useSidebarPanel(open, {
     key: 'create-oauth-client',
     width: 480,
-    presentation: 'bottom',
-    mobileHeight: 84,
+    presentation: 'fullscreen',
     onClose,
     render: (api) => (
       <CreateOAuthClientContent
@@ -610,8 +609,7 @@ export function ManageOAuthClientSidebar({
   useSidebarPanel(Boolean(client), {
     key: 'manage-oauth-client',
     width: 480,
-    presentation: 'bottom',
-    mobileHeight: 84,
+    presentation: 'fullscreen',
     onClose,
     render: (api) =>
       client ? (

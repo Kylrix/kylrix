@@ -35,6 +35,17 @@ export type SidebarLayerApi = {
 
 export type SidebarPresentation = 'fullscreen' | 'bottom' | 'top'
 
+const MOBILE_BOTTOM_HEIGHT = 60
+
+function resolveMobileHeight(
+  presentation: SidebarPresentation,
+  mobileHeight: number | undefined,
+): number {
+  if (presentation === 'fullscreen') return 100
+  if (presentation === 'top') return mobileHeight ?? 64
+  return mobileHeight === 100 ? 100 : MOBILE_BOTTOM_HEIGHT
+}
+
 export type SidebarLayerInput = {
   key?: string
   width?: SidebarWidth
@@ -208,9 +219,7 @@ export function NativeSidebarProvider({ children }: { children: ReactNode }) {
       record.title = input.title
       record.sticky = Boolean(input.sticky)
       record.presentation = input.presentation ?? 'fullscreen'
-      record.mobileHeight =
-        input.mobileHeight ??
-        (record.presentation === 'top' ? 64 : record.presentation === 'bottom' ? 60 : 100)
+      record.mobileHeight = resolveMobileHeight(record.presentation, input.mobileHeight)
       record.originPath = window.location.pathname
       record.render = input.render
       record.api = api
@@ -298,15 +307,21 @@ export function NativeSidebarProvider({ children }: { children: ReactNode }) {
       if (!current.some((layer) => layer.key === key)) return
       const next = current.map((layer) => {
         if (layer.key !== key) return layer
+        const presentation =
+          patch.presentation !== undefined ? patch.presentation : layer.presentation
+        const requestedHeight =
+          patch.mobileHeight !== undefined
+            ? patch.mobileHeight
+            : patch.presentation !== undefined
+              ? undefined
+              : layer.mobileHeight
         return {
           ...layer,
           width: patch.width !== undefined ? resolveSidebarWidth(patch.width) : layer.width,
           title: patch.title !== undefined ? patch.title : layer.title,
           sticky: patch.sticky !== undefined ? patch.sticky : layer.sticky,
-          presentation:
-            patch.presentation !== undefined ? patch.presentation : layer.presentation,
-          mobileHeight:
-            patch.mobileHeight !== undefined ? patch.mobileHeight : layer.mobileHeight,
+          presentation,
+          mobileHeight: resolveMobileHeight(presentation, requestedHeight),
           render: patch.render ? patch.render : layer.render,
           onResult: patch.onResult !== undefined ? patch.onResult : layer.onResult,
           onMessage: patch.onMessage !== undefined ? patch.onMessage : layer.onMessage,

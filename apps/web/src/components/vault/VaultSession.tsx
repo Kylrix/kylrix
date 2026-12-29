@@ -375,7 +375,7 @@ export function VaultSessionProvider({ children }: { children: ReactNode }) {
         key: 'vault-sudo',
         width: 420,
         presentation: 'bottom',
-        mobileHeight: 72,
+        mobileHeight: 60,
         title: options.intent === 'change-masterpass' ? 'Change master password' : 'Vault access',
         render: (api) => (
           <SudoVaultPanel

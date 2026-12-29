@@ -79,8 +79,7 @@ export function UpgradeSidebar({
   useSidebarPanel(open, {
     key: copy.key,
     width: 460,
-    presentation: 'bottom',
-    mobileHeight: 82,
+    presentation: 'fullscreen',
     onClose,
     render: (api) => <UpgradeContent api={api} feature={feature} />,
   })

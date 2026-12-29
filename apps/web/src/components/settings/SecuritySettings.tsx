@@ -1245,7 +1245,7 @@ function LockdownCard() {
     key: 'account-lockdown',
     width: 460,
     presentation: 'bottom',
-    mobileHeight: 66,
+    mobileHeight: 60,
     onClose: () => setOpen(false),
     render: (api) => <LockdownConfirmContent api={api} onClose={() => setOpen(false)} />,
   })

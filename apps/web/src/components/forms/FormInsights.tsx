@@ -1064,8 +1064,7 @@ export function FormQuickInsights({
     sidebar.push({
       key: 'form-insight-overview',
       width: 560,
-      presentation: 'bottom',
-      mobileHeight: 92,
+      presentation: 'fullscreen',
       render: (api) => <OverviewInsightSidebar api={api} insights={insights} />,
     })
   }
@@ -1076,8 +1075,7 @@ export function FormQuickInsights({
     sidebar.push({
       key: `form-insight-field-${fieldId}`,
       width: 560,
-      presentation: 'bottom',
-      mobileHeight: 92,
+      presentation: 'fullscreen',
       render: (api) => (
         <FieldInsightSidebar
           api={api}
@@ -1096,8 +1094,7 @@ export function FormQuickInsights({
     sidebar.push({
       key: `form-insight-compare-${fieldAId}-${fieldBId}`,
       width: 640,
-      presentation: 'bottom',
-      mobileHeight: 92,
+      presentation: 'fullscreen',
       render: (api) => <ComparisonInsightSidebar api={api} result={result} />,
     })
   }

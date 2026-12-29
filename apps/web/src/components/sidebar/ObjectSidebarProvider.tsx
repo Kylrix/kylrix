@@ -34,8 +34,7 @@ export function ObjectSidebarProvider({ children }: { children: ReactNode }) {
       sidebar.open({
         key: `${kind}-detail-${id}${options?.focusComments ? '-comments' : ''}`,
         width: DETAIL_WIDTHS[kind],
-        presentation: 'bottom',
-        mobileHeight: 92,
+        presentation: 'fullscreen',
         render: (api) => (
           <ObjectCrudSidebar
             mode="read"
@@ -56,8 +55,7 @@ export function ObjectSidebarProvider({ children }: { children: ReactNode }) {
       sidebar.push({
         key: `crud-logs-${kind}-${id}`,
         width: 520,
-        presentation: 'bottom',
-        mobileHeight: 92,
+        presentation: 'fullscreen',
         render: (api) => (
           <ObjectCrudLogsSidebar
             api={api}
@@ -78,8 +76,7 @@ export function ObjectSidebarProvider({ children }: { children: ReactNode }) {
       sidebar.push({
         key: `form-response-${formId}-${responseId}`,
         width: 520,
-        presentation: 'bottom',
-        mobileHeight: 92,
+        presentation: 'fullscreen',
         render: (api) => (
           <FormResponseDetailSidebar
             api={api}
@@ -98,8 +95,7 @@ export function ObjectSidebarProvider({ children }: { children: ReactNode }) {
       sidebar.push({
         key,
         width: 520,
-        presentation: 'bottom',
-        mobileHeight: 88,
+        presentation: 'fullscreen',
         render: (api) => (
           <CollaboratorKeysSidebar
             api={api}
@@ -118,8 +114,7 @@ export function ObjectSidebarProvider({ children }: { children: ReactNode }) {
       sidebar.push({
         key: `vault-prune-${id}`,
         width: 520,
-        presentation: 'bottom',
-        mobileHeight: 88,
+        presentation: 'fullscreen',
         render: (api) => <VaultEnvPruneSidebar api={api} id={id} title={title} />,
       })
     },
@@ -131,8 +126,7 @@ export function ObjectSidebarProvider({ children }: { children: ReactNode }) {
       sidebar.push({
         key: `delete-confirm-${options.kind}-${options.id}`,
         width: 420,
-        presentation: 'bottom',
-        mobileHeight: 42,
+        presentation: 'fullscreen',
         render: (api) => (
           <ObjectCrudSidebar
             mode="delete"

@@ -20,7 +20,7 @@ export function useShareSidebar(): ShareSidebarContextValue {
         key,
         width: 460,
         presentation: 'bottom',
-        mobileHeight: 84,
+        mobileHeight: 60,
         title: options.title,
         render: (api) => <ShareSidebar api={api} options={options} />,
       })

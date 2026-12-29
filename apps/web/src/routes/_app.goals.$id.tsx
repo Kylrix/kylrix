@@ -172,7 +172,7 @@ function GoalDetailPage() {
       key: 'goal-due-date',
       width: 460,
       presentation: 'bottom',
-      mobileHeight: 78,
+      mobileHeight: 60,
       title: 'Due date',
       render: (pickerApi) => (
         <DatePickerLayer

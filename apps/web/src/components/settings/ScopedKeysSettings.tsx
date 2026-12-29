@@ -315,8 +315,7 @@ function CreateScopedKeySidebar({
   useSidebarPanel(open, {
     key: 'create-scoped-key',
     width: 500,
-    presentation: 'bottom',
-    mobileHeight: 90,
+    presentation: 'fullscreen',
     onClose,
     render: (api) => <CreateScopedKeyContent api={api} onCreated={onCreated} />,
   })

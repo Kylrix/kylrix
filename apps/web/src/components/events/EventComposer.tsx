@@ -232,7 +232,7 @@ function EventComposerContent({
       key: 'datetime-picker',
       width: 460,
       presentation: 'bottom',
-      mobileHeight: 82,
+      mobileHeight: 60,
       render: (pickerApi) => (
         <DateTimePickerLayer
           api={pickerApi}
@@ -251,7 +251,7 @@ function EventComposerContent({
       key: 'location-picker',
       width: 460,
       presentation: 'bottom',
-      mobileHeight: 78,
+      mobileHeight: 60,
       render: (pickerApi) => (
         <LocationPickerLayer
           api={pickerApi}
@@ -419,8 +419,7 @@ export function EventComposer({
   useSidebarPanel(open, {
     key: 'event-composer',
     width: 480,
-    presentation: 'bottom',
-    mobileHeight: 92,
+    presentation: 'fullscreen',
     onClose,
     render: (api) => (
       <EventComposerContent api={api} workspaceId={workspaceId} />

@@ -777,8 +777,7 @@ export function IdeaComposer({
   useSidebarPanel(open, {
     key: 'idea-composer',
     width: 500,
-    presentation: 'bottom',
-    mobileHeight: 92,
+    presentation: 'fullscreen',
     onClose,
     render: (api) => (
       <IdeaComposerContent api={api} workspaceId={workspaceId} />

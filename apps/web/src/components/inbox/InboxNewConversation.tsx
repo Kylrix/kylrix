@@ -61,8 +61,7 @@ export function InboxNewConversation(props: Props) {
   useSidebarPanel(open, {
     key: 'inbox-new-conversation',
     width: 440,
-    presentation: 'bottom',
-    mobileHeight: 84,
+    presentation: 'fullscreen',
     onClose,
     render: () => (
       <InboxNewConversationContent

@@ -550,8 +550,7 @@ export function FeedComposer({
   useSidebarPanel(open, {
     key: mode === 'article' ? 'feed-article-composer' : 'feed-post-composer',
     width: mode === 'article' ? 640 : 560,
-    presentation: 'bottom',
-    mobileHeight: 94,
+    presentation: 'fullscreen',
     onClose,
     render: (api) => (
       <FeedComposerContent

@@ -633,7 +633,7 @@ function FormComposerContent({
       key: 'form-closure-picker',
       width: 460,
       presentation: 'bottom',
-      mobileHeight: 78,
+      mobileHeight: 60,
       render: (pickerApi) => (
         <DateTimePickerLayer
           api={pickerApi}
@@ -1290,8 +1290,7 @@ export function FormComposer({
   useSidebarPanel(open, {
     key: 'form-composer',
     width: 520,
-    presentation: 'bottom',
-    mobileHeight: 92,
+    presentation: 'fullscreen',
     revision: editForm?.id ?? null,
     onClose,
     render: (api) => (

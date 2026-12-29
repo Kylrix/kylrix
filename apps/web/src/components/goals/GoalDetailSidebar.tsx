@@ -327,7 +327,7 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
       key: 'date-picker',
       width: 460,
       presentation: 'bottom',
-      mobileHeight: 78,
+      mobileHeight: 60,
       render: (pickerApi) => (
         <DatePickerLayer
           api={pickerApi}

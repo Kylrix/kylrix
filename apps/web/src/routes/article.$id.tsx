@@ -272,8 +272,7 @@ function ArticlePage() {
     sidebar.open({
       key: `article-editor-${id}`,
       width: 640,
-      presentation: 'bottom',
-      mobileHeight: 94,
+      presentation: 'fullscreen',
       render: (api) => (
         <ArticleEditorSidebar
           api={api}
