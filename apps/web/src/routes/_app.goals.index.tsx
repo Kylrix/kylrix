@@ -169,6 +169,7 @@ function GoalsPage() {
   const goalShareUrl = (id: string) => `${window.location.origin}/goal/${id}`
 
   const markDone = async (goal: GoalView) => {
+    setDoneCollapsed(false)
     const updated = buildPendingGoalUpdate(goal, { status: 'done' })
     await saveLocalGoal(updated)
     await enqueuePending('goal', goal.id, 'upsert')

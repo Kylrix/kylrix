@@ -199,6 +199,18 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
   >(patchLocal)
   savePatchRef.current = patchLocal
 
+  const changeStatus = (next: GoalStatus) => {
+    if (next === status) return
+    setStatus(next)
+    setSaved(false)
+    if (timerRef.current) {
+      window.clearTimeout(timerRef.current)
+      timerRef.current = null
+    }
+    pendingPatchRef.current = null
+    void patchLocal({ status: next }, Boolean(goalRef.current?.shareChanged), false)
+  }
+
   useEffect(() => {
     if (!goal || loading) return
     if (!title.trim()) {
@@ -457,10 +469,7 @@ export function GoalDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                     <button
                       key={option.value}
                       type="button"
-                      onClick={() => {
-                        setStatus(option.value)
-                        setSaved(false)
-                      }}
+                      onClick={() => changeStatus(option.value)}
                       className={`rounded-xl border px-2 py-2 text-xs font-bold transition-colors ${
                         active
                           ? ''

@@ -307,13 +307,14 @@ function GoalDetailPage() {
     setOfflineDueDate(cachedGoal.dueDate?.slice(0, 10) ?? '')
   }, [localMode, cachedGoal])
 
-  const saveOffline = async () => {
+  const saveOffline = async (overrides: { status?: GoalStatus } = {}) => {
     const base = cachedGoal as LocalGoal
+    const nextStatus = overrides.status ?? offlineStatus
     const dueDateValue = offlineDueDate ? new Date(`${offlineDueDate}T00:00:00`).toISOString() : null
     if (
       offlineTitle === base.title &&
       offlineDescription === base.description &&
-      offlineStatus === base.status &&
+      nextStatus === base.status &&
       offlinePriority === base.priority &&
       dueDateValue === base.dueDate
     ) {
@@ -326,7 +327,7 @@ function GoalDetailPage() {
         {
           title: offlineTitle,
           description: offlineDescription,
-          status: offlineStatus,
+          status: nextStatus,
           priority: offlinePriority,
           dueDate: dueDateValue,
         },
@@ -414,7 +415,11 @@ function GoalDetailPage() {
                 onClick={() =>
                   openStatusChoice(offlineStatus, (next) => {
                     setOfflineStatus(next)
-                    scheduleAutosave()
+                    if (saveTimerRef.current) {
+                      window.clearTimeout(saveTimerRef.current)
+                      saveTimerRef.current = null
+                    }
+                    void saveOffline({ status: next })
                   })
                 }
               />
@@ -483,7 +488,8 @@ function GoalDetailPage() {
     )
   }
 
-  const save = async () => {
+  const save = async (overrides: { status?: GoalStatus } = {}) => {
+    const nextStatus = overrides.status ?? status
     setBusy(true)
     try {
       const local = buildPendingGoalUpdate(
@@ -491,7 +497,7 @@ function GoalDetailPage() {
         {
           title,
           description,
-          status,
+          status: nextStatus,
           priority,
           dueDate: dueDate ? new Date(`${dueDate}T00:00:00`).toISOString() : null,
           tags,
@@ -668,7 +674,11 @@ function GoalDetailPage() {
               onClick={() =>
                 openStatusChoice(status, (next) => {
                   setStatus(next)
-                  scheduleAutosave()
+                  if (saveTimerRef.current) {
+                    window.clearTimeout(saveTimerRef.current)
+                    saveTimerRef.current = null
+                  }
+                  void save({ status: next })
                 })
               }
             />
