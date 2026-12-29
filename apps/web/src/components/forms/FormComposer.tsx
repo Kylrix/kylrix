@@ -244,7 +244,6 @@ function FormComposerContent({
   const [upgradeOpen, setUpgradeOpen] = useState(false)
   const [aiPrompt, setAiPrompt] = useState('')
   const [aiBusy, setAiBusy] = useState(false)
-  const [aiError, setAiError] = useState<string | null>(null)
   const [aiNote, setAiNote] = useState<string | null>(null)
   const [aiIssues, setAiIssues] = useState<string[]>([])
   const [aiReply, setAiReply] = useState<string | null>(null)
@@ -377,7 +376,6 @@ function FormComposerContent({
     setAllowMultipleSubmissions(false)
     setClosesAt(null)
     setAiPrompt('')
-    setAiError(null)
     setAiNote(null)
     setAiIssues([])
     setAiReply(null)
@@ -658,7 +656,6 @@ function FormComposerContent({
 
   const toggleAiMode = (next: boolean) => {
     setAiMode(next)
-    setAiError(null)
   }
 
   const sendAiPrompt = async () => {
@@ -666,12 +663,10 @@ function FormComposerContent({
     const prompt = aiPrompt.trim()
     if (!prompt) return
     if (aiAllowed === false) {
-      setAiError(null)
       setUpgradeOpen(true)
       return
     }
     setAiBusy(true)
-    setAiError(null)
     const objectId = draftObjectIdRef.current
     const previousChat = readLocalCrudChatSync('form', objectId)
     const fallbackTitle =
@@ -732,30 +727,11 @@ function FormComposerContent({
         },
       })
       if (result.provider !== 'ai') {
-        const message =
-          result.note ||
-          result.assistantContent ||
-          'AI drafting is unavailable right now. Your draft was kept unchanged; try again or edit manually.'
-        setAiError(message)
-        setAiNote(result.note || null)
-        setAiIssues(result.issues)
-        setAiReply(result.reply || null)
-        setAiMessages((messages) =>
-          [
-            ...messages,
-            { role: 'user' as const, text: prompt },
-            { role: 'assistant' as const, text: message },
-          ].slice(-6),
-        )
-        void writeLocalCrudChat('form', objectId, {
-          title: result.draft.title.trim() || fallbackTitle,
-          messages: [
-            ...(previousChat?.messages ?? []),
-            { role: 'user', content: prompt },
-            { role: 'assistant', content: result.assistantContent || message },
-          ],
-          updatedAt: new Date().toISOString(),
-        }).catch(() => undefined)
+        await restoreChatCache()
+        setAiNote(null)
+        setAiIssues([])
+        setAiReply(null)
+        setAiMode(false)
         return
       }
       setTitle(result.draft.title)
@@ -797,27 +773,11 @@ function FormComposerContent({
         setUpgradeOpen(true)
         return
       }
-      const errorText = message || 'AI drafting failed. Please try again.'
-      setAiError(errorText)
+      await restoreChatCache()
       setAiNote(null)
       setAiIssues([])
       setAiReply(null)
-      setAiMessages((messages) =>
-        [
-          ...messages,
-          { role: 'user' as const, text: prompt },
-          { role: 'assistant' as const, text: errorText },
-        ].slice(-6),
-      )
-      void writeLocalCrudChat('form', objectId, {
-        title: fallbackTitle,
-        messages: [
-          ...(previousChat?.messages ?? []),
-          { role: 'user', content: prompt },
-          { role: 'assistant', content: errorText },
-        ],
-        updatedAt: new Date().toISOString(),
-      }).catch(() => undefined)
+      setAiMode(false)
     } finally {
       setAiBusy(false)
     }
@@ -858,13 +818,7 @@ function FormComposerContent({
       footer={
         aiMode ? (
           <div className="flex flex-col gap-2.5">
-            <div
-              className={`flex items-end gap-2 rounded-2xl border bg-[var(--ob-canvas)] p-2 transition-colors ${
-                aiError
-                  ? 'border-red-500/40'
-                  : 'border-[var(--ob-border)] focus-within:border-[#6366F1]/60'
-              }`}
-            >
+            <div className="flex items-end gap-2 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-2 transition-colors focus-within:border-[#6366F1]/60">
               <textarea
                 value={aiPrompt}
                 onChange={(event) => setAiPrompt(event.target.value)}
@@ -885,13 +839,12 @@ function FormComposerContent({
                 type="button"
                 onClick={() => void sendAiPrompt()}
                 disabled={aiBusy || !aiPrompt.trim()}
-                aria-label="Update form with AI"
+                aria-label="Update form with Sidekick"
                 className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#6366F1] bg-[#6366F1] text-white transition-colors hover:bg-[#5254E8] disabled:cursor-not-allowed disabled:opacity-40"
               >
                 {aiBusy ? <Loader2 size={14} className="animate-spin" /> : <ArrowUp size={15} />}
               </button>
             </div>
-            {aiError && <p className="text-[11px] leading-4 text-white">{aiError}</p>}
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <span className="font-mono text-[10px] text-white">
                 {aiBusy
@@ -932,7 +885,7 @@ function FormComposerContent({
               <Sparkles size={14} />
             </span>
             <div className="min-w-0">
-              <p className="text-xs font-bold text-white">{editing ? 'Edit with AI' : 'Create with AI'}</p>
+              <p className="text-xs font-bold text-white">{editing ? 'Edit with Sidekick' : 'Create with Sidekick'}</p>
               <p className="mt-0.5 text-[11px] leading-5 text-white">
                 {aiMode
                   ? editing
@@ -945,7 +898,7 @@ function FormComposerContent({
           <SettingsSwitch
             checked={aiMode}
             onChange={toggleAiMode}
-            label={editing ? 'Edit with AI' : 'Create with AI'}
+            label={editing ? 'Edit with Sidekick' : 'Create with Sidekick'}
           />
         </div>
 
@@ -1058,11 +1011,6 @@ function FormComposerContent({
               </div>
             )}
 
-            {aiError && (
-              <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-white">
-                {aiError}
-              </p>
-            )}
           </div>
         ) : (
           <>

@@ -638,6 +638,6 @@ export const draftFeedFromPrompt = createServerFn({ method: 'POST' })
   )
   .handler(async ({ data }): Promise<FeedDraftResult> => {
     const session = await auth.api.getSession({ headers: getRequestHeaders() })
-    if (!session?.user.id) throw new Error('Sign in to create a post with AI')
+    if (!session?.user.id) throw new Error('Sign in to create a post with Sidekick')
     return draftFeedForUser(session.user.id, data, { source: 'web' })
   })

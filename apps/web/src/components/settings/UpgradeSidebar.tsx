@@ -48,48 +48,48 @@ const UPGRADE_COPY: Record<
 > = {
   form: {
     key: 'form-ai-upgrade',
-    subtitle: 'Upgrade to draft forms with AI',
-    title: 'Unlock AI form creation',
+    subtitle: 'Upgrade to draft forms with Sidekick',
+    title: 'Unlock Sidekick form creation',
     description:
       'Describe the form or poll you want and Kylrix drafts questions, options, and structure in the live preview. Refine it with follow-up prompts until it is ready.',
     chips: ['Agentic edits', 'Live preview', 'Polls & forms'],
-    note: 'Close this drawer to keep your typed prompt. Upgrading unlocks AI form creation whenever you send a prompt, and your form draft is saved locally as you work.',
+    note: 'Close this drawer to keep your typed prompt. Upgrading unlocks Sidekick form creation whenever you send a prompt, and your form draft is saved locally as you work.',
   },
   idea: {
     key: 'idea-ai-upgrade',
-    subtitle: 'Upgrade to draft ideas with AI',
-    title: 'Unlock AI idea creation',
+    subtitle: 'Upgrade to draft ideas with Sidekick',
+    title: 'Unlock Sidekick idea creation',
     description:
       'Describe the idea you want and Kylrix drafts a clear title, useful Markdown content, and relevant tags in the live preview. Refine it with follow-up prompts until it is ready.',
     chips: ['Agentic edits', 'Live preview', 'Smart tags'],
-    note: 'Close this drawer to keep your typed prompt. Upgrading unlocks AI idea creation whenever you send a prompt, and your idea draft is saved locally as you work.',
+    note: 'Close this drawer to keep your typed prompt. Upgrading unlocks Sidekick idea creation whenever you send a prompt, and your idea draft is saved locally as you work.',
   },
   goal: {
     key: 'goal-ai-upgrade',
-    subtitle: 'Upgrade to draft goals with AI',
-    title: 'Unlock AI goal creation',
+    subtitle: 'Upgrade to draft goals with Sidekick',
+    title: 'Unlock Sidekick goal creation',
     description:
       'Describe the goal you want and Kylrix drafts a clear title, milestones, priority, due date, and tags in the live preview. Refine it with follow-up prompts until it is ready.',
     chips: ['Agentic edits', 'Live preview', 'Smart planning'],
-    note: 'Close this drawer to keep your typed prompt. Upgrading unlocks AI goal creation whenever you send a prompt, and your goal draft is saved locally as you work.',
+    note: 'Close this drawer to keep your typed prompt. Upgrading unlocks Sidekick goal creation whenever you send a prompt, and your goal draft is saved locally as you work.',
   },
   event: {
     key: 'event-ai-upgrade',
-    subtitle: 'Upgrade to draft events with AI',
-    title: 'Unlock AI event creation',
+    subtitle: 'Upgrade to draft events with Sidekick',
+    title: 'Unlock Sidekick event creation',
     description:
       'Describe the event you want and Kylrix drafts a title, schedule, location, meeting link, and details in the live preview. Refine it with follow-up prompts until it is ready.',
     chips: ['Agentic edits', 'Live preview', 'Smart scheduling'],
-    note: 'Close this drawer to keep your typed prompt. Upgrading unlocks AI event creation whenever you send a prompt, and your event draft is saved locally as you work.',
+    note: 'Close this drawer to keep your typed prompt. Upgrading unlocks Sidekick event creation whenever you send a prompt, and your event draft is saved locally as you work.',
   },
   feed: {
     key: 'feed-ai-upgrade',
-    subtitle: 'Upgrade to draft posts with AI',
-    title: 'Unlock AI feed creation',
+    subtitle: 'Upgrade to draft posts with Sidekick',
+    title: 'Unlock Sidekick feed creation',
     description:
       'Describe the post or article you want and Kylrix drafts a title, body, category, and accent in the live preview. Refine it with follow-up prompts until it is ready.',
     chips: ['Agentic edits', 'Live preview', 'Posts & articles'],
-    note: 'Close this drawer to keep your typed prompt. Upgrading unlocks AI feed creation whenever you send a prompt, and your draft is saved locally as you work.',
+    note: 'Close this drawer to keep your typed prompt. Upgrading unlocks Sidekick feed creation whenever you send a prompt, and your draft is saved locally as you work.',
   },
 }
 
@@ -134,7 +134,7 @@ function UpgradeContent({ api, feature }: { api: SidebarLayerApi; feature: Upgra
     <SidebarFrame
       icon={<Sparkles size={15} />}
       accent={ACCENT}
-      title="Create with AI"
+      title="Create with Sidekick"
       subtitle={copy.subtitle}
       onClose={() => api.close()}
       bodyClassName="p-4"

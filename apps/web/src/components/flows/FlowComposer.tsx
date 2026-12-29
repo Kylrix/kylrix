@@ -200,11 +200,12 @@ function FlowComposerContent({
       }
       setTriggers(result.draft.triggers)
       setSteps(result.draft.steps)
-      setAssistNote(result.note)
+      setAssistNote(result.provider === 'ai' ? result.note : null)
       setAssistIssues(result.issues)
       setTemplateNotice(null)
-    } catch (err) {
-      setAssistNote(err instanceof Error ? err.message : 'Could not draft this flow right now.')
+    } catch {
+      setAssistNote(null)
+      setAssistIssues([])
     } finally {
       setAssistBusy(false)
     }
@@ -352,7 +353,7 @@ function FlowComposerContent({
         <SidebarCard className="flex flex-col gap-2 border-[#A855F7]/30 bg-[#A855F7]/5">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <SidebarLabel>Draft it with AI</SidebarLabel>
+              <SidebarLabel>Draft it with Sidekick</SidebarLabel>
               <p className="text-[11px] text-white">Describe the outcome once. Review the steps before saving.</p>
             </div>
             <Sparkles size={15} className="shrink-0 text-white" />

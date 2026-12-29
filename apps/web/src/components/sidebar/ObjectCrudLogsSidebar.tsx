@@ -434,7 +434,7 @@ export function ObjectCrudLogsSidebar({
               </p>
               <p className="mt-1 text-xs leading-5 text-white">
                 {activeKind === 'crud'
-                  ? 'Create with AI or ask a question below to start this object’s CRUD conversation.'
+                  ? 'Create with Sidekick or ask a question below to start this object’s CRUD conversation.'
                   : 'Ask Sidekick anything about this object to start its sidekick conversation.'}
               </p>
             </div>

@@ -624,6 +624,6 @@ export const draftGoalFromPrompt = createServerFn({ method: 'POST' })
   )
   .handler(async ({ data }): Promise<GoalDraftResult> => {
     const session = await auth.api.getSession({ headers: getRequestHeaders() })
-    if (!session?.user.id) throw new Error('Sign in to create a goal with AI')
+    if (!session?.user.id) throw new Error('Sign in to create a goal with Sidekick')
     return draftGoalForUser(session.user.id, data, { source: 'web' })
   })

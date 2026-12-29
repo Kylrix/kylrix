@@ -619,6 +619,6 @@ export const draftEventFromPrompt = createServerFn({ method: 'POST' })
   )
   .handler(async ({ data }): Promise<EventDraftResult> => {
     const session = await auth.api.getSession({ headers: getRequestHeaders() })
-    if (!session?.user.id) throw new Error('Sign in to create an event with AI')
+    if (!session?.user.id) throw new Error('Sign in to create an event with Sidekick')
     return draftEventForUser(session.user.id, data, { source: 'web' })
   })

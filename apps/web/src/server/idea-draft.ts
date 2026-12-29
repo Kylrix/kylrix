@@ -556,6 +556,6 @@ export const draftIdeaFromPrompt = createServerFn({ method: 'POST' })
   )
   .handler(async ({ data }): Promise<IdeaDraftResult> => {
     const session = await auth.api.getSession({ headers: getRequestHeaders() })
-    if (!session?.user.id) throw new Error('Sign in to create an idea with AI')
+    if (!session?.user.id) throw new Error('Sign in to create an idea with Sidekick')
     return draftIdeaForUser(session.user.id, data, { source: 'web' })
   })

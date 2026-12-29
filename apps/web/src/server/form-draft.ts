@@ -787,6 +787,6 @@ export const draftFormFromPrompt = createServerFn({ method: 'POST' })
   )
   .handler(async ({ data }): Promise<FormDraftResult> => {
     const session = await auth.api.getSession({ headers: getRequestHeaders() })
-    if (!session?.user.id) throw new Error('Sign in to create a form with AI')
+    if (!session?.user.id) throw new Error('Sign in to create a form with Sidekick')
     return draftFormForUser(session.user.id, data, { source: 'web' })
   })
