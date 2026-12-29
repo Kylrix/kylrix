@@ -93,7 +93,7 @@ function useSidebarCollapsed() {
 }
 
 function NavList({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: () => void }) {
-  const base = `group flex items-center gap-3 rounded-xl border border-transparent bg-[var(--ob-surface-alt)] px-3 py-2.5 text-sm font-medium text-white transition-colors hover:text-[var(--ob-text)] ${
+  const base = `group flex items-center gap-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface-alt)] px-3 py-2.5 text-sm font-medium text-white transition-colors hover:border-[var(--ob-border-strong)] hover:text-[var(--ob-text)] ${
     collapsed ? 'justify-center px-0' : ''
   }`
   const active = `${base} border-[var(--ob-primary)] text-[var(--ob-text-strong)] shadow-[inset_2px_0_0_var(--ob-primary),0_3px_10px_-4px_rgba(0,0,0,0.9)]`
