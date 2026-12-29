@@ -1,7 +1,9 @@
 import { ulid } from '@kylrix/protocol'
-import { and, eq, sql } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { db } from './db/client'
-import { agents, apiKeys, profiles, workspaces } from './db/schema'
+import { agentKeychains, agents, apiKeys, profiles, workspaces } from './db/schema'
+import { ensureInboxSchema } from './db/migrate-inbox'
+import { encryptAtRestValue } from './at-rest'
 import { ApiError } from './api-v1'
 import { createTokenForUser, ensureTokenSchema, normalizeScopes } from './pats.server'
 import type { CreatedToken } from './pats'
@@ -44,30 +46,6 @@ export type AgentIdentity = {
 export type ProvisionedAgent = AgentIdentity & {
   agentToken: string
   defaultWorkspaceId: string | null
-}
-
-let schemaReady: Promise<void> | null = null
-
-function ensureAgentsSchema(): Promise<void> {
-  schemaReady ??= db
-    .run(
-      // Lazy additive DDL keeps provisioning working on installs that predate the agents table.
-      sql`CREATE TABLE IF NOT EXISTS agents (
-        id TEXT PRIMARY KEY,
-        owner_id TEXT NOT NULL,
-        parent_id TEXT,
-        public_key TEXT NOT NULL,
-        config TEXT NOT NULL,
-        status TEXT DEFAULT 'idle',
-        is_public INTEGER DEFAULT 0,
-        is_guest INTEGER DEFAULT 0,
-        created_at TEXT,
-        updated_at TEXT
-      )`,
-    )
-    .then(() => undefined)
-    .catch(() => undefined)
-  return schemaReady
 }
 
 async function countActiveAgentTokens(userId: string, category: string): Promise<number> {
@@ -176,7 +154,7 @@ export async function apiInitAgentIdentity(
   body: Record<string, unknown> = {},
 ): Promise<AgentIdentity> {
   requireProvisionScope(actorScopes)
-  await ensureAgentsSchema()
+  await ensureInboxSchema()
 
   const agentId = String(targetAgentId).trim()
   if (!agentId) throw new ApiError(400, 'Missing required agentId')
@@ -248,6 +226,23 @@ export async function apiInitAgentIdentity(
       updatedAt: now,
     })
   }
+
+  await db
+    .update(agentKeychains)
+    .set({ status: 'rotated', rotatedAt: now })
+    .where(and(eq(agentKeychains.agentId, agentId), eq(agentKeychains.status, 'active')))
+  await db.insert(agentKeychains).values({
+    id: ulid(),
+    agentId,
+    keyId: `akey_${ulid()}`,
+    publicKey: material.publicKey,
+    sealedMek: encryptAtRestValue(material.mekHex),
+    algorithm: 'X25519',
+    mode: 'managed',
+    status: 'active',
+    createdAt: now,
+    rotatedAt: null,
+  })
 
   await db
     .insert(profiles)
