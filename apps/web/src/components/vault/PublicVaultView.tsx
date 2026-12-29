@@ -147,7 +147,7 @@ function CopyButton({
       type="button"
       aria-label={`Copy ${label}`}
       onClick={() => void copy()}
-      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-transparent text-white transition-colors hover:border-white/20 ${className}`}
+      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-transparent text-white transition-colors hover:border-[var(--ob-border-strong)] ${className}`}
     >
       {copied ? <Check size={14} className="text-white" /> : <Copy size={14} />}
     </button>
@@ -171,7 +171,7 @@ function FieldRow({
   const linkHref = link ? safeLinkHref(value) : null
 
   return (
-    <div className="rounded-2xl border border-white/[0.08] bg-[var(--ob-canvas)] px-4 py-3">
+    <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-4 py-3">
       <div className="flex items-center justify-between gap-2">
         <p className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-white">
           {label}
@@ -182,7 +182,7 @@ function FieldRow({
               type="button"
               aria-label={shown ? `Hide ${label}` : `Show ${label}`}
               onClick={() => setShown((prev) => !prev)}
-              className="flex h-8 w-8 items-center justify-center rounded-lg border border-transparent text-white transition-colors hover:border-white/20"
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-transparent text-white transition-colors hover:border-[var(--ob-border-strong)]"
             >
               {shown ? <EyeOff size={14} /> : <Eye size={14} />}
             </button>
@@ -274,7 +274,7 @@ function ReportSharedItem({ itemId, onSuspended }: { itemId: string; onSuspended
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-[var(--ob-surface)] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:border-white/30"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:border-[var(--ob-border-strong)]"
         >
           <Flag size={12} />
           Report
@@ -284,7 +284,7 @@ function ReportSharedItem({ itemId, onSuspended }: { itemId: string; onSuspended
   }
 
   return (
-    <div className="mt-4 rounded-2xl border border-white/15 bg-[var(--ob-surface)] p-4">
+    <div className="mt-4 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-4">
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-sm font-bold text-white">Report this shared item</p>
@@ -295,7 +295,7 @@ function ReportSharedItem({ itemId, onSuspended }: { itemId: string; onSuspended
         <button
           type="button"
           onClick={() => setOpen(false)}
-          className="rounded-lg border border-white/15 px-2.5 py-1 text-xs font-semibold text-white hover:border-white/30"
+          className="rounded-lg border border-[var(--ob-border)] px-2.5 py-1 text-xs font-semibold text-white hover:border-[var(--ob-border-strong)]"
         >
           Close
         </button>
@@ -305,7 +305,7 @@ function ReportSharedItem({ itemId, onSuspended }: { itemId: string; onSuspended
         <select
           value={reason}
           onChange={(event) => setReason(event.target.value)}
-          className="mt-1 w-full rounded-xl border border-white/15 bg-[var(--ob-canvas)] px-3 py-2 text-sm text-white outline-none focus:border-[#6366F1]"
+          className="mt-1 w-full rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2 text-sm text-white outline-none focus:border-[#6366F1]"
         >
           <option>Harmful or abusive content</option>
           <option>Exposed private or personal information</option>
@@ -321,7 +321,7 @@ function ReportSharedItem({ itemId, onSuspended }: { itemId: string; onSuspended
           onChange={(event) => setDetails(event.target.value.slice(0, 500))}
           rows={3}
           placeholder="Tell us briefly what is wrong with this page."
-          className="mt-1 w-full resize-none rounded-xl border border-white/15 bg-[var(--ob-canvas)] px-3 py-2 text-sm text-white outline-none placeholder:text-[var(--ob-text-strong)] focus:border-[#6366F1]"
+          className="mt-1 w-full resize-none rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2 text-sm text-white outline-none placeholder:text-[var(--ob-text-strong)] focus:border-[#6366F1]"
         />
       </label>
       {error && <p className="mt-2 text-xs font-medium text-white">{error}</p>}
@@ -329,7 +329,7 @@ function ReportSharedItem({ itemId, onSuspended }: { itemId: string; onSuspended
         <button
           type="button"
           onClick={() => setOpen(false)}
-          className="rounded-xl border border-white/15 bg-[var(--ob-canvas)] px-3.5 py-2 text-sm font-semibold text-white hover:border-white/30"
+          className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-2 text-sm font-semibold text-white hover:border-[var(--ob-border-strong)]"
         >
           Cancel
         </button>
@@ -444,10 +444,10 @@ export function PublicVaultView({
           }}
         />
 
-        <article className="mx-auto max-w-[480px] overflow-hidden rounded-[22px] border border-white/[0.08] bg-[var(--ob-surface)] shadow-[0_24px_60px_-28px_rgba(0,0,0,0.95)]">
-          <div className="border-b border-white/[0.08] p-5 sm:p-6">
+        <article className="mx-auto max-w-[480px] overflow-hidden rounded-[22px] border border-[var(--ob-border)] bg-[var(--ob-surface)] shadow-[0_24px_60px_-28px_rgba(0,0,0,0.95)]">
+          <div className="border-b border-[var(--ob-border)] p-5 sm:p-6">
             <div className="flex items-center gap-3.5">
-              <span className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-2xl border-2 border-white/20 bg-[var(--ob-canvas)] text-lg font-black text-white [font-family:var(--font-display)]">
+              <span className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-2xl border-2 border-[var(--ob-border)] bg-[var(--ob-canvas)] text-lg font-black text-white [font-family:var(--font-display)]">
                 {isEnv ? <Lock size={22} /> : initial}
               </span>
               <div className="min-w-0 flex-1">
@@ -472,7 +472,7 @@ export function PublicVaultView({
 
           <div className="flex flex-col gap-2.5 p-5 sm:p-6">
             {!key && (
-              <p className="rounded-2xl border border-white/15 bg-[var(--ob-canvas)] px-4 py-3 text-xs leading-5 text-white">
+              <p className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-4 py-3 text-xs leading-5 text-white">
                 This link is missing its unlock key, so the saved fields stay sealed. Ask the owner
                 for a fresh share link.
               </p>
@@ -500,7 +500,7 @@ export function PublicVaultView({
                 ))}
 
                 {decrypted.notes && (
-                  <div className="rounded-2xl border border-white/[0.08] bg-[var(--ob-canvas)] px-4 py-3">
+                  <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-4 py-3">
                     <div className="flex items-center justify-between gap-2">
                       <p className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-white">
                         Notes
@@ -512,7 +512,7 @@ export function PublicVaultView({
                 )}
 
                 {decrypted.customFields.length > 0 && (
-                  <div className="rounded-2xl border border-white/[0.08] bg-[var(--ob-canvas)] px-4 py-3">
+                  <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-4 py-3">
                     <div className="flex items-center justify-between gap-2">
                       <p className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-white">
                         {isEnv ? 'Environment variables' : 'Custom fields'}
@@ -548,7 +548,7 @@ export function PublicVaultView({
               </>
             )}
 
-            <div className="mt-2 flex items-center justify-between gap-3 border-t border-white/[0.08] pt-4">
+            <div className="mt-2 flex items-center justify-between gap-3 border-t border-[var(--ob-border)] pt-4">
               <p className="flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-white">
                 <ShieldCheck size={12} className="text-white" />
                 Secured by Kylrix Vault

@@ -498,7 +498,7 @@ function AuthorizeGateDrawer({
                     className={`cursor-pointer rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition-colors disabled:opacity-50 ${
                       method === candidate
                         ? 'border-[#818CF8]/50 bg-[#6366F1]/15 text-white'
-                        : 'border-white/10 bg-[var(--ob-canvas)] text-white hover:border-white/25 hover:text-white'
+                        : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] text-white hover:border-[var(--ob-border-strong)] hover:text-white'
                     }`}
                   >
                     {METHOD_LABELS[candidate]}

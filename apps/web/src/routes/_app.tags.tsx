@@ -168,7 +168,7 @@ function TagsPage() {
                     openTag()
                   }
                 }}
-                className="ob-depth-card group flex h-full cursor-pointer items-center gap-4 rounded-[24px] border-2 border-white/20 bg-[var(--ob-surface)] p-5 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-white/40"
+                className="ob-depth-card group flex h-full cursor-pointer items-center gap-4 rounded-[24px] border-2 border-[var(--ob-border)] bg-[var(--ob-surface)] p-5 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--ob-border-strong)]"
               >
                 <div
                   className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border-2 transition-transform duration-200 group-hover:scale-105"

@@ -56,7 +56,7 @@ function PublicAgentSessionPage() {
       <header className="border-b border-[var(--ob-border)] bg-[var(--ob-surface)]">
         <div className="mx-auto flex h-14 w-full max-w-3xl items-center justify-between px-4 sm:px-6">
           <Logo size={24} to="/" />
-          <SignInButton className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-1.5 text-sm font-medium text-white transition-colors hover:border-white/35" />
+          <SignInButton className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-1.5 text-sm font-medium text-white transition-colors hover:border-[var(--ob-border-strong)]" />
         </div>
       </header>
 

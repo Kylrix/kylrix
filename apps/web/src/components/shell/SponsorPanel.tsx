@@ -140,7 +140,7 @@ function SponsorPanelContent({ api, signedIn }: { api: SidebarLayerApi; signedIn
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-[var(--ob-surface)] text-white">
-      <div className="flex shrink-0 items-start justify-between gap-3 border-b border-white/[0.06] px-5 py-4">
+      <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[var(--ob-border)] px-5 py-4">
         <div className="min-w-0">
           <h2 className="m-0 flex items-center gap-2 text-base font-black leading-tight text-white [font-family:var(--font-display)]">
             <Heart size={16} className="text-white" />
@@ -153,7 +153,7 @@ function SponsorPanelContent({ api, signedIn }: { api: SidebarLayerApi; signedIn
         <button
           type="button"
           onClick={() => api.close()}
-          className="shrink-0 rounded-lg border border-white/[0.08] bg-[var(--ob-canvas)] p-1.5 text-white transition-colors hover:border-white/25"
+          className="shrink-0 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-1.5 text-white transition-colors hover:border-[var(--ob-border-strong)]"
           aria-label="Close sponsor panel"
         >
           <X size={18} />
@@ -162,7 +162,7 @@ function SponsorPanelContent({ api, signedIn }: { api: SidebarLayerApi; signedIn
 
       <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
         {!signedIn && (
-          <p className="mb-3 rounded-xl border border-white/[0.06] bg-[var(--ob-canvas)] px-3 py-2 text-[11px] font-semibold text-white">
+          <p className="mb-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2 text-[11px] font-semibold text-white">
             You can sponsor as a guest, or sign in to attach the badge to your profile.
           </p>
         )}
@@ -204,12 +204,12 @@ function SponsorPanelContent({ api, signedIn }: { api: SidebarLayerApi; signedIn
                     className={`rounded-xl border p-3 text-left transition-colors ${
                       selected
                         ? 'border-[#6366F1]/60 bg-[#6366F1]/15'
-                        : 'border-white/[0.08] bg-[var(--ob-canvas)] hover:border-white/[0.18]'
+                        : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] hover:border-[var(--ob-border-strong)]'
                     }`}
                   >
                     <div className="mb-2 flex items-center justify-between">
                       <span
-                        className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/[0.08] bg-[var(--ob-surface)]"
+                        className="flex h-7 w-7 items-center justify-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)]"
                         style={{ color: definition?.color }}
                       >
                         {badgeIcon(preset.icon, 13)}
@@ -230,7 +230,7 @@ function SponsorPanelContent({ api, signedIn }: { api: SidebarLayerApi; signedIn
             </div>
           </div>
 
-          <div className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-[var(--ob-canvas)] px-3 py-2.5">
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2.5">
             <div>
               <span className="block text-[11px] font-bold text-white">Custom amount</span>
               <span className="block text-[10px] text-white">Any USD amount, $1 minimum</span>
@@ -246,13 +246,13 @@ function SponsorPanelContent({ api, signedIn }: { api: SidebarLayerApi; signedIn
                   setAmountInput(event.target.value)
                   setError(null)
                 }}
-                className="w-24 rounded-lg border border-white/[0.1] bg-[var(--ob-surface)] px-2.5 py-1.5 font-mono text-xs text-white outline-none focus:border-[#6366F1]"
+                className="w-24 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 py-1.5 font-mono text-xs text-white outline-none focus:border-[#6366F1]"
               />
             </div>
           </div>
 
           {resolvedBadge && badgeDefinition && (
-            <div className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-[var(--ob-canvas)] px-3 py-2.5">
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2.5">
               <span className="text-[10px] font-bold uppercase tracking-wider text-white">
                 Badge
               </span>
@@ -275,7 +275,7 @@ function SponsorPanelContent({ api, signedIn }: { api: SidebarLayerApi; signedIn
               Payment method
             </p>
             <div className="grid grid-cols-2 gap-2">
-              <div className="rounded-xl border border-white/[0.08] bg-[var(--ob-canvas)] p-3">
+              <div className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3">
                 <span className="flex items-center gap-1.5 text-[11px] font-bold text-white">
                   <CreditCard size={14} />
                   Card
@@ -296,7 +296,7 @@ function SponsorPanelContent({ api, signedIn }: { api: SidebarLayerApi; signedIn
             </div>
           </div>
 
-          <div className="space-y-3 border-t border-white/[0.06] pt-4">
+          <div className="space-y-3 border-t border-[var(--ob-border)] pt-4">
             <p className="text-[10px] font-bold uppercase tracking-wider text-white">
               Recognition details
             </p>
@@ -315,7 +315,7 @@ function SponsorPanelContent({ api, signedIn }: { api: SidebarLayerApi; signedIn
                   placeholder={
                     data?.viewerUsername ? `@${data.viewerUsername}` : data?.viewerName ?? 'Your name or handle'
                   }
-                  className="w-full rounded-lg border border-white/[0.1] bg-[var(--ob-canvas)] py-2 pl-8 pr-3 text-xs text-white outline-none placeholder:text-[var(--ob-text-strong)] focus:border-[#6366F1]"
+                  className="w-full rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] py-2 pl-8 pr-3 text-xs text-white outline-none placeholder:text-[var(--ob-text-strong)] focus:border-[#6366F1]"
                 />
               </div>
             </label>
@@ -332,7 +332,7 @@ function SponsorPanelContent({ api, signedIn }: { api: SidebarLayerApi; signedIn
                   value={url}
                   onChange={(event) => setUrl(event.target.value)}
                   placeholder="https://"
-                  className="w-full rounded-lg border border-white/[0.1] bg-[var(--ob-canvas)] py-2 pl-8 pr-3 text-xs text-white outline-none placeholder:text-[var(--ob-text-strong)] focus:border-[#6366F1]"
+                  className="w-full rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] py-2 pl-8 pr-3 text-xs text-white outline-none placeholder:text-[var(--ob-text-strong)] focus:border-[#6366F1]"
                 />
               </div>
             </label>
@@ -345,7 +345,7 @@ function SponsorPanelContent({ api, signedIn }: { api: SidebarLayerApi; signedIn
                 value={message}
                 onChange={(event) => setMessage(event.target.value)}
                 placeholder="Optional message for the sponsor wall"
-                className="w-full resize-none rounded-lg border border-white/[0.1] bg-[var(--ob-canvas)] px-3 py-2 text-xs text-white outline-none placeholder:text-[var(--ob-text-strong)] focus:border-[#6366F1]"
+                className="w-full resize-none rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2 text-xs text-white outline-none placeholder:text-[var(--ob-text-strong)] focus:border-[#6366F1]"
               />
             </label>
             <div className="flex flex-col gap-2">
@@ -358,7 +358,7 @@ function SponsorPanelContent({ api, signedIn }: { api: SidebarLayerApi; signedIn
                   className={`flex h-4 w-4 items-center justify-center rounded border ${
                     isPublic
                       ? 'border-[#6366F1] bg-[#6366F1] text-white'
-                      : 'border-white/20 bg-[var(--ob-canvas)]'
+                      : 'border-[var(--ob-border)] bg-[var(--ob-canvas)]'
                   }`}
                 >
                   {isPublic && <Check size={11} />}
@@ -374,7 +374,7 @@ function SponsorPanelContent({ api, signedIn }: { api: SidebarLayerApi; signedIn
                   className={`flex h-4 w-4 items-center justify-center rounded border ${
                     isAnonymous
                       ? 'border-[#6366F1] bg-[#6366F1] text-white'
-                      : 'border-white/20 bg-[var(--ob-canvas)]'
+                      : 'border-[var(--ob-border)] bg-[var(--ob-canvas)]'
                   }`}
                 >
                   {isAnonymous && <Check size={11} />}
@@ -392,7 +392,7 @@ function SponsorPanelContent({ api, signedIn }: { api: SidebarLayerApi; signedIn
         </div>
       </div>
 
-      <div className="shrink-0 border-t border-white/[0.06] px-5 py-4">
+      <div className="shrink-0 border-t border-[var(--ob-border)] px-5 py-4">
         <button
           type="button"
           onClick={() => void submit()}

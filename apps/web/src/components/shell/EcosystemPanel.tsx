@@ -214,7 +214,7 @@ function EcosystemPanelContent({
               type="button"
               onClick={() => api.close()}
               aria-label="Close ecosystem panel"
-              className="flex h-7 w-7 items-center justify-center rounded-full border border-white/[0.06] bg-[var(--ob-surface)] text-white transition-colors hover:border-white/25 hover:text-white"
+              className="flex h-7 w-7 items-center justify-center rounded-full border border-[var(--ob-border)] bg-[var(--ob-surface)] text-white transition-colors hover:border-[var(--ob-border-strong)] hover:text-white"
             >
               <X size={14} />
             </button>
@@ -226,7 +226,7 @@ function EcosystemPanelContent({
               target="_blank"
               rel="noopener noreferrer"
               onClick={() => api.close()}
-              className="flex min-w-0 flex-1 items-center justify-center gap-2 overflow-hidden rounded-2xl border border-white/10 bg-[var(--ob-surface)] px-3 py-2.5 text-xs font-bold text-white transition-all hover:border-white/30 [font-family:var(--font-satoshi)]"
+              className="flex min-w-0 flex-1 items-center justify-center gap-2 overflow-hidden rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-2.5 text-xs font-bold text-white transition-all hover:border-[var(--ob-border-strong)] [font-family:var(--font-satoshi)]"
             >
               <svg className="h-4 w-4 shrink-0 fill-current" viewBox="0 0 24 24" aria-hidden="true">
                 <path
@@ -271,7 +271,7 @@ function EcosystemPanelContent({
             {creating && (
               <form
                 onSubmit={submitCreate}
-                className="mb-1 flex flex-col gap-2 rounded-[14px] border border-white/[0.08] bg-[var(--ob-surface)] p-2.5"
+                className="mb-1 flex flex-col gap-2 rounded-[14px] border border-[var(--ob-border)] bg-[var(--ob-surface)] p-2.5"
               >
                 <input
                   value={name}
@@ -279,14 +279,14 @@ function EcosystemPanelContent({
                   placeholder="Workspace name"
                   autoFocus
                   maxLength={120}
-                  className="h-10 w-full rounded-xl border border-white/10 bg-[var(--ob-canvas)] px-3 text-sm text-white outline-none placeholder:text-[var(--ob-text-strong)] focus:border-[#6366F1]"
+                  className="h-10 w-full rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 text-sm text-white outline-none placeholder:text-[var(--ob-text-strong)] focus:border-[#6366F1]"
                 />
                 {error && <p className="text-[11px] text-white">{error}</p>}
                 <div className="flex justify-end gap-2">
                   <button
                     type="button"
                     onClick={() => setCreating(false)}
-                    className="rounded-lg border border-white/[0.08] bg-[var(--ob-canvas)] px-3 py-1.5 text-xs font-bold text-white hover:border-white/25"
+                    className="rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-1.5 text-xs font-bold text-white hover:border-[var(--ob-border-strong)]"
                   >
                     Cancel
                   </button>

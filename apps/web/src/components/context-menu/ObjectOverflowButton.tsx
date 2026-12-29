@@ -112,7 +112,7 @@ export function ObjectOverflowButton({
       }}
       className={
         className ??
-        'flex h-8 w-8 items-center justify-center rounded-xl border border-white/10 bg-[var(--ob-canvas)] text-white transition-all hover:border-white/20 hover:text-white disabled:opacity-40'
+        'flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] text-white transition-all hover:border-[var(--ob-border-strong)] hover:text-white disabled:opacity-40'
       }
     >
       <MoreHorizontal size={iconSize} />

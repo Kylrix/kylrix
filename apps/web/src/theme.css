@@ -14,10 +14,10 @@
   --ob-chip: #1c1917;
   --ob-input: #161412;
   --ob-hover: #1c1a18;
-  --ob-border: rgba(255, 255, 255, 0.18);
+  --ob-border: rgba(255, 255, 255, 0.30);
   --ob-border-soft: rgba(255, 255, 255, 0.05);
   --ob-border-mid: #23211f;
-  --ob-border-strong: rgba(255, 255, 255, 0.2);
+  --ob-border-strong: rgba(255, 255, 255, 0.48);
   --ob-border-deep: #34322f;
   --ob-line: #2c2a28;
   --ob-line-soft: #1c1a18;
@@ -79,10 +79,10 @@ html[data-theme='light'] {
   --ob-chip: #ede9e3;
   --ob-input: #ffffff;
   --ob-hover: #efebe5;
-  --ob-border: rgba(20, 17, 14, 0.28);
+  --ob-border: rgba(20, 17, 14, 0.30);
   --ob-border-soft: rgba(20, 17, 14, 0.16);
   --ob-border-mid: #b3aa9c;
-  --ob-border-strong: #8b8174;
+  --ob-border-strong: rgba(20, 17, 14, 0.55);
   --ob-border-deep: #8b8174;
   --ob-line: #b7aea1;
   --ob-line-soft: #c9c0b3;

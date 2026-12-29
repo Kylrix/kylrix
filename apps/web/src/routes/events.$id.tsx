@@ -462,15 +462,15 @@ function EventDetailContent() {
             }}
           />
 
-          <article className="overflow-hidden rounded-[22px] border border-white/[0.08] bg-[var(--ob-surface)] shadow-[0_24px_60px_-28px_rgba(0,0,0,0.95)]">
-            <div className="border-b border-white/[0.08] p-5 sm:p-8">
+          <article className="overflow-hidden rounded-[22px] border border-[var(--ob-border)] bg-[var(--ob-surface)] shadow-[0_24px_60px_-28px_rgba(0,0,0,0.95)]">
+            <div className="border-b border-[var(--ob-border)] p-5 sm:p-8">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-[#6366F1]/35 bg-[#6366F1]/10 px-2.5 py-1 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-white">
                   <Globe size={11} />
                   Shared event
                 </span>
                 {shared.isAllDay && (
-                  <span className="rounded-full border border-white/20 bg-[var(--ob-canvas)] px-2.5 py-1 text-[11px] font-semibold text-white">
+                  <span className="rounded-full border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2.5 py-1 text-[11px] font-semibold text-white">
                     All day
                   </span>
                 )}
@@ -481,7 +481,7 @@ function EventDetailContent() {
             </div>
 
             <div className="grid gap-3 p-5 sm:grid-cols-2 sm:p-8">
-              <div className="rounded-2xl border border-white/[0.08] bg-[var(--ob-canvas)] p-4">
+              <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4">
                 <p className="flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-white">
                   <CalendarDays size={12} className="text-white" />
                   Date &amp; time
@@ -501,7 +501,7 @@ function EventDetailContent() {
               </div>
 
               {(shared.meetingUrl || shared.location) && (
-                <div className="rounded-2xl border border-white/[0.08] bg-[var(--ob-canvas)] p-4">
+                <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4">
                   <p className="flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-white">
                     <MapPin size={12} className="text-white" />
                     Where
@@ -525,7 +525,7 @@ function EventDetailContent() {
             </div>
 
             <div className="px-5 pb-5 sm:px-8 sm:pb-8">
-              <div className="rounded-2xl border border-white/[0.08] bg-[var(--ob-canvas)] p-5">
+              <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-5">
                 <p className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-white">
                   About
                 </p>
@@ -535,11 +535,11 @@ function EventDetailContent() {
                 />
               </div>
 
-              <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-white/[0.08] pt-4">
+              <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-[var(--ob-border)] pt-4">
                 <button
                   type="button"
                   onClick={() => void copyLink()}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-white/20 bg-[var(--ob-canvas)] px-3.5 text-xs font-semibold text-white transition-colors hover:border-white/40"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 text-xs font-semibold text-white transition-colors hover:border-[var(--ob-border-strong)]"
                 >
                   {copied ? <Check size={13} /> : <Copy size={13} />}
                   {copied ? 'Link copied' : 'Copy link'}
@@ -547,7 +547,7 @@ function EventDetailContent() {
                 <button
                   type="button"
                   onClick={() => downloadIcs(shared)}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-white/20 bg-[var(--ob-canvas)] px-3.5 text-xs font-semibold text-white transition-colors hover:border-white/40"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 text-xs font-semibold text-white transition-colors hover:border-[var(--ob-border-strong)]"
                 >
                   <CalendarPlus size={13} />
                   Export calendar event
@@ -587,7 +587,7 @@ function EventDetailContent() {
     }
 
     const inputClass =
-      'rounded-xl border border-white/[0.12] bg-[var(--ob-canvas)] px-3 py-2 text-sm text-white outline-none focus:border-[#6366F1]'
+      'rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2 text-sm text-white outline-none focus:border-[#6366F1]'
 
     return (
       <SharedPageShell signedIn={signedIn}>
@@ -599,7 +599,7 @@ function EventDetailContent() {
             <ArrowLeft size={15} />
             Events
           </Link>
-          <div className="rounded-[22px] border border-white/[0.08] bg-[var(--ob-surface)] p-5 sm:p-7">
+          <div className="rounded-[22px] border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5 sm:p-7">
             <div className="mb-3 flex flex-wrap items-center gap-2">
               <span className="text-[11px] font-medium text-white">
                 {formatDateLabel(cachedEvent.startTime)} ·{' '}
@@ -678,7 +678,7 @@ function EventDetailContent() {
               minHeight={140}
               className="mt-3 text-[15px] leading-7 text-white"
             />
-            <div className="mt-4 flex items-center justify-end gap-2 border-t border-white/[0.08] pt-4">
+            <div className="mt-4 flex items-center justify-end gap-2 border-t border-[var(--ob-border)] pt-4">
               <span className="text-xs text-white">
                 {busy ? 'Saving…' : 'Saved automatically'}
               </span>
@@ -806,7 +806,7 @@ function EventDetailContent() {
   }
 
   const inputClass =
-    'w-full rounded-xl border border-white/[0.12] bg-[var(--ob-canvas)] px-3.5 py-2.5 text-sm text-white outline-none placeholder:text-[var(--ob-text-strong)] focus:border-[#6366F1]'
+    'w-full rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-2.5 text-sm text-white outline-none placeholder:text-[var(--ob-text-strong)] focus:border-[#6366F1]'
 
   return (
     <SharedPageShell signedIn={signedIn}>
@@ -830,7 +830,7 @@ function EventDetailContent() {
               className={`flex h-9 w-9 items-center justify-center rounded-xl border transition-colors disabled:opacity-50 ${
                 reminderEnabled
                   ? 'border-[#6366F1]/50 bg-[#6366F1]/10 text-white'
-                  : 'border-white/20 bg-[var(--ob-surface)] text-white hover:border-white/40'
+                  : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-white hover:border-[var(--ob-border-strong)]'
               }`}
             >
               {reminderEnabled ? <Bell size={15} /> : <BellOff size={15} />}
@@ -844,7 +844,7 @@ function EventDetailContent() {
               className={`flex h-9 w-9 items-center justify-center rounded-xl border transition-colors disabled:opacity-50 ${
                 isPublic
                   ? 'border-[#6366F1]/50 bg-[#6366F1]/10 text-white'
-                  : 'border-white/20 bg-[var(--ob-surface)] text-white hover:border-white/40'
+                  : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-white hover:border-[var(--ob-border-strong)]'
               }`}
             >
               {isPublic ? <GlobeLock size={15} /> : <Globe size={15} />}
@@ -857,7 +857,7 @@ function EventDetailContent() {
               row={current}
               onDelete={remove}
               disabled={busy}
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/20 bg-[var(--ob-surface)] text-white transition-colors hover:border-white/40 disabled:opacity-50"
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] text-white transition-colors hover:border-[var(--ob-border-strong)] disabled:opacity-50"
             />
           </div>
         </div>
@@ -895,7 +895,7 @@ function EventDetailContent() {
           </div>
         )}
 
-        <div className="rounded-[22px] border border-white/[0.08] bg-[var(--ob-surface)] p-5 sm:p-7">
+        <div className="rounded-[22px] border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5 sm:p-7">
           <input
             value={title}
             onChange={(input) => {
@@ -986,7 +986,7 @@ function EventDetailContent() {
             </label>
           </div>
 
-          <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] pt-4">
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--ob-border)] pt-4">
             <span className="text-[11px] font-medium text-white">
               {formatDateLabel(current.startTime)} · {formatTimeLabel(current.startTime, current.isAllDay)}
             </span>

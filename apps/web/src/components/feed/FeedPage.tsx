@@ -283,7 +283,7 @@ function FeedCard({
           onOpen()
         }
       }}
-      className="ob-depth-card group relative flex h-full w-full cursor-pointer select-none flex-col overflow-hidden rounded-[26px] border border-white/20 bg-[var(--ob-surface)] p-5 text-left transition-all duration-200 hover:-translate-y-[2px] hover:border-white/50"
+      className="ob-depth-card group relative flex h-full w-full cursor-pointer select-none flex-col overflow-hidden rounded-[26px] border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5 text-left transition-all duration-200 hover:-translate-y-[2px] hover:border-[var(--ob-border-strong)]"
     >
       <div className="flex items-start justify-between gap-2.5">
         <div className="flex min-w-0 items-center gap-2.5">
@@ -301,7 +301,7 @@ function FeedCard({
                 {item.actorName || 'Kylrix user'}
               </span>
               {item.actorKind && item.actorKind !== 'user' && (
-                <span className="rounded-md border border-white/15 bg-[var(--ob-canvas)] px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-white">
+                <span className="rounded-md border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-white">
                   {item.actorKind}
                 </span>
               )}
@@ -356,7 +356,7 @@ function FeedCard({
             <div
               className={`${
                 repostInfo.kind === 'quote' && bodyText ? 'mt-3' : ''
-              } rounded-2xl border border-white/15 bg-[var(--ob-canvas)] p-3`}
+              } rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3`}
             >
               <div className="flex items-center gap-1.5 font-mono text-[9px] font-bold uppercase tracking-wider text-white">
                 {repostInfo.kind === 'quote' ? <Quote size={10} /> : <Repeat2 size={10} />}
@@ -401,7 +401,7 @@ function FeedCard({
                 key={object.id}
                 href={object.href || '#'}
                 onClick={(event) => event.stopPropagation()}
-                className="inline-flex max-w-[240px] items-center gap-1.5 rounded-lg border border-white/15 bg-[var(--ob-canvas)] px-2.5 py-1 text-[11px] font-bold text-white transition-colors hover:border-white/40"
+                className="inline-flex max-w-[240px] items-center gap-1.5 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2.5 py-1 text-[11px] font-bold text-white transition-colors hover:border-[var(--ob-border-strong)]"
               >
                 <FileText size={11} className="shrink-0" />
                 <span className="truncate">{object.title}</span>
@@ -414,7 +414,7 @@ function FeedCard({
         )}
       </div>
 
-      <div className="mt-auto border-t border-white/[0.08] pt-3" onClick={(event) => event.stopPropagation()}>
+      <div className="mt-auto border-t border-[var(--ob-border)] pt-3" onClick={(event) => event.stopPropagation()}>
         <div className="mb-3 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <SyncStatusDot kind="feed" id={item.id} />
@@ -429,7 +429,7 @@ function FeedCard({
                 event.stopPropagation()
                 onArticle(articleHref)
               }}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-[var(--ob-canvas)] px-3 py-1.5 text-xs font-bold text-white transition-colors hover:border-white/45"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-1.5 text-xs font-bold text-white transition-colors hover:border-[var(--ob-border-strong)]"
             >
               <BookOpen size={13} />
               Read article

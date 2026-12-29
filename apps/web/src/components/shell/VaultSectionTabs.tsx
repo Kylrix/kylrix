@@ -10,7 +10,7 @@ export function VaultSectionTabs({ active }: { active: 'vault' | 'codes' }) {
   return (
     <nav
       aria-label="Vault sections"
-      className="flex w-fit items-center gap-1 rounded-xl border border-white/20 bg-[var(--ob-surface)] p-1 select-none"
+      className="flex w-fit items-center gap-1 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-1 select-none"
     >
       {TABS.map((tab) => {
         const Icon = tab.icon

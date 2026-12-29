@@ -351,13 +351,13 @@ function FormsPage() {
                   footer={
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex min-w-0 items-center gap-1.5 pt-2">
-                        <span className="ob-depth-chip inline-flex shrink-0 items-center rounded-lg border border-white/15 bg-[var(--ob-canvas)] px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-white">
+                        <span className="ob-depth-chip inline-flex shrink-0 items-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-white">
                           {fieldLabel}
                         </span>
-                        <span className="ob-depth-chip inline-flex shrink-0 items-center rounded-lg border border-white/15 bg-[var(--ob-canvas)] px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-white">
+                        <span className="ob-depth-chip inline-flex shrink-0 items-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-white">
                           {responseLabel}
                         </span>
-                        <span className="ob-depth-chip inline-flex shrink-0 items-center rounded-lg border border-white/15 bg-[var(--ob-canvas)] px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-white">
+                        <span className="ob-depth-chip inline-flex shrink-0 items-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-white">
                           {form.isPoll
                             ? form.pollPublicVotes
                               ? 'Poll · Public'

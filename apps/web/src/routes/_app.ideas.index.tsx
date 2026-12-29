@@ -271,7 +271,7 @@ function IdeasPage() {
                 className={`shrink-0 whitespace-nowrap rounded-xl border px-4 py-2 text-xs font-bold transition-all ${
                   isActive
                     ? 'border-2 border-white bg-[var(--ob-primary)] text-white shadow-[0_4px_12px_rgba(99,102,241,0.2)]'
-                    : 'border-white/25 bg-[var(--ob-canvas)] text-white hover:border-white/60'
+                    : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] text-white hover:border-[var(--ob-border-strong)]'
                 }`}
               >
                 {tag}

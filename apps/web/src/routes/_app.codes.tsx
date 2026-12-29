@@ -233,10 +233,10 @@ function TotpCard({
       }}
       role="button"
       tabIndex={0}
-      className="ob-depth-card group flex h-full w-full cursor-pointer flex-col gap-4 rounded-3xl border-2 border-white/20 bg-[var(--ob-surface)] p-5 transition-all duration-300 hover:-translate-y-0.5 hover:border-[#10B981] sm:w-[calc((100%-1rem)/2)] lg:w-[calc((100%-2rem)/3)]"
+      className="ob-depth-card group flex h-full w-full cursor-pointer flex-col gap-4 rounded-3xl border-2 border-[var(--ob-border)] bg-[var(--ob-surface)] p-5 transition-all duration-300 hover:-translate-y-0.5 hover:border-[#10B981] sm:w-[calc((100%-1rem)/2)] lg:w-[calc((100%-2rem)/3)]"
     >
       <div className="flex w-full min-w-0 items-center gap-3.5">
-        <div className="flex h-[52px] w-[52px] flex-shrink-0 items-center justify-center rounded-2xl border-2 border-white/20 bg-[var(--ob-canvas)] transition-colors group-hover:border-[#10B981]/60">
+        <div className="flex h-[52px] w-[52px] flex-shrink-0 items-center justify-center rounded-2xl border-2 border-[var(--ob-border)] bg-[var(--ob-canvas)] transition-colors group-hover:border-[#10B981]/60">
           {faviconUrl && !faviconFailed ? (
             <img
               src={faviconUrl}
@@ -263,7 +263,7 @@ function TotpCard({
         </div>
       </div>
 
-      <div className="mt-auto flex w-full items-center justify-between gap-4 border-t-2 border-white/10 pt-4">
+      <div className="mt-auto flex w-full items-center justify-between gap-4 border-t-2 border-[var(--ob-border)] pt-4">
         <div className="flex items-center gap-3">
           <span className="font-mono text-xl font-black tracking-wider text-white">
             {code
@@ -331,7 +331,7 @@ function TotpCard({
             disabled={shareBusy}
             aria-label="Copy 90 second link"
             title="Copy a link that works for 90 seconds"
-            className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-[var(--ob-canvas)] text-white transition-colors hover:border-white/30 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+            className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] text-white transition-colors hover:border-[var(--ob-border-strong)] hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Timer size={15} />
           </button>

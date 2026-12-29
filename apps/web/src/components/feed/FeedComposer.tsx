@@ -375,7 +375,7 @@ function FeedComposerContent({
                 aria-expanded={panel === 'attach'}
                 className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-[11px] font-bold text-white transition-colors ${
                   panel === 'attach'
-                    ? 'border-white/40 bg-[var(--ob-surface)]'
+                    ? 'border-[var(--ob-border)] bg-[var(--ob-surface)]'
                     : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] hover:border-[var(--ob-border-strong)]'
                 }`}
               >
@@ -397,7 +397,7 @@ function FeedComposerContent({
                 aria-expanded={panel === 'options'}
                 className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-[11px] font-bold text-white transition-colors ${
                   panel === 'options'
-                    ? 'border-white/40 bg-[var(--ob-surface)]'
+                    ? 'border-[var(--ob-border)] bg-[var(--ob-surface)]'
                     : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] hover:border-[var(--ob-border-strong)]'
                 }`}
               >
@@ -495,7 +495,7 @@ function FeedComposerContent({
                             }`}
                           >
                             <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
-                              active ? 'border-[#6366F1] bg-[#6366F1]' : 'border-white/30'
+                              active ? 'border-[#6366F1] bg-[#6366F1]' : 'border-[var(--ob-border)]'
                             }`}>
                               {active ? <span className="h-1.5 w-1.5 rounded-full bg-white" /> : null}
                             </span>

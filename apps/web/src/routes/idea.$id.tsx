@@ -317,7 +317,7 @@ function IdeaPageContent() {
           />
           <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_280px]">
             <div className="min-w-0">
-              <article className="rounded-[22px] border border-white/[0.08] bg-[var(--ob-surface)] p-5 sm:p-7">
+              <article className="rounded-[22px] border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5 sm:p-7">
                 <p className="font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-white">
                   Shared idea
                 </p>
@@ -340,7 +340,7 @@ function IdeaPageContent() {
                   </p>
                 )}
                 {shared.tags.length > 0 && (
-                  <div className="mt-6 flex flex-wrap gap-1.5 border-t border-white/[0.08] pt-4">
+                  <div className="mt-6 flex flex-wrap gap-1.5 border-t border-[var(--ob-border)] pt-4">
                     {shared.tags.map((tag) => (
                       <span
                         key={tag}
@@ -355,7 +355,7 @@ function IdeaPageContent() {
               <NoteComments noteId={shared.id} signedIn={signedIn} comments={comments} />
             </div>
             <aside className="flex min-w-0 flex-col gap-4">
-              <div className="rounded-2xl border border-white/[0.06] bg-[var(--ob-surface)] p-4">
+              <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-4">
                 <p className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-white">
                   Visibility
                 </p>
@@ -367,7 +367,7 @@ function IdeaPageContent() {
                   Anyone with this link can read it. Editing is limited to the owner.
                 </p>
               </div>
-              <div className="rounded-2xl border border-white/[0.06] bg-[var(--ob-surface)] p-4">
+              <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-4">
                 <p className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-white">
                   Details
                 </p>
@@ -438,7 +438,7 @@ function IdeaPageContent() {
             <ArrowLeft size={15} />
             Ideas
           </Link>
-          <div className="rounded-[22px] border border-white/[0.08] bg-[var(--ob-surface)] p-5 sm:p-7">
+          <div className="rounded-[22px] border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5 sm:p-7">
             <div className="mb-3 flex flex-wrap items-center gap-2">
               {cachedIdea.isPinned && <Pin size={13} className="text-white" />}
               <span className="ml-auto text-[11px] text-white">
@@ -670,7 +670,7 @@ function IdeaPageContent() {
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_280px]">
           <div className="min-w-0">
             {locked ? (
-              <div className="rounded-[22px] border border-white/[0.08] bg-[var(--ob-surface)] p-8 text-center">
+              <div className="rounded-[22px] border border-[var(--ob-border)] bg-[var(--ob-surface)] p-8 text-center">
                 <Lock size={22} className="mx-auto text-white" />
                 <h1 className="mt-3 text-lg font-semibold text-white">Encrypted idea</h1>
                 <p className="mx-auto mt-1 max-w-sm text-sm leading-6 text-white">
@@ -679,7 +679,7 @@ function IdeaPageContent() {
                 </p>
               </div>
             ) : (
-              <div className="rounded-[22px] border border-white/[0.08] bg-[var(--ob-surface)] p-5 sm:p-7">
+              <div className="rounded-[22px] border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5 sm:p-7">
                 <input
                   value={title}
                   onChange={(event) => {
@@ -700,7 +700,7 @@ function IdeaPageContent() {
                   minHeight={320}
                   className="mt-5 text-[15px] leading-8 text-white"
                 />
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] pt-4">
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--ob-border)] pt-4">
                   <span className="text-[11px] font-medium text-white">
                     Updated {formatRelativeTime(current.updatedAt)}
                     {current.createdAt && ` · Created ${formatDateLabel(current.createdAt)}`}
@@ -716,7 +716,7 @@ function IdeaPageContent() {
           </div>
 
           <aside className="flex min-w-0 flex-col gap-4">
-            <div className="rounded-2xl border border-white/[0.06] bg-[var(--ob-surface)] p-4">
+            <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-4">
               <p className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-white">
                 Details
               </p>
@@ -728,7 +728,7 @@ function IdeaPageContent() {
                   className={`flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-xs font-semibold transition-colors disabled:opacity-50 ${
                     current.isPublic
                       ? 'border-[#6366F1]/40 bg-[#6366F1]/10 text-white'
-                      : 'border-white/[0.12] bg-[var(--ob-canvas)] text-white hover:border-white/30'
+                      : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] text-white hover:border-[var(--ob-border-strong)]'
                   }`}
                 >
                   <span className="flex items-center gap-2">
@@ -746,7 +746,7 @@ function IdeaPageContent() {
                   className={`flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-xs font-semibold transition-colors disabled:opacity-50 ${
                     current.isPinned
                       ? 'border-[#F59E0B]/40 bg-[#F59E0B]/10 text-white'
-                      : 'border-white/[0.12] bg-[var(--ob-canvas)] text-white hover:border-white/30'
+                      : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] text-white hover:border-[var(--ob-border-strong)]'
                   }`}
                 >
                   <span className="flex items-center gap-2">
@@ -767,7 +767,7 @@ function IdeaPageContent() {
                   disabled={busy}
                 />
               </div>
-              <dl className="mt-4 space-y-1.5 border-t border-white/[0.08] pt-3 text-xs text-white">
+              <dl className="mt-4 space-y-1.5 border-t border-[var(--ob-border)] pt-3 text-xs text-white">
                 <div className="flex justify-between gap-2">
                   <dt>Updated</dt>
                   <dd>{formatDateLabel(current.updatedAt)}</dd>
@@ -779,7 +779,7 @@ function IdeaPageContent() {
               </dl>
             </div>
 
-            <div className="rounded-2xl border border-white/[0.06] bg-[var(--ob-surface)] p-4">
+            <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-4">
               <p className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-white">
                 Tags
               </p>
@@ -812,7 +812,7 @@ function IdeaPageContent() {
                   onBlur={addTag}
                   placeholder="Add tag"
                   maxLength={40}
-                  className="w-24 rounded-full border border-dashed border-white/20 bg-[var(--ob-canvas)] px-2.5 py-0.5 text-[11px] text-white outline-none placeholder:text-[var(--ob-text-strong)] focus:border-[#6366F1]"
+                  className="w-24 rounded-full border border-dashed border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2.5 py-0.5 text-[11px] text-white outline-none placeholder:text-[var(--ob-text-strong)] focus:border-[#6366F1]"
                 />
               </div>
             </div>

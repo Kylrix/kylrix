@@ -29,7 +29,7 @@ export function FormResponseCard({
       aria-label={`Open response ${number}`}
       className={`group flex w-full cursor-pointer items-center justify-between gap-3 text-left transition-colors hover:border-[var(--ob-border-strong)] ${
         variant === 'page'
-          ? 'ob-depth-card rounded-[26px] border border-white/20 bg-[var(--ob-surface)] p-5'
+          ? 'ob-depth-card rounded-[26px] border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5'
           : 'rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4'
       }`}
     >
@@ -45,7 +45,7 @@ export function FormResponseCard({
         </div>
       </div>
       <div className="flex shrink-0 items-center gap-2">
-        <span className="ob-depth-chip inline-flex shrink-0 items-center rounded-lg border border-white/15 bg-[var(--ob-canvas)] px-2 py-0.5 font-mono text-[9px] font-bold tracking-wider whitespace-nowrap text-white uppercase">
+        <span className="ob-depth-chip inline-flex shrink-0 items-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2 py-0.5 font-mono text-[9px] font-bold tracking-wider whitespace-nowrap text-white uppercase">
           {answered}/{totalFields} answered
         </span>
         <ChevronRight

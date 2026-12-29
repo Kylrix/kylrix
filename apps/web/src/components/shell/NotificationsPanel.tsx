@@ -216,7 +216,7 @@ function NotificationsPanelContent({
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-[var(--ob-surface)] text-white select-none">
-      <div className="shrink-0 border-b border-white/[0.08] px-6 pb-[18px] pt-[22px]">
+      <div className="shrink-0 border-b border-[var(--ob-border)] px-6 pb-[18px] pt-[22px]">
         <div className="mb-[14px] flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-[10px]">
             <div
@@ -246,7 +246,7 @@ function NotificationsPanelContent({
               disabled={syncing}
               title="Sync activity"
               aria-label="Sync activity"
-              className="grid h-8 w-8 place-items-center rounded-[10px] border border-white/10 bg-[var(--ob-canvas)] text-white transition-colors hover:border-white/25 hover:text-white disabled:opacity-60"
+              className="grid h-8 w-8 place-items-center rounded-[10px] border border-[var(--ob-border)] bg-[var(--ob-canvas)] text-white transition-colors hover:border-[var(--ob-border-strong)] hover:text-white disabled:opacity-60"
             >
               <RotateCw
                 size={14}
@@ -257,7 +257,7 @@ function NotificationsPanelContent({
               type="button"
               onClick={() => api.close()}
               aria-label="Close notifications"
-              className="grid h-8 w-8 place-items-center rounded-[10px] border border-white/10 bg-[var(--ob-canvas)] text-white transition-colors hover:border-white/25 hover:text-white"
+              className="grid h-8 w-8 place-items-center rounded-[10px] border border-[var(--ob-border)] bg-[var(--ob-canvas)] text-white transition-colors hover:border-[var(--ob-border-strong)] hover:text-white"
             >
               <X size={14} />
             </button>
@@ -381,7 +381,7 @@ function NotificationsPanelContent({
         })}
 
         {filteredRows.length === 0 && (
-          <div className="grid place-items-center rounded-[16px] border border-white/[0.08] bg-[var(--ob-canvas)] px-3 py-6 text-center">
+          <div className="grid place-items-center rounded-[16px] border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-6 text-center">
             <div className="mb-3 grid h-12 w-12 place-items-center rounded-[16px] bg-[var(--ob-surface)] text-white">
               <Bell size={22} strokeWidth={2} />
             </div>
@@ -393,12 +393,12 @@ function NotificationsPanelContent({
         )}
       </div>
 
-      <div className="grid w-full shrink-0 grid-cols-2 gap-2 border-t border-white/[0.08] px-6 py-[18px]">
+      <div className="grid w-full shrink-0 grid-cols-2 gap-2 border-t border-[var(--ob-border)] px-6 py-[18px]">
         <button
           type="button"
           onClick={markAllRead}
           disabled={visibleRows.length === 0}
-          className="flex min-h-[40px] min-w-0 items-center justify-center gap-1.5 overflow-hidden rounded-xl border border-white/[0.12] bg-[var(--ob-canvas)] px-4 py-2 text-[0.82rem] font-extrabold text-white transition-colors hover:border-white/20 disabled:opacity-35"
+          className="flex min-h-[40px] min-w-0 items-center justify-center gap-1.5 overflow-hidden rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-4 py-2 text-[0.82rem] font-extrabold text-white transition-colors hover:border-[var(--ob-border-strong)] disabled:opacity-35"
         >
           <CheckCheck size={14} className="shrink-0" />
           <span className="min-w-0 truncate leading-[1.3]">Mark all read</span>

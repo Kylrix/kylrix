@@ -686,11 +686,11 @@ function renderTaggedText(
             }
             className={`rounded border px-0.5 font-medium text-white ${
               selfMention
-                ? 'border-white/30 bg-white/[0.16] font-semibold'
+                ? 'border-[var(--ob-border)] bg-white/[0.16] font-semibold'
                 : viewerMention
                   ? 'border-[var(--ob-primary)] bg-[var(--ob-primary)]/25 font-semibold'
                   : everyone
-                    ? 'border-white/25 bg-white/[0.12] font-semibold'
+                    ? 'border-[var(--ob-border)] bg-white/[0.12] font-semibold'
                     : 'border-transparent bg-white/[0.06]'
             }`}
           >
@@ -837,7 +837,7 @@ function ReplyPreview({
   channelLabel?: string | null
 }) {
   return (
-    <div className="mb-1.5 flex max-w-full items-start gap-2 rounded-lg border border-white/10 border-l-2 border-l-[var(--ob-primary)] bg-[var(--ob-canvas)] px-2 py-1.5 text-left">
+    <div className="mb-1.5 flex max-w-full items-start gap-2 rounded-lg border border-[var(--ob-border)] border-l-2 border-l-[var(--ob-primary)] bg-[var(--ob-canvas)] px-2 py-1.5 text-left">
       <Reply size={10} className="mt-0.5 shrink-0 text-white" />
       <div className="min-w-0 flex-1">
         <p className="truncate text-[10px] font-semibold text-white">
@@ -2449,7 +2449,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
 
   if (!user) {
     return (
-      <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4 rounded-2xl border border-white/10 bg-[var(--ob-surface)] p-8 text-center">
+      <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-8 text-center">
         <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--ob-canvas)] text-white">
           <MessagesSquare size={22} />
         </span>
@@ -2549,7 +2549,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
         className={`flex w-full items-center gap-2.5 rounded-xl border px-2.5 py-2 text-left transition-colors ${
           isSelected
             ? 'border-[var(--ob-primary)] bg-[var(--ob-surface)]'
-            : 'border-white/25 bg-[var(--ob-surface)] hover:border-white/45'
+            : 'border-[var(--ob-border)] bg-[var(--ob-surface)] hover:border-[var(--ob-border-strong)]'
         }`}
       >
         {conversation.inboxType === 'direct' || conversation.inboxType === 'agent_direct' ? (
@@ -2562,7 +2562,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
             borderRadius={10}
           />
         ) : (
-          <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[10px] border border-white/10 bg-black text-white">
+          <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[10px] border border-[var(--ob-border)] bg-black text-white">
             {conversation.inboxType === 'workspace' ? (
               <FolderKanban size={15} />
             ) : conversation.inboxType === 'group' ? (
@@ -2589,7 +2589,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
               <Lock size={10} className="shrink-0 text-white" />
             )}
             {conversationChannelLabel && (
-              <span className="shrink-0 rounded border border-white/10 bg-white/[0.04] px-1 font-mono text-[9px] font-medium text-white">
+              <span className="shrink-0 rounded border border-[var(--ob-border)] bg-white/[0.04] px-1 font-mono text-[9px] font-medium text-white">
                 {conversationChannelLabel}
               </span>
             )}
@@ -2636,7 +2636,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-[var(--ob-canvas)]">
-      <div className="flex shrink-0 items-center border-b border-white/10 bg-[var(--ob-canvas)] px-3 py-2">
+      <div className="flex shrink-0 items-center border-b border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2">
         <InboxSectionTabs active="inbox" />
       </div>
       <div
@@ -2644,23 +2644,23 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
         onContextMenu={openInboxMenu}
       >
       <aside
-        className={`min-h-0 w-full flex-1 flex-col overflow-hidden border-white/15 bg-[var(--ob-canvas)] md:flex md:flex-none md:w-[304px] md:overflow-visible md:border-r ${
+        className={`min-h-0 w-full flex-1 flex-col overflow-hidden border-[var(--ob-border)] bg-[var(--ob-canvas)] md:flex md:flex-none md:w-[304px] md:overflow-visible md:border-r ${
           activeConversationId ? 'hidden md:flex' : 'flex'
         }`}
       >
-        <div className="flex h-12 shrink-0 items-center justify-between border-b border-white/10 px-3">
+        <div className="flex h-12 shrink-0 items-center justify-between border-b border-[var(--ob-border)] px-3">
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={goBackFromInbox}
               aria-label="Back"
-              className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 text-white transition-colors hover:border-white/30 md:hidden"
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--ob-border)] text-white transition-colors hover:border-[var(--ob-border-strong)] md:hidden"
             >
               <ChevronLeft size={16} />
             </button>
             <MessagesSquare size={16} className="text-white" />
             <span className="text-sm font-semibold text-[var(--ob-text-strong)]">Inbox</span>
-            <span className="rounded-full border border-white/10 px-1.5 py-0.5 font-mono text-[9px] text-white">
+            <span className="rounded-full border border-[var(--ob-border)] px-1.5 py-0.5 font-mono text-[9px] text-white">
               {visibleConversations.length}
             </span>
           </div>
@@ -2677,7 +2677,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
               className={`flex h-8 w-8 items-center justify-center rounded-lg border text-white transition-colors ${
                 showAgents
                   ? 'border-[var(--ob-primary)] bg-black'
-                  : 'border-white/10 hover:border-white/30'
+                  : 'border-[var(--ob-border)] hover:border-[var(--ob-border-strong)]'
               }`}
             >
               <Bot size={14} />
@@ -2706,7 +2706,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
               value={filterQuery}
               onChange={(event) => setFilterQuery(event.target.value)}
               placeholder="Find conversation"
-              className="h-8 w-full rounded-lg border border-white/10 bg-black pl-8 pr-2 text-xs text-white outline-none focus:border-[var(--ob-primary)]"
+              className="h-8 w-full rounded-lg border border-[var(--ob-border)] bg-black pl-8 pr-2 text-xs text-white outline-none focus:border-[var(--ob-primary)]"
             />
           </div>
           <p className="mt-2 px-1 font-mono text-[9px] uppercase tracking-[0.12em] text-white">
@@ -2716,7 +2716,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
 
         <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
           {visibleConversations.length === 0 ? (
-            <div className="mt-6 rounded-xl border border-dashed border-white/15 p-4 text-center">
+            <div className="mt-6 rounded-xl border border-dashed border-[var(--ob-border)] p-4 text-center">
               <p className="text-xs font-semibold text-white">
                 {scopedConversations.length === 0 ? 'Preparing your inbox…' : 'No conversations yet'}
               </p>
@@ -2746,7 +2746,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
       >
         {!selectedConversation ? (
           <div className="flex h-full flex-col items-center justify-center gap-3 p-8 text-center">
-            <span className="flex h-12 w-12 items-center justify-center rounded-2xl border border-white/10 bg-[var(--ob-surface)] text-white">
+            <span className="flex h-12 w-12 items-center justify-center rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] text-white">
               <MessagesSquare size={22} />
             </span>
             <div>
@@ -2762,8 +2762,8 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
         ) : (
           <div className="flex min-h-0 flex-1">
             {selectedHasChannels && (
-              <div className="hidden w-[168px] shrink-0 flex-col border-r border-white/10 bg-[var(--ob-canvas)] md:flex">
-                <div className="flex h-12 shrink-0 items-center justify-between border-b border-white/10 px-3">
+              <div className="hidden w-[168px] shrink-0 flex-col border-r border-[var(--ob-border)] bg-[var(--ob-canvas)] md:flex">
+                <div className="flex h-12 shrink-0 items-center justify-between border-b border-[var(--ob-border)] px-3">
                   <span className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-white">
                     Channels
                   </span>
@@ -2771,7 +2771,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                     type="button"
                     onClick={() => setAddingChannel((value) => !value)}
                     aria-label="Create channel"
-                    className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 text-white hover:border-white/30"
+                    className="flex h-7 w-7 items-center justify-center rounded-lg border border-[var(--ob-border)] text-white hover:border-[var(--ob-border-strong)]"
                   >
                     <Plus size={13} />
                   </button>
@@ -2787,7 +2787,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                       }}
                       placeholder="new-channel"
                       autoFocus
-                      className="mb-2 h-8 w-full rounded-lg border border-white/15 bg-black px-2 text-xs text-white outline-none focus:border-[var(--ob-primary)]"
+                      className="mb-2 h-8 w-full rounded-lg border border-[var(--ob-border)] bg-black px-2 text-xs text-white outline-none focus:border-[var(--ob-primary)]"
                     />
                   )}
                   <div className="space-y-0.5">
@@ -2844,13 +2844,13 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                 onContextMenu={(event) => {
                   openConversationMenu(event, selectedConversation)
                 }}
-                className="flex h-12 shrink-0 items-center gap-2 border-b border-white/10 bg-[var(--ob-canvas)] px-2.5"
+                className="flex h-12 shrink-0 items-center gap-2 border-b border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2.5"
               >
                 <button
                   type="button"
                   onClick={() => setSelectedId(null)}
                   aria-label="Back to conversations"
-                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 text-white md:hidden"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--ob-border)] text-white md:hidden"
                 >
                   <ChevronLeft size={16} />
                 </button>
@@ -2864,7 +2864,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                     borderRadius={8}
                   />
                 ) : (
-                  <span className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-black text-white">
+                  <span className="flex h-7 w-7 items-center justify-center rounded-lg border border-[var(--ob-border)] bg-black text-white">
                     {selectedConversation.inboxType === 'workspace' ? (
                       <FolderKanban size={13} />
                     ) : selectedConversation.inboxType === 'group' ? (
@@ -2903,7 +2903,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                     onClick={() => setChannelPickerOpen(true)}
                     aria-label="Switch channel"
                     title="Switch channel"
-                    className="flex h-8 max-w-[140px] shrink-0 items-center gap-1 rounded-lg border border-white/10 bg-black px-2 text-xs font-medium text-white hover:border-white/30 md:hidden"
+                    className="flex h-8 max-w-[140px] shrink-0 items-center gap-1 rounded-lg border border-[var(--ob-border)] bg-black px-2 text-xs font-medium text-white hover:border-[var(--ob-border-strong)] md:hidden"
                   >
                     <Hash size={12} className="shrink-0" />
                     <span className="truncate">{activeChannel?.name ?? 'Channels'}</span>
@@ -2922,7 +2922,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                   }}
                   aria-label="Agents"
                   title="Agents"
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/10 text-white hover:border-white/30"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--ob-border)] text-white hover:border-[var(--ob-border-strong)]"
                 >
                   <Bot size={14} />
                 </button>
@@ -2932,7 +2932,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                     onClick={() => void removeConversation(selectedConversation)}
                     aria-label="Delete conversation"
                     title="Delete conversation"
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/10 text-white hover:border-red-400/50"
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--ob-border)] text-white hover:border-red-400/50"
                   >
                     <Trash2 size={14} />
                   </button>
@@ -2952,7 +2952,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
               >
                 {activeMessages.length === 0 ? (
                   <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center">
-                    <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-black text-white">
+                    <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--ob-border)] bg-black text-white">
                       {selectedHasChannels ? <Hash size={18} /> : <MessagesSquare size={18} />}
                     </span>
                     <p className="text-sm font-semibold text-[var(--ob-text-strong)]">
@@ -3070,7 +3070,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                               {messageChannelLabel && (
                                 <span
                                   title={`Channel ${messageChannelLabel}`}
-                                  className="inline-flex items-center rounded-md border border-white/10 bg-[var(--ob-surface)] px-1.5 py-0.5 font-mono text-[9px] font-medium text-white"
+                                  className="inline-flex items-center rounded-md border border-[var(--ob-border)] bg-[var(--ob-surface)] px-1.5 py-0.5 font-mono text-[9px] font-medium text-white"
                                 >
                                   {messageChannelLabel}
                                 </span>
@@ -3095,7 +3095,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                                 </span>
                               )}
                               {mentionState === 'self' && (
-                                <span className="rounded-full border border-white/25 bg-[var(--ob-surface)] px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-[0.08em] text-white">
+                                <span className="rounded-full border border-[var(--ob-border)] bg-[var(--ob-surface)] px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-[0.08em] text-white">
                                   tagged yourself
                                 </span>
                               )}
@@ -3107,7 +3107,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                               className={`mt-1 max-w-full rounded-2xl border px-3 py-2 text-left ${
                                 isOwn
                                   ? 'border-[var(--ob-primary)]/80 bg-[var(--ob-surface)]'
-                                  : 'border-white/30 bg-[var(--ob-surface)]'
+                                  : 'border-[var(--ob-border)] bg-[var(--ob-surface)]'
                               }`}
                             >
                               {replyPreview && (
@@ -3135,13 +3135,13 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                                     }}
                                     rows={2}
                                     autoFocus
-                                    className="min-h-[52px] w-full resize-none rounded-lg border border-white/15 bg-black/50 px-2.5 py-1.5 text-sm text-white outline-none focus:border-[var(--ob-primary)]"
+                                    className="min-h-[52px] w-full resize-none rounded-lg border border-[var(--ob-border)] bg-black/50 px-2.5 py-1.5 text-sm text-white outline-none focus:border-[var(--ob-primary)]"
                                   />
                                   <div className="flex items-center justify-end gap-1.5">
                                     <button
                                       type="button"
                                       onClick={cancelEdit}
-                                      className="rounded-md border border-white/10 bg-[var(--ob-surface)] px-2 py-1 text-[10px] font-medium text-white hover:border-white/30"
+                                      className="rounded-md border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2 py-1 text-[10px] font-medium text-white hover:border-[var(--ob-border-strong)]"
                                     >
                                       Cancel
                                     </button>
@@ -3183,7 +3183,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                                 type="button"
                                 onClick={() => void beginReply(message)}
                                 title="Reply to this message"
-                                className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-[var(--ob-surface)] px-1.5 py-0.5 text-[10px] font-medium text-white transition-colors hover:border-white/35"
+                                className="inline-flex items-center gap-1 rounded-md border border-[var(--ob-border)] bg-[var(--ob-surface)] px-1.5 py-0.5 text-[10px] font-medium text-white transition-colors hover:border-[var(--ob-border-strong)]"
                               >
                                 <Reply size={10} />
                                 Reply
@@ -3192,7 +3192,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                                 <button
                                   type="button"
                                   onClick={() => void openThread(message)}
-                                  className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-[var(--ob-surface)] px-1.5 py-0.5 text-[10px] font-medium text-white transition-colors hover:border-white/35"
+                                  className="inline-flex items-center gap-1 rounded-md border border-[var(--ob-border)] bg-[var(--ob-surface)] px-1.5 py-0.5 text-[10px] font-medium text-white transition-colors hover:border-[var(--ob-border-strong)]"
                                 >
                                   <MessagesSquare size={10} />
                                   {threadCount > 0
@@ -3210,9 +3210,9 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                 )}
               </div>
 
-              <div className="shrink-0 border-t border-white/10 bg-[var(--ob-canvas)] px-2.5 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))]">
+              <div className="shrink-0 border-t border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2.5 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))]">
                 {replyTarget && (
-                  <div className="mb-2 flex items-start gap-2 rounded-lg border border-white/10 border-l-2 border-l-[var(--ob-primary)] bg-[var(--ob-surface)] px-2.5 py-2">
+                  <div className="mb-2 flex items-start gap-2 rounded-lg border border-[var(--ob-border)] border-l-2 border-l-[var(--ob-primary)] bg-[var(--ob-surface)] px-2.5 py-2">
                     <Reply size={12} className="mt-0.5 shrink-0 text-white" />
                     <div className="min-w-0 flex-1">
                       <p className="text-[10px] font-semibold text-white">
@@ -3237,7 +3237,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                       type="button"
                       onClick={() => setReplyTarget(null)}
                       aria-label="Cancel reply"
-                      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-white/10 text-white hover:border-white/30"
+                      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-[var(--ob-border)] text-white hover:border-[var(--ob-border-strong)]"
                     >
                       <X size={11} />
                     </button>
@@ -3274,7 +3274,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                     onIdentityClick={() => setIdentityPickerOpen(true)}
                     trailing={
                       mek && encryptionEligible(selectedConversation, user.id, ownedAgents) ? (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-white/10 px-1.5 py-0.5 font-mono text-[9px] text-white">
+                        <span className="inline-flex items-center gap-1 rounded-full border border-[var(--ob-border)] px-1.5 py-0.5 font-mono text-[9px] text-white">
                           <Lock size={9} /> encrypted
                         </span>
                       ) : undefined
@@ -3296,8 +3296,8 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
 
             {activeThread ? (
               <div className="absolute inset-0 z-20 flex md:static md:z-auto md:shrink-0">
-                <div className="flex h-full min-h-0 w-full flex-col border-l border-white/15 bg-[var(--ob-canvas)] md:w-[340px]">
-                  <div className="flex h-12 shrink-0 items-center justify-between border-b border-white/10 px-3">
+                <div className="flex h-full min-h-0 w-full flex-col border-l border-[var(--ob-border)] bg-[var(--ob-canvas)] md:w-[340px]">
+                  <div className="flex h-12 shrink-0 items-center justify-between border-b border-[var(--ob-border)] px-3">
                     <span className="flex items-center gap-1.5 text-sm font-semibold text-[var(--ob-text-strong)]">
                       <Reply size={14} /> Thread
                     </span>
@@ -3305,7 +3305,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                       type="button"
                       onClick={() => setActiveThreadId(null)}
                       aria-label="Close thread"
-                      className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 text-white hover:border-white/30"
+                      className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--ob-border)] text-white hover:border-[var(--ob-border-strong)]"
                     >
                       <X size={14} />
                     </button>
@@ -3313,7 +3313,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                   <div className="min-h-0 flex-1 overflow-y-auto">
                     {activeThreadTarget && (
                       <div
-                        className={`border-b border-l-2 border-white/10 p-3 ${
+                        className={`border-b border-l-2 border-[var(--ob-border)] p-3 ${
                           activeThreadTargetMention === 'explicit'
                             ? 'border-l-[var(--ob-primary)] bg-[var(--ob-primary)]/10'
                             : activeThreadTargetMention === 'self'
@@ -3331,7 +3331,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                                 ? 'Agent'
                                 : 'Message')}
                           {channelLabelForId(activeThreadTarget.channelId) && (
-                            <span className="rounded border border-white/10 bg-[var(--ob-surface)] px-1 py-0.5 font-mono text-[9px] font-medium text-white">
+                            <span className="rounded border border-[var(--ob-border)] bg-[var(--ob-surface)] px-1 py-0.5 font-mono text-[9px] font-medium text-white">
                               {channelLabelForId(activeThreadTarget.channelId)}
                             </span>
                           )}
@@ -3341,12 +3341,12 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                             </span>
                           )}
                           {activeThreadTargetMention === 'self' && (
-                            <span className="rounded-full border border-white/25 bg-[var(--ob-surface)] px-1.5 py-0.5 font-mono text-[8px] font-bold uppercase tracking-[0.08em] text-white">
+                            <span className="rounded-full border border-[var(--ob-border)] bg-[var(--ob-surface)] px-1.5 py-0.5 font-mono text-[8px] font-bold uppercase tracking-[0.08em] text-white">
                               tagged yourself
                             </span>
                           )}
                         </p>
-                        <div className="mt-1 rounded-xl border border-white/10 bg-black/30 px-2.5 py-2">
+                        <div className="mt-1 rounded-xl border border-[var(--ob-border)] bg-black/30 px-2.5 py-2">
                           <MessageBody
                             content={activeThreadTarget.content}
                             isEncrypted={activeThreadTarget.isEncrypted}
@@ -3483,7 +3483,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                                     </span>
                                   )}
                                   {mentionState === 'self' && (
-                                    <span className="rounded-full border border-white/25 bg-[var(--ob-surface)] px-1.5 py-0.5 font-mono text-[8px] font-bold uppercase tracking-[0.08em] text-white">
+                                    <span className="rounded-full border border-[var(--ob-border)] bg-[var(--ob-surface)] px-1.5 py-0.5 font-mono text-[8px] font-bold uppercase tracking-[0.08em] text-white">
                                       tagged yourself
                                     </span>
                                   )}
@@ -3492,7 +3492,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                                   className={`mt-1 max-w-full rounded-2xl border px-3 py-2 text-left ${
                                     isOwn
                                       ? 'border-[var(--ob-primary)]/80 bg-[var(--ob-surface)]'
-                                      : 'border-white/30 bg-[var(--ob-surface)]'
+                                      : 'border-[var(--ob-border)] bg-[var(--ob-surface)]'
                                   }`}
                                 >
                                   {editingTarget?.scope === 'thread' &&
@@ -3516,13 +3516,13 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                                         }}
                                         rows={2}
                                         autoFocus
-                                        className="min-h-[48px] w-full resize-none rounded-lg border border-white/15 bg-black/50 px-2.5 py-1.5 text-sm text-white outline-none focus:border-[var(--ob-primary)]"
+                                        className="min-h-[48px] w-full resize-none rounded-lg border border-[var(--ob-border)] bg-black/50 px-2.5 py-1.5 text-sm text-white outline-none focus:border-[var(--ob-primary)]"
                                       />
                                       <div className="flex items-center justify-end gap-1.5">
                                         <button
                                           type="button"
                                           onClick={cancelEdit}
-                                          className="rounded-md border border-white/10 bg-[var(--ob-surface)] px-2 py-1 text-[10px] font-medium text-white hover:border-white/30"
+                                          className="rounded-md border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2 py-1 text-[10px] font-medium text-white hover:border-[var(--ob-border-strong)]"
                                         >
                                           Cancel
                                         </button>
@@ -3563,7 +3563,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                       <div ref={messagesEndRef} />
                     </div>
                   </div>
-                  <div className="shrink-0 border-t border-white/10 px-2.5 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))]">
+                  <div className="shrink-0 border-t border-[var(--ob-border)] px-2.5 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))]">
                     <div className="flex items-end gap-2">
                       <InboxComposer
                         value={threadDraft.text}

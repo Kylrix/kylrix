@@ -484,7 +484,7 @@ export function ObjectCrudLogsSidebar({
                       className={`rounded-2xl px-4 py-3 text-[13px] leading-relaxed ${
                         isUser
                           ? 'bg-[#6366F1] font-medium text-white shadow-sm'
-                          : 'border border-white/[0.08] bg-[var(--ob-canvas)] text-white shadow-sm'
+                          : 'border border-[var(--ob-border)] bg-[var(--ob-canvas)] text-white shadow-sm'
                       }`}
                     >
                       {!isUser && message.toolCalls && message.toolCalls.length > 0 && (
@@ -506,7 +506,7 @@ export function ObjectCrudLogsSidebar({
                 )
               })}
               {sending && (
-                <div className="flex animate-pulse items-center gap-2 self-start rounded-2xl border border-white/[0.08] bg-[var(--ob-canvas)] px-4 py-3 text-xs text-white">
+                <div className="flex animate-pulse items-center gap-2 self-start rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-4 py-3 text-xs text-white">
                   <Sparkles size={14} className="animate-spin text-white" />
                   <span>
                     {activeKind === 'crud' ? 'CRUD agent is working…' : 'Sidekick is running tools…'}

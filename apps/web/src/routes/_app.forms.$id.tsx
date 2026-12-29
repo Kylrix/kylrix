@@ -475,7 +475,7 @@ function FormDetailPage() {
           <button
             type="button"
             onClick={() => setComposerOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-2 text-xs font-semibold text-white transition-colors hover:border-white/40"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-2 text-xs font-semibold text-white transition-colors hover:border-[var(--ob-border-strong)]"
           >
             <Pencil size={13} />
             Edit
@@ -495,7 +495,7 @@ function FormDetailPage() {
           <button
             type="button"
             onClick={() => void toggleClosed()}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-2 text-xs font-semibold text-white transition-colors hover:border-white/40"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-2 text-xs font-semibold text-white transition-colors hover:border-[var(--ob-border-strong)]"
           >
             {effectivelyClosed ? <Unlock size={13} /> : <Lock size={13} />}
             {effectivelyClosed ? 'Reopen' : 'Close'}
@@ -507,7 +507,7 @@ function FormDetailPage() {
             workspaceId={current.workspaceId ?? null}
             row={current}
             onDelete={remove}
-            className="flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] text-white transition-colors hover:border-white/40"
+            className="flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] text-white transition-colors hover:border-[var(--ob-border-strong)]"
           />
         </div>
       </div>
@@ -527,10 +527,10 @@ function FormDetailPage() {
             Poll{current.pollPublicVotes ? ' · Public votes' : ''}
           </span>
         )}
-        <span className="ob-depth-chip inline-flex items-center rounded-lg border border-white/15 bg-[var(--ob-canvas)] px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-white">
+        <span className="ob-depth-chip inline-flex items-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-white">
           {current.fieldCount} {current.fieldCount === 1 ? 'field' : 'fields'}
         </span>
-        <span className="ob-depth-chip inline-flex items-center rounded-lg border border-white/15 bg-[var(--ob-canvas)] px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-white">
+        <span className="ob-depth-chip inline-flex items-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-white">
           {responseCount} {responseCount === 1 ? 'response' : 'responses'}
         </span>
         <span className="text-[11px] font-semibold text-white">
@@ -539,7 +539,7 @@ function FormDetailPage() {
       </div>
 
       {current.isPublic && (
-        <div className="ob-depth-card mt-4 flex flex-wrap items-center justify-between gap-2 rounded-[22px] border border-white/15 bg-[var(--ob-surface)] px-4 py-3">
+        <div className="ob-depth-card mt-4 flex flex-wrap items-center justify-between gap-2 rounded-[22px] border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3">
           <p className="flex items-center gap-1.5 text-xs text-white">
             <Globe size={13} className="text-white" />
             {current.isPoll
@@ -566,7 +566,7 @@ function FormDetailPage() {
             {current.fields.map((field, index) => (
               <li
                 key={field.id || index}
-                className="flex items-center gap-3 rounded-[22px] border border-white/15 bg-[var(--ob-surface)] px-4 py-3.5"
+                className="flex items-center gap-3 rounded-[22px] border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-3.5"
               >
                 <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[#6366F1]/35 bg-[#6366F1]/15 font-mono text-[10px] font-bold text-white">
                   {index + 1}
@@ -582,7 +582,7 @@ function FormDetailPage() {
                     </p>
                   )}
                 </div>
-                <span className="ob-depth-chip shrink-0 rounded-lg border border-white/15 bg-[var(--ob-canvas)] px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-white">
+                <span className="ob-depth-chip shrink-0 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-white">
                   {field.type}
                 </span>
               </li>
@@ -618,7 +618,7 @@ function FormDetailPage() {
         )}
         {responses.length === 0 ? (
           responsesLoading ? (
-            <div className="rounded-[26px] border border-white/15 bg-[var(--ob-surface)] px-5 py-10 text-center text-sm text-white">
+            <div className="rounded-[26px] border border-[var(--ob-border)] bg-[var(--ob-surface)] px-5 py-10 text-center text-sm text-white">
               Loading responses…
             </div>
           ) : responsesError ? null : (

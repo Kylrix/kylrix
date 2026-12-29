@@ -5,7 +5,7 @@ import { useNativeSidebar } from '../sidebar/NativeSidebar'
 import { DatePickerLayer } from '../sidebar/SidebarPickers'
 
 const INPUT_CLASS =
-  'w-full rounded-2xl border border-white/15 bg-[var(--ob-canvas)] px-4 py-3 text-[15px] text-white outline-none placeholder:text-white transition-colors focus:border-[#6366F1]'
+  'w-full rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-4 py-3 text-[15px] text-white outline-none placeholder:text-white transition-colors focus:border-[#6366F1]'
 
 function selectedValuesFrom(value: string): string[] {
   return value
@@ -147,12 +147,12 @@ export function FormAnswerControl({
                 className={`flex items-center gap-3 rounded-2xl border px-4 py-3.5 text-left text-sm font-semibold transition-all disabled:cursor-default ${
                   active
                     ? 'border-[#6366F1] bg-[#6366F1]/10 text-white'
-                    : 'border-white/15 bg-[var(--ob-canvas)] text-white hover:border-white/30'
+                    : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] text-white hover:border-[var(--ob-border-strong)]'
                 }`}
               >
                 <span
                   className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${
-                    active ? 'border-[#6366F1] bg-[#6366F1]' : 'border-white/30'
+                    active ? 'border-[#6366F1] bg-[#6366F1]' : 'border-[var(--ob-border)]'
                   }`}
                 >
                   {active && <span className="h-2 w-2 rounded-full bg-white" />}
@@ -189,12 +189,12 @@ export function FormAnswerControl({
                 className={`flex items-center gap-3 rounded-2xl border px-4 py-3.5 text-left text-sm font-semibold transition-all disabled:cursor-default ${
                   active
                     ? 'border-[#6366F1] bg-[#6366F1]/10 text-white'
-                    : 'border-white/15 bg-[var(--ob-canvas)] text-white hover:border-white/30'
+                    : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] text-white hover:border-[var(--ob-border-strong)]'
                 }`}
               >
                 <span
                   className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-2 ${
-                    active ? 'border-[#6366F1] bg-[#6366F1] text-white' : 'border-white/30'
+                    active ? 'border-[#6366F1] bg-[#6366F1] text-white' : 'border-[var(--ob-border)]'
                   }`}
                 >
                   {active && <Check size={13} strokeWidth={3} />}

@@ -643,7 +643,7 @@ export function ShareSidebar({
                 className={`mt-4 inline-flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border text-xs font-bold text-white transition-colors ${
                   feedPublished
                     ? 'border-red-500/25 bg-[var(--ob-surface)] hover:border-red-500/50'
-                    : 'border-[var(--ob-border-strong)] bg-[var(--ob-surface)] hover:border-white/30'
+                    : 'border-[var(--ob-border-strong)] bg-[var(--ob-surface)] hover:border-[var(--ob-border-strong)]'
                 }`}
               >
                 {feedPublished ? <ShieldOff size={14} /> : <Rss size={14} />}

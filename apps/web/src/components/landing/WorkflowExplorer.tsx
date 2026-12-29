@@ -134,7 +134,7 @@ export function WorkflowExplorer({ mcpUri }: { mcpUri: string }) {
   const currentPersona = PERSONAS[persona]
 
   return (
-    <section id="agents" className="relative isolate overflow-hidden border-b border-white/[0.12]">
+    <section id="agents" className="relative isolate overflow-hidden border-b border-[var(--ob-border)]">
       <div aria-hidden="true" className="landing-section-aura" />
       <div className="mx-auto max-w-[1280px] px-4 py-16 sm:px-6 sm:py-20 lg:py-24">
         <div className="mb-10 flex flex-col justify-between gap-6 sm:mb-12 sm:gap-8 lg:flex-row lg:items-end">
@@ -155,7 +155,7 @@ export function WorkflowExplorer({ mcpUri }: { mcpUri: string }) {
           <div
             role="tablist"
             aria-label="Target team workflows"
-            className="landing-card flex w-full flex-wrap items-center gap-1.5 rounded-xl border border-white/[0.14] bg-[#000000] p-1.5 sm:inline-flex sm:w-auto"
+            className="landing-card flex w-full flex-wrap items-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[#000000] p-1.5 sm:inline-flex sm:w-auto"
           >
             {(Object.keys(PERSONAS) as PersonaKey[]).map((key) => (
               <button
@@ -176,7 +176,7 @@ export function WorkflowExplorer({ mcpUri }: { mcpUri: string }) {
           </div>
         </div>
 
-        <div className="landing-card-purple mb-8 rounded-3xl border border-white/[0.14] bg-[#000000] p-5 shadow-[0_40px_120px_-70px_rgba(168,85,247,0.55)] sm:mb-12 sm:p-10">
+        <div className="landing-card-purple mb-8 rounded-3xl border border-[var(--ob-border)] bg-[#000000] p-5 shadow-[0_40px_120px_-70px_rgba(168,85,247,0.55)] sm:mb-12 sm:p-10">
           <div className="mb-6 max-w-3xl sm:mb-8">
             <h3 className="mb-3 font-display text-lg font-bold tracking-tight text-balance text-white sm:text-3xl">
               {currentPersona.headline}
@@ -186,11 +186,11 @@ export function WorkflowExplorer({ mcpUri }: { mcpUri: string }) {
             </p>
           </div>
 
-          <div className="grid grid-cols-1 gap-5 border-t border-white/[0.1] pt-6 md:grid-cols-3">
+          <div className="grid grid-cols-1 gap-5 border-t border-[var(--ob-border)] pt-6 md:grid-cols-3">
             {currentPersona.outcomes.map((item) => (
               <div
                 key={item.metric}
-                className="landing-card-emerald rounded-2xl border border-white/[0.1] bg-white/[0.015] p-4 transition-transform hover:-translate-y-0.5"
+                className="landing-card-emerald rounded-2xl border border-[var(--ob-border)] bg-white/[0.015] p-4 transition-transform hover:-translate-y-0.5"
               >
                 <p className="mb-1.5 font-mono text-sm font-semibold tabular-nums text-white">
                   {item.metric}
@@ -205,7 +205,7 @@ export function WorkflowExplorer({ mcpUri }: { mcpUri: string }) {
           id="self-host"
           className="grid grid-cols-1 items-stretch gap-7 sm:gap-8 lg:grid-cols-12"
         >
-          <div className="landing-card-purple flex min-w-0 flex-col justify-between gap-6 rounded-3xl border border-white/[0.14] bg-[#000000] p-5 sm:p-8 lg:col-span-7">
+          <div className="landing-card-purple flex min-w-0 flex-col justify-between gap-6 rounded-3xl border border-[var(--ob-border)] bg-[#000000] p-5 sm:p-8 lg:col-span-7">
             <div>
               <div className="mb-5 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
                 <div>
@@ -236,7 +236,7 @@ export function WorkflowExplorer({ mcpUri }: { mcpUri: string }) {
                 </button>
               </div>
 
-              <div className="landing-card mb-5 flex flex-wrap gap-1.5 rounded-xl border border-white/[0.12] bg-[#161412] p-1.5">
+              <div className="landing-card mb-5 flex flex-wrap gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[#161412] p-1.5">
                 {DEPLOY_MODES.map((mode) => (
                   <button
                     key={mode.id}
@@ -271,12 +271,12 @@ export function WorkflowExplorer({ mcpUri }: { mcpUri: string }) {
                     value={customDomain}
                     onChange={(event) => setCustomDomain(event.target.value)}
                     placeholder="vault.yourdomain.com"
-                    className="min-h-[44px] w-full rounded-lg border border-white/[0.20] bg-[#161412] px-3.5 py-2 font-mono text-xs text-white focus:border-[#A855F7] focus:outline-none"
+                    className="min-h-[44px] w-full rounded-lg border border-[var(--ob-border)] bg-[#161412] px-3.5 py-2 font-mono text-xs text-white focus:border-[#A855F7] focus:outline-none"
                   />
                 </div>
               )}
 
-              <div className="landing-code-block min-w-0 rounded-xl border border-white/[0.12] p-4 sm:p-5">
+              <div className="landing-code-block min-w-0 rounded-xl border border-[var(--ob-border)] p-4 sm:p-5">
                 <div className="mb-3 flex items-center gap-2 text-xs text-[var(--landing-ink-muted)]">
                   <Terminal className="h-3.5 w-3.5 text-[var(--landing-accent-purple-bright)]" />
                   <span className="font-mono">{deployMode === 'mcp' ? 'http · streamable' : 'bash'}</span>
@@ -293,7 +293,7 @@ export function WorkflowExplorer({ mcpUri }: { mcpUri: string }) {
             </p>
           </div>
 
-          <div className="landing-card flex min-w-0 flex-col justify-between gap-6 rounded-3xl border border-white/[0.14] bg-[#000000] p-5 sm:p-8 lg:col-span-5">
+          <div className="landing-card flex min-w-0 flex-col justify-between gap-6 rounded-3xl border border-[var(--ob-border)] bg-[#000000] p-5 sm:p-8 lg:col-span-5">
             <div>
               <p className="landing-chip mb-2 inline-flex rounded-full px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--landing-ink-body)]">
                 One Unified Surface
@@ -302,7 +302,7 @@ export function WorkflowExplorer({ mcpUri }: { mcpUri: string }) {
                 Every client shares the same routes and scopes.
               </h3>
 
-              <div className="divide-y divide-white/[0.1] border-y border-white/[0.1]">
+              <div className="divide-y divide-white/[0.1] border-y border-[var(--ob-border)]">
                 {API_DOMAINS.map((item) => (
                   <div
                     key={item.domain}

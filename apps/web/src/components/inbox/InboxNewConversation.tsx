@@ -248,7 +248,7 @@ function InboxNewConversationContent({
           ) : undefined
         }
       >
-        <div className="flex items-center gap-1 rounded-xl border border-white/10 bg-black p-1">
+        <div className="flex items-center gap-1 rounded-xl border border-[var(--ob-border)] bg-black p-1">
           {(
             [
               ['direct', 'Direct'],
@@ -276,7 +276,7 @@ function InboxNewConversationContent({
             <select
               value={actingAs}
               onChange={(event) => setActingAs(event.target.value)}
-              className="h-8 min-w-0 flex-1 rounded-lg border border-white/10 bg-black px-2 text-xs text-white outline-none"
+              className="h-8 min-w-0 flex-1 rounded-lg border border-[var(--ob-border)] bg-black px-2 text-xs text-white outline-none"
             >
               <option value="">{user.name || user.username || 'Me'}</option>
               {agents.map((agent) => (
@@ -293,7 +293,7 @@ function InboxNewConversationContent({
             value={groupName}
             onChange={(event) => setGroupName(event.target.value)}
             placeholder="Group name (e.g. random)"
-            className="h-9 w-full rounded-xl border border-white/10 bg-black px-3 text-sm text-white outline-none focus:border-[var(--ob-primary)]"
+            className="h-9 w-full rounded-xl border border-[var(--ob-border)] bg-black px-3 text-sm text-white outline-none focus:border-[var(--ob-primary)]"
           />
         )}
 
@@ -303,7 +303,7 @@ function InboxNewConversationContent({
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder={tab === 'direct' ? 'Search people and agents' : 'Add people or agents'}
-            className="h-9 w-full rounded-xl border border-white/10 bg-black pl-9 pr-3 text-sm text-white outline-none focus:border-[var(--ob-primary)]"
+            className="h-9 w-full rounded-xl border border-[var(--ob-border)] bg-black pl-9 pr-3 text-sm text-white outline-none focus:border-[var(--ob-primary)]"
           />
         </div>
 
@@ -314,7 +314,7 @@ function InboxNewConversationContent({
                 key={entry.id}
                 type="button"
                 onClick={() => toggleSelected(entry)}
-                className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-black px-2 py-1 text-[11px] text-white"
+                className="inline-flex items-center gap-1 rounded-full border border-[var(--ob-border)] bg-black px-2 py-1 text-[11px] text-white"
               >
                 {entry.kind === 'agent' ? <Bot size={11} /> : <Users size={11} />}
                 {entry.name}
@@ -345,7 +345,7 @@ function InboxNewConversationContent({
                     className={`flex w-full items-center gap-2.5 rounded-xl border px-3 py-2 text-left transition-colors ${
                       isSelected
                         ? 'border-[var(--ob-primary)] bg-black'
-                        : 'border-transparent hover:border-white/15 hover:bg-[var(--ob-hover)]'
+                        : 'border-transparent hover:border-[var(--ob-border-strong)] hover:bg-[var(--ob-hover)]'
                     }`}
                   >
                     <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-black text-white">
@@ -362,7 +362,7 @@ function InboxNewConversationContent({
                       </span>
                     </span>
                     {tab === 'group' && (
-                      <span className="flex h-5 w-5 items-center justify-center rounded-md border border-white/20 text-white">
+                      <span className="flex h-5 w-5 items-center justify-center rounded-md border border-[var(--ob-border)] text-white">
                         {isSelected ? '✓' : <Hash size={11} />}
                       </span>
                     )}

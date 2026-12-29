@@ -33,7 +33,7 @@ function Section({
   children: ReactNode
 }) {
   return (
-    <section className="rounded-2xl border border-white/10 bg-[var(--ob-surface)] p-5">
+    <section className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5">
       <h2 className="flex items-center gap-2 text-sm font-semibold text-white">
         {icon}
         {title}
@@ -75,12 +75,12 @@ function RemoteMcpPage() {
           passkey.
         </p>
 
-        <div className="mt-6 flex flex-wrap items-center gap-3 rounded-2xl border border-white/10 bg-[var(--ob-surface)] p-4">
+        <div className="mt-6 flex flex-wrap items-center gap-3 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-4">
           <a
             href="https://glama.ai/mcp/connectors/io.github.nathfavour/kylrix"
             target="_blank"
             rel="noreferrer"
-            className="inline-flex items-center gap-2 rounded-xl border border-white/15 px-3 py-2 text-sm font-medium text-white transition-colors hover:border-white/40"
+            className="inline-flex items-center gap-2 rounded-xl border border-[var(--ob-border)] px-3 py-2 text-sm font-medium text-white transition-colors hover:border-[var(--ob-border-strong)]"
           >
             <img
               src="https://glama.ai/mcp/connectors/io.github.nathfavour/kylrix/badges/score.svg"
@@ -118,7 +118,7 @@ function RemoteMcpPage() {
               </code>
               .
             </p>
-            <pre className="mt-2 overflow-x-auto rounded-xl border border-white/10 bg-black p-3 text-xs leading-5 text-white">
+            <pre className="mt-2 overflow-x-auto rounded-xl border border-[var(--ob-border)] bg-black p-3 text-xs leading-5 text-white">
               <code>{CONFIG_EXAMPLE}</code>
             </pre>
           </Section>

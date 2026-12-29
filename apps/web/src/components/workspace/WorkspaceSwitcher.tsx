@@ -34,8 +34,8 @@ export function WorkspaceSwitcher({
         collapsed ? 'justify-center p-1' : 'px-2.5 py-2'
       } ${
         open
-          ? 'border-white/[0.2] bg-[var(--ob-canvas)]'
-          : 'border-white/[0.08] bg-[var(--ob-canvas)] hover:border-white/[0.18]'
+          ? 'border-[var(--ob-border)] bg-[var(--ob-canvas)]'
+          : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] hover:border-[var(--ob-border-strong)]'
       }`}
     >
       <span className={`flex min-w-0 items-center gap-2.5 ${collapsed ? '' : 'flex-1'}`}>

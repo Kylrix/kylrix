@@ -29,7 +29,7 @@ export function EntitySwitchHeader({
       <h1 className="sr-only">{title}</h1>
       <nav
         aria-label="Switch section"
-        className="flex w-fit items-center gap-1.5 rounded-2xl border-2 border-white/20 bg-[var(--ob-surface)] p-1.5 shadow-md select-none sm:gap-2"
+        className="flex w-fit items-center gap-1.5 rounded-2xl border-2 border-[var(--ob-border)] bg-[var(--ob-surface)] p-1.5 shadow-md select-none sm:gap-2"
       >
         {SWITCHERS[group].map((tab) => {
           const Icon = tab.icon
@@ -57,7 +57,7 @@ export function EntitySwitchHeader({
           to="/flows"
           title="Automations & Flows"
           aria-label="Flows"
-          className="relative inline-flex items-center justify-center rounded-xl border border-white/25 bg-[var(--ob-surface)] p-2.5 text-white shadow-sm transition-all hover:border-white/60 hover:text-white active:scale-95"
+          className="relative inline-flex items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-2.5 text-white shadow-sm transition-all hover:border-[var(--ob-border-strong)] hover:text-white active:scale-95"
         >
           <GitFork size={16} className="text-white" />
         </Link>

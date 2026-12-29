@@ -120,7 +120,7 @@ function UpgradeContent({ api, feature }: { api: SidebarLayerApi; feature: Upgra
           <button
             type="button"
             onClick={() => void goToPricing()}
-            className="inline-flex h-11 flex-[1.35] cursor-pointer items-center justify-center gap-2 rounded-xl border border-white/[0.18] bg-[var(--ob-surface)] px-4 text-xs font-extrabold text-white transition-colors hover:border-white/35"
+            className="inline-flex h-11 flex-[1.35] cursor-pointer items-center justify-center gap-2 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 text-xs font-extrabold text-white transition-colors hover:border-[var(--ob-border-strong)]"
           >
             View all plans
             <ArrowRight size={14} />
@@ -150,7 +150,7 @@ function UpgradeContent({ api, feature }: { api: SidebarLayerApi; feature: Upgra
             {copy.chips.map((label) => (
               <span
                 key={label}
-                className="inline-flex items-center rounded-full border border-white/[0.16] bg-[var(--ob-surface)] px-2.5 py-1 text-[10px] font-bold text-white"
+                className="inline-flex items-center rounded-full border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 py-1 text-[10px] font-bold text-white"
               >
                 {label}
               </span>
@@ -161,7 +161,7 @@ function UpgradeContent({ api, feature }: { api: SidebarLayerApi; feature: Upgra
         {PLANS.map((plan) => (
           <section
             key={plan.id}
-            className="rounded-[22px] border border-white/[0.16] bg-[var(--ob-canvas)] p-4"
+            className="rounded-[22px] border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4"
           >
             <div className="flex items-start justify-between gap-3">
               <div>

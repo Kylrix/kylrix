@@ -5,7 +5,7 @@ export function LandingFooter({ onGetStarted }: { onGetStarted: () => void }) {
   return (
     <footer className="relative overflow-hidden bg-[#161412]">
       <div className="mx-auto max-w-[1280px] px-4 py-14 sm:px-6 sm:py-16 lg:py-24">
-        <div className="landing-footer-cta flex flex-col justify-between gap-6 rounded-3xl border border-white/[0.14] bg-[#000000] p-5 shadow-[0_40px_120px_-60px_rgba(99,102,241,0.5)] sm:gap-8 sm:p-12 lg:flex-row lg:items-center">
+        <div className="landing-footer-cta flex flex-col justify-between gap-6 rounded-3xl border border-[var(--ob-border)] bg-[#000000] p-5 shadow-[0_40px_120px_-60px_rgba(99,102,241,0.5)] sm:gap-8 sm:p-12 lg:flex-row lg:items-center">
           <div className="max-w-2xl">
             <p className="mb-3 inline-flex items-center gap-2 font-mono text-[10px] font-semibold uppercase tracking-[0.2em] text-[var(--landing-ink-muted)]">
               <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#10B981] shadow-[0_0_14px_rgba(16,185,129,0.9)]" />

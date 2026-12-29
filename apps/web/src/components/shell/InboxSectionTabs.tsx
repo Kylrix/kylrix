@@ -10,7 +10,7 @@ export function InboxSectionTabs({ active }: { active: 'inbox' | 'feed' }) {
   return (
     <nav
       aria-label="Inbox sections"
-      className="flex w-fit items-center gap-1.5 rounded-2xl border-2 border-white/20 bg-[var(--ob-surface)] p-1.5 shadow-md select-none sm:gap-2"
+      className="flex w-fit items-center gap-1.5 rounded-2xl border-2 border-[var(--ob-border)] bg-[var(--ob-surface)] p-1.5 shadow-md select-none sm:gap-2"
     >
       {TABS.map((tab) => {
         const Icon = tab.icon

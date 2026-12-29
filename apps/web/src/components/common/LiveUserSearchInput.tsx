@@ -5,7 +5,7 @@ import { useLiveUserSearch } from '../../lib/local-first/user-search'
 import type { UserSearchResult } from '../../server/user-search'
 
 const INPUT_CLASS =
-  'h-11 w-full rounded-[14px] border border-white/[0.18] bg-[var(--ob-surface)] pl-10 pr-10 text-sm font-semibold text-white outline-none transition-colors placeholder:text-[var(--ob-text-strong)] focus:border-[#6366F1] focus:ring-2 focus:ring-[#6366F1]/20 [font-family:var(--font-satoshi)] disabled:cursor-not-allowed disabled:opacity-55'
+  'h-11 w-full rounded-[14px] border border-[var(--ob-border)] bg-[var(--ob-surface)] pl-10 pr-10 text-sm font-semibold text-white outline-none transition-colors placeholder:text-[var(--ob-text-strong)] focus:border-[#6366F1] focus:ring-2 focus:ring-[#6366F1]/20 [font-family:var(--font-satoshi)] disabled:cursor-not-allowed disabled:opacity-55'
 
 export function LiveUserSearchInput({
   id,
@@ -119,7 +119,7 @@ export function LiveUserSearchInput({
             }}
             disabled={disabled}
             aria-label="Clear search"
-            className="absolute top-1/2 right-3 grid h-7 w-7 -translate-y-1/2 cursor-pointer place-items-center rounded-lg border border-white/[0.1] bg-[var(--ob-canvas)] text-white transition-colors hover:border-white/25"
+            className="absolute top-1/2 right-3 grid h-7 w-7 -translate-y-1/2 cursor-pointer place-items-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] text-white transition-colors hover:border-[var(--ob-border-strong)]"
           >
             <X size={13} />
           </button>
@@ -127,7 +127,7 @@ export function LiveUserSearchInput({
       </div>
 
       {visible && (
-        <div className="ob-depth-card mt-2 overflow-hidden rounded-[16px] border border-white/[0.16] bg-[var(--ob-canvas)]">
+        <div className="ob-depth-card mt-2 overflow-hidden rounded-[16px] border border-[var(--ob-border)] bg-[var(--ob-canvas)]">
           {results.length > 0 ? (
             <div className="flex flex-col">
               {results.map((user, index) => {
@@ -138,7 +138,7 @@ export function LiveUserSearchInput({
                     type="button"
                     onMouseEnter={() => setActiveIndex(index)}
                     onClick={() => choose(user)}
-                    className={`flex w-full cursor-pointer items-center gap-3 border-b border-white/[0.07] px-3 py-2.5 text-left transition-colors last:border-b-0 ${
+                    className={`flex w-full cursor-pointer items-center gap-3 border-b border-[var(--ob-border)] px-3 py-2.5 text-left transition-colors last:border-b-0 ${
                       active ? 'bg-[#6366F1]/[0.16]' : 'bg-[var(--ob-surface)] hover:bg-[#6366F1]/[0.12]'
                     }`}
                   >
@@ -156,7 +156,7 @@ export function LiveUserSearchInput({
                           {user.name}
                         </span>
                         {user.isSelf && (
-                          <span className="shrink-0 rounded-md border border-white/[0.16] bg-[var(--ob-canvas)] px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-[0.08em] text-white">
+                          <span className="shrink-0 rounded-md border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-[0.08em] text-white">
                             You
                           </span>
                         )}
@@ -189,7 +189,7 @@ export function LiveUserSearchInput({
             </p>
           )}
           {error && results.length > 0 && (
-            <p className="m-0 border-t border-white/[0.07] px-3.5 py-2 text-[11px] font-medium text-white">
+            <p className="m-0 border-t border-[var(--ob-border)] px-3.5 py-2 text-[11px] font-medium text-white">
               {error}
             </p>
           )}

@@ -510,7 +510,7 @@ function FlowDetailPage() {
               if (editing) setEditing(false)
               else startEdit()
             }}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:border-white/35 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:border-[var(--ob-border-strong)] disabled:opacity-50"
           >
             <Pencil size={13} />
             Edit
@@ -522,7 +522,7 @@ function FlowDetailPage() {
             className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50 ${
               current.isPublic
                 ? 'border-[var(--ob-success)]/50 bg-[var(--ob-surface)] text-white'
-                : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-white hover:border-white/35'
+                : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-white hover:border-[var(--ob-border-strong)]'
             }`}
           >
             {current.isPublic ? <Globe size={13} /> : <GlobeLock size={13} />}
@@ -536,7 +536,7 @@ function FlowDetailPage() {
             row={current}
             onDelete={remove}
             disabled={busy}
-            className="flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] text-white transition-colors hover:border-white/35 disabled:opacity-40"
+            className="flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] text-white transition-colors hover:border-[var(--ob-border-strong)] disabled:opacity-40"
           />
         </div>
       </div>
@@ -584,7 +584,7 @@ function FlowDetailPage() {
                   className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50 ${
                     activation.enabled
                       ? 'border-[var(--ob-success)]/50 bg-[var(--ob-canvas)] text-white'
-                      : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] text-white hover:border-white/35'
+                      : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] text-white hover:border-[var(--ob-border-strong)]'
                   }`}
                 >
                   {activation.enabled ? 'Active' : 'Paused'}
@@ -593,7 +593,7 @@ function FlowDetailPage() {
                   type="button"
                   disabled={activationBusy || !activation.enabled}
                   onClick={() => void runNow()}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:border-white/35 disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:border-[var(--ob-border-strong)] disabled:opacity-50"
                 >
                   Run now
                 </button>
@@ -629,7 +629,7 @@ function FlowDetailPage() {
                         className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors disabled:opacity-40 ${
                           active
                             ? 'border-[var(--ob-primary)]/50 bg-[var(--ob-canvas)] text-white'
-                            : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] text-white hover:border-white/35'
+                            : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] text-white hover:border-[var(--ob-border-strong)]'
                         }`}
                       >
                         {surface === 'web' ? 'App' : surface === 'mcp' ? 'MCP' : 'API'}

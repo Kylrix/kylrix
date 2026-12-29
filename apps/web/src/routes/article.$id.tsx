@@ -323,7 +323,7 @@ function ArticlePage() {
 
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_300px]">
           <main className="min-w-0">
-            <article className="overflow-hidden rounded-[26px] border border-white/20 bg-[var(--ob-surface)]">
+            <article className="overflow-hidden rounded-[26px] border border-[var(--ob-border)] bg-[var(--ob-surface)]">
               <div className="h-2 w-full bg-gradient-to-r from-amber-400 via-[#6366F1] to-[#EC4899]" />
               <div className="p-5 sm:p-8">
                 <div className="flex flex-wrap items-center gap-2">
@@ -357,19 +357,19 @@ function ArticlePage() {
                   </div>
                 </div>
                 {view.content ? (
-                  <div className="mt-7 border-t border-white/10 pt-7">
+                  <div className="mt-7 border-t border-[var(--ob-border)] pt-7">
                     <MarkdownContent
                       content={view.content}
                       className="break-words text-[16px] leading-8 text-white"
                     />
                   </div>
                 ) : (
-                  <p className="mt-7 border-t border-white/10 pt-7 text-sm leading-7 text-white">
+                  <p className="mt-7 border-t border-[var(--ob-border)] pt-7 text-sm leading-7 text-white">
                     This article has no opening content yet.
                   </p>
                 )}
                 {view.tags.length > 0 && (
-                  <div className="mt-7 flex flex-wrap gap-1.5 border-t border-white/10 pt-5">
+                  <div className="mt-7 flex flex-wrap gap-1.5 border-t border-[var(--ob-border)] pt-5">
                     {view.tags.map((tag) => (
                       <span
                         key={tag}
@@ -393,7 +393,7 @@ function ArticlePage() {
                     className={`shrink-0 rounded-xl border px-3 py-2 text-xs font-bold ${
                       activeChapter === chapter.chapterId
                         ? 'border-amber-400/60 bg-amber-400/15 text-white'
-                        : 'border-white/20 bg-[var(--ob-surface)] text-white'
+                        : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-white'
                     }`}
                   >
                     {index + 1}. {chapter.label || chapter.title}
@@ -407,11 +407,11 @@ function ArticlePage() {
                 key={chapter.id}
                 id={`chapter-${chapter.chapterId}`}
                 data-chapter-id={chapter.chapterId}
-                className="mt-6 scroll-mt-[112px] overflow-hidden rounded-[24px] border border-white/15 bg-[var(--ob-surface)]"
+                className="mt-6 scroll-mt-[112px] overflow-hidden rounded-[24px] border border-[var(--ob-border)] bg-[var(--ob-surface)]"
               >
                 <div className="p-5 sm:p-7">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-lg border border-white/20 bg-[var(--ob-canvas)] px-2.5 py-1 font-mono text-[10px] font-black uppercase tracking-wider text-white">
+                    <span className="rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2.5 py-1 font-mono text-[10px] font-black uppercase tracking-wider text-white">
                       Chapter {index + 1}
                     </span>
                     {chapter.label && (
@@ -456,7 +456,7 @@ function ArticlePage() {
           <aside className="hidden min-w-0 lg:block">
             <div className="sticky top-[112px] flex flex-col gap-4">
               {effectiveChapters.length > 0 && (
-                <div className="rounded-[22px] border border-white/20 bg-[var(--ob-surface)] p-4">
+                <div className="rounded-[22px] border border-[var(--ob-border)] bg-[var(--ob-surface)] p-4">
                   <div className="flex items-center gap-2">
                     <BookOpen size={14} className="text-white" />
                     <h2 className="font-mono text-[10px] font-black uppercase tracking-[0.14em] text-white">
@@ -475,7 +475,7 @@ function ArticlePage() {
                           className={`flex items-start gap-2.5 rounded-xl border px-3 py-2.5 text-left transition-colors ${
                             active
                               ? 'border-amber-400/50 bg-amber-400/10'
-                              : 'border-transparent hover:border-white/20'
+                              : 'border-transparent hover:border-[var(--ob-border-strong)]'
                           }`}
                         >
                           <span className="mt-0.5 font-mono text-[10px] font-black text-white">
@@ -498,7 +498,7 @@ function ArticlePage() {
                 </div>
               )}
 
-              <div className="rounded-[22px] border border-white/15 bg-[var(--ob-surface)] p-4">
+              <div className="rounded-[22px] border border-[var(--ob-border)] bg-[var(--ob-surface)] p-4">
                 <div className="flex items-center gap-2">
                   <UserRound size={14} className="text-white" />
                   <h2 className="font-mono text-[10px] font-black uppercase tracking-[0.14em] text-white">
@@ -545,7 +545,7 @@ function ChapterNavButton({
     <button
       type="button"
       onClick={() => onJump(target.chapterId)}
-      className="inline-flex max-w-[48%] items-center gap-2 rounded-xl border border-white/20 bg-[var(--ob-surface)] px-3 py-2 text-left text-xs font-bold text-white transition-colors hover:border-white/50"
+      className="inline-flex max-w-[48%] items-center gap-2 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-2 text-left text-xs font-bold text-white transition-colors hover:border-[var(--ob-border-strong)]"
     >
       {direction === -1 && <ChevronLeft size={14} className="shrink-0" />}
       <span className="truncate">{target.label || target.title}</span>

@@ -25,7 +25,7 @@ import type { SessionUser } from '../../server/session'
 const ACCENT = '#6366F1'
 
 const FIELD_INPUT =
-  'h-11 w-full rounded-xl border border-white/[0.12] bg-[var(--ob-canvas)] px-3.5 text-sm font-medium text-white outline-none transition-all placeholder:text-[var(--ob-text-strong)] hover:border-white/20 focus:border-[#6366F1] focus:ring-2 focus:ring-[#6366F1]/20'
+  'h-11 w-full rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 text-sm font-medium text-white outline-none transition-all placeholder:text-[var(--ob-text-strong)] hover:border-[var(--ob-border-strong)] focus:border-[#6366F1] focus:ring-2 focus:ring-[#6366F1]/20'
 
 export function ProfileSidebar({
   open,
@@ -213,7 +213,7 @@ function ProfileEditContent({
       }
     >
       <form id="profile-edit-form" onSubmit={(event) => void save(event)} className="flex flex-col gap-4">
-        <div className="flex items-center gap-3.5 rounded-2xl border border-white/[0.12] bg-[var(--ob-canvas)] p-3.5">
+        <div className="flex items-center gap-3.5 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3.5">
           <IdentityAvatar
             src={user.image}
             userId={user.id}
@@ -299,7 +299,7 @@ function ProfileEditContent({
             placeholder="A short line about you, shown on your public profile"
             maxLength={500}
             rows={4}
-            className="w-full resize-y rounded-xl border border-white/[0.12] bg-[var(--ob-canvas)] px-3.5 py-3 text-sm leading-6 font-medium text-white outline-none transition-all placeholder:text-[var(--ob-text-strong)] hover:border-white/20 focus:border-[#6366F1] focus:ring-2 focus:ring-[#6366F1]/20"
+            className="w-full resize-y rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-3 text-sm leading-6 font-medium text-white outline-none transition-all placeholder:text-[var(--ob-text-strong)] hover:border-[var(--ob-border-strong)] focus:border-[#6366F1] focus:ring-2 focus:ring-[#6366F1]/20"
           />
         </label>
 
@@ -329,8 +329,8 @@ function ProfileEditContent({
           </span>
         </label>
 
-        <div className="flex items-center gap-3 rounded-2xl border border-white/[0.08] bg-[var(--ob-canvas)] px-3.5 py-3">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-[var(--ob-surface)] text-white">
+        <div className="flex items-center gap-3 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-3">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] text-white">
             <Mail size={15} />
           </span>
           <div className="min-w-0 flex-1">
@@ -339,7 +339,7 @@ function ProfileEditContent({
             </p>
             <p className="mt-0.5 truncate text-xs font-semibold text-white">{user.email}</p>
           </div>
-          <span className="shrink-0 rounded-full border border-white/10 bg-[var(--ob-surface)] px-2 py-0.5 text-[9px] font-bold tracking-wide text-white uppercase">
+          <span className="shrink-0 rounded-full border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2 py-0.5 text-[9px] font-bold tracking-wide text-white uppercase">
             Private
           </span>
         </div>

@@ -40,11 +40,11 @@ function ToolCallCard({
   const duration = formatDuration(call.durationMs)
   const dark = variant === 'dark'
   const shell = dark
-    ? 'border-white/10 bg-[var(--ob-surface)] text-white'
+    ? 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-white'
     : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] text-[var(--ob-text)]'
   const muted = dark ? 'text-white' : 'text-white'
   const detailBox = dark
-    ? 'border-white/10 bg-[var(--ob-canvas)] text-white'
+    ? 'border-[var(--ob-border)] bg-[var(--ob-canvas)] text-white'
     : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-white'
 
   return (
@@ -86,7 +86,7 @@ function ToolCallCard({
         </span>
       </button>
       {open && (
-        <div className={`space-y-2 border-t px-3 py-2 ${dark ? 'border-white/10' : 'border-[var(--ob-border)]'}`}>
+        <div className={`space-y-2 border-t px-3 py-2 ${dark ? 'border-[var(--ob-border)]' : 'border-[var(--ob-border)]'}`}>
           {Object.keys(call.arguments).length > 0 && (
             <div>
               <p className={`mb-1 text-[10px] font-semibold uppercase tracking-wide ${muted}`}>

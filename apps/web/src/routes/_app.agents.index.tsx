@@ -213,7 +213,7 @@ function AgentSessionsPage() {
               <button
                 type="button"
                 onClick={() => setChosenScope('all')}
-                className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-2 text-sm font-medium text-white transition-colors hover:border-white/35"
+                className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-4 py-2 text-sm font-medium text-white transition-colors hover:border-[var(--ob-border-strong)]"
               >
                 Show all sessions
               </button>
@@ -270,7 +270,7 @@ function AgentSessionsPage() {
                     workspaceId={session.workspaceId ?? null}
                     row={session}
                     onDelete={() => removeSession(session)}
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-transparent text-white transition-colors hover:border-white/25"
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-transparent text-white transition-colors hover:border-[var(--ob-border-strong)]"
                   />
                 </ContextMenuTarget>
               </li>

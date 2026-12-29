@@ -90,7 +90,7 @@ export function ObjectFlowMenu({
         aria-haspopup="menu"
         aria-expanded={open}
         title="Flows on this item"
-        className="flex h-8 items-center gap-1.5 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 text-xs font-medium text-white transition-colors hover:border-white/35"
+        className="flex h-8 items-center gap-1.5 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 text-xs font-medium text-white transition-colors hover:border-[var(--ob-border-strong)]"
       >
         <Layers size={13} />
         Flows

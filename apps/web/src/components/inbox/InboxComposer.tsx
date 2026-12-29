@@ -283,7 +283,7 @@ export function InboxComposer({
     <div className="relative min-w-0 flex-1">
       {activeTrigger && options.length > 0 && (
         <div
-          className="absolute bottom-full left-0 z-40 mb-2 w-full max-w-[320px] overflow-hidden rounded-xl border border-white/15 bg-[var(--ob-surface)] p-1 shadow-2xl"
+          className="absolute bottom-full left-0 z-40 mb-2 w-full max-w-[320px] overflow-hidden rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-1 shadow-2xl"
           onClick={(event) => event.stopPropagation()}
         >
           <p className="px-2 py-1 font-mono text-[9px] font-bold uppercase tracking-[0.14em] text-white">
@@ -301,11 +301,11 @@ export function InboxComposer({
                   onClick={() => choose(option)}
                   className={`flex w-full items-center gap-2 rounded-lg border px-2 py-1.5 text-left transition-colors ${
                     active
-                      ? 'border-white/20 bg-black'
-                      : 'border-transparent hover:border-white/10 hover:bg-[var(--ob-hover)]'
+                      ? 'border-[var(--ob-border)] bg-black'
+                      : 'border-transparent hover:border-[var(--ob-border-strong)] hover:bg-[var(--ob-hover)]'
                   }`}
                 >
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-white/10 bg-black text-white">
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-[var(--ob-border)] bg-black text-white">
                     {option.kind === 'agent' ? (
                       <Bot size={12} />
                     ) : option.kind === 'channel' ? (
@@ -333,7 +333,7 @@ export function InboxComposer({
         </div>
       )}
       <div
-        className={`flex items-end rounded-xl border border-white/30 bg-black transition-colors focus-within:border-[var(--ob-primary)] ${
+        className={`flex items-end rounded-xl border border-[var(--ob-border)] bg-black transition-colors focus-within:border-[var(--ob-primary)] ${
           disabled ? 'opacity-50' : ''
         }`}
       >
@@ -344,7 +344,7 @@ export function InboxComposer({
             onClick={onIdentityClick}
             aria-label={`Send as ${identity.name}`}
             title={`Send as ${identity.name}`}
-            className="mb-1 ml-1.5 flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-white/10 bg-[var(--ob-surface)] text-white transition-colors hover:border-white/30 disabled:cursor-not-allowed"
+            className="mb-1 ml-1.5 flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] text-white transition-colors hover:border-[var(--ob-border-strong)] disabled:cursor-not-allowed"
           >
             <span className="relative inline-flex">
               <IdentityAvatar
@@ -356,7 +356,7 @@ export function InboxComposer({
                 borderRadius={5}
               />
               {identity.isAgent && (
-                <span className="absolute -right-1 -bottom-1 flex h-3.5 w-3.5 items-center justify-center rounded-full border border-white/20 bg-black text-white">
+                <span className="absolute -right-1 -bottom-1 flex h-3.5 w-3.5 items-center justify-center rounded-full border border-[var(--ob-border)] bg-black text-white">
                   <Bot size={8} />
                 </span>
               )}

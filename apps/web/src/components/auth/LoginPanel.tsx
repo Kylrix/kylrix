@@ -21,14 +21,14 @@ export function LoginPanel({
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-[var(--ob-surface)]">
-      <div className="flex shrink-0 items-center justify-between border-b border-white/[0.06] bg-[var(--ob-panel)] px-5 py-4">
+      <div className="flex shrink-0 items-center justify-between border-b border-[var(--ob-border)] bg-[var(--ob-panel)] px-5 py-4">
         <div className="flex min-w-0 items-center gap-3">
           {step !== 'initial' && (
             <button
               type="button"
               onClick={() => setStep((current) => (current === 'otp' ? 'email' : 'initial'))}
               aria-label="Back"
-              className="cursor-pointer rounded-lg border border-white/10 bg-[var(--ob-surface)] p-1.5 text-white transition-all hover:border-white/25 hover:text-white"
+              className="cursor-pointer rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] p-1.5 text-white transition-all hover:border-[var(--ob-border-strong)] hover:text-white"
             >
               <ArrowLeft className="h-[18px] w-[18px]" />
             </button>
@@ -42,7 +42,7 @@ export function LoginPanel({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-white/10 bg-[var(--ob-surface)] text-white transition-all hover:border-white/25 hover:text-white"
+            className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] text-white transition-all hover:border-[var(--ob-border-strong)] hover:text-white"
           >
             <X className="h-[18px] w-[18px]" />
           </button>
@@ -59,7 +59,7 @@ export function LoginPanel({
         />
       </div>
 
-      <div className="shrink-0 border-t border-white/[0.06] bg-[var(--ob-panel)] px-5 py-3">
+      <div className="shrink-0 border-t border-[var(--ob-border)] bg-[var(--ob-panel)] px-5 py-3">
         <p className="text-center text-[10px] leading-normal font-medium text-white">
           <span className="mb-1 block">
             <Link

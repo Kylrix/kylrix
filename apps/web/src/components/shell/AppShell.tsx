@@ -93,10 +93,10 @@ function useSidebarCollapsed() {
 }
 
 function NavList({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: () => void }) {
-  const base = `group flex items-center gap-3 rounded-xl border border-[var(--ob-border)] px-3 py-2.5 text-sm font-medium text-white transition-colors hover:border-[var(--ob-border-strong)] hover:text-[var(--ob-text)] ${
+  const base = `group flex items-center gap-3 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface-alt)] px-3 py-2.5 text-sm font-medium text-white transition-colors hover:border-[var(--ob-border-strong)] hover:text-[var(--ob-text)] ${
     collapsed ? 'justify-center px-0' : ''
   }`
-  const active = `${base} border-[var(--ob-primary)] bg-[var(--ob-canvas)] text-[var(--ob-text-strong)] shadow-[inset_2px_0_0_var(--ob-primary),0_3px_10px_-4px_rgba(0,0,0,0.9)]`
+  const active = `${base} border-[var(--ob-primary)] text-[var(--ob-text-strong)] shadow-[inset_2px_0_0_var(--ob-primary),0_3px_10px_-4px_rgba(0,0,0,0.9)]`
 
   return (
     <nav className="flex flex-col gap-1">
@@ -164,7 +164,7 @@ function SidebarSupportLinks({
   }
 
   return (
-    <div className="mt-3 flex flex-col gap-3 border-t border-white/[0.05] px-0.5 pt-1.5">
+    <div className="mt-3 flex flex-col gap-3 border-t border-[var(--ob-border)] px-0.5 pt-1.5">
       <button
         type="button"
         aria-label="Sponsor Kylrix"
@@ -373,7 +373,7 @@ function MobileBottomBar({
       className="pointer-events-auto fixed inset-x-0 bottom-0 z-[1300] block select-none md:hidden"
       style={{ touchAction: 'manipulation' }}
     >
-      <div className="w-full rounded-t-[24px] border-t-2 border-white/30 bg-[var(--ob-surface)] px-2 pt-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-2xl">
+      <div className="w-full rounded-t-[24px] border-t-2 border-[var(--ob-border)] bg-[var(--ob-surface)] px-2 pt-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-2xl">
         <nav className="flex h-[64px] w-full items-center justify-around" aria-label="Bottom Navigation">
           {leftItems.map(item)}
           <div className="flex items-center justify-center px-1">
@@ -658,7 +658,7 @@ export function AppShell({
       <div className="flex min-h-0 flex-1">
         <aside
           data-testid="sidebar"
-          className={`ob-depth-sidebar sticky top-[88px] z-10 hidden h-[calc(100dvh-88px)] shrink-0 flex-col border-r border-white/[0.18] bg-[var(--ob-surface)] px-2.5 py-3 md:flex ${
+          className={`ob-depth-sidebar sticky top-[88px] z-10 hidden h-[calc(100dvh-88px)] shrink-0 flex-col border-r border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 py-3 md:flex ${
             collapsed ? 'w-[72px]' : 'w-[232px]'
           }`}
         >

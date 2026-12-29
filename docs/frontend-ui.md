@@ -13,7 +13,7 @@ Kylrix features a unified tactile visual hierarchy:
   - Pitch Black: `#000000` (Primary background)
   - Deep Muted Ash: `#161412` / `#0A0908` (Card & overlay surfaces)
 - **Status & Marker Colors:** Accent colors (emerald for completed goals, amber for high urgency, rose for deleted/destructive) are reserved exclusively for functional indicators.
-- **Item Outlines:** List items, picker rows, conversation rows, and primary-left-sidebar links use a visible outline (`--ob-border`) at rest. When an item is selected, that outline changes to the application primary color (`--ob-primary`).
+- **Item Outlines:** List items, picker rows, conversation rows, message bubbles, inputs, and primary-left-sidebar links use the universal resting outline intensity (`--ob-border`, matching message bubbles at 30% white-alpha in dark). When an item is selected, its outline/highlight switches to the application primary color (`--ob-primary`). Never color a component's interior surface the same as its exterior/background: use a distinct surface or primary-tinted highlight so nested items stay visually separated.
 
 ### OpenBricks Is a Grammar, Not a Stencil
 

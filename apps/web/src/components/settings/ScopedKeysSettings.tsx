@@ -490,7 +490,7 @@ function CreateScopedKeyContent({
           </SidebarCard>
           <div className="flex flex-col gap-1.5">
             <SidebarLabel>Your new scoped key</SidebarLabel>
-            <code className="block w-full rounded-xl border border-white/[0.12] bg-[var(--ob-surface)] px-3 py-2.5 font-mono text-xs leading-5 break-all text-white select-all">
+            <code className="block w-full rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 py-2.5 font-mono text-xs leading-5 break-all text-white select-all">
               {created.token}
             </code>
           </div>

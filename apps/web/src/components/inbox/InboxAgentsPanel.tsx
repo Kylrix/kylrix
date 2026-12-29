@@ -178,7 +178,7 @@ function InboxAgentsPanelContent({ agents, loading, onRefresh, onClose, onStartD
       }
       bodyClassName="space-y-4 p-3"
     >
-        <section className="rounded-2xl border border-white/10 bg-black p-3">
+        <section className="rounded-2xl border border-[var(--ob-border)] bg-black p-3">
           <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-white">
             Mint a new agent
           </p>
@@ -187,33 +187,33 @@ function InboxAgentsPanelContent({ agents, loading, onRefresh, onClose, onStartD
               value={name}
               onChange={(event) => setName(event.target.value)}
               placeholder="Display name (Sam)"
-              className="h-9 rounded-xl border border-white/10 bg-[var(--ob-surface)] px-3 text-sm text-white outline-none focus:border-[var(--ob-primary)]"
+              className="h-9 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 text-sm text-white outline-none focus:border-[var(--ob-primary)]"
             />
             <input
               value={username}
               onChange={(event) => setUsername(event.target.value)}
               placeholder="Username (sam)"
-              className="h-9 rounded-xl border border-white/10 bg-[var(--ob-surface)] px-3 text-sm text-white outline-none focus:border-[var(--ob-primary)]"
+              className="h-9 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 text-sm text-white outline-none focus:border-[var(--ob-primary)]"
             />
             <div className="grid grid-cols-2 gap-2">
               <input
                 value={agentType}
                 onChange={(event) => setAgentType(event.target.value)}
                 placeholder="Type"
-                className="h-9 rounded-xl border border-white/10 bg-[var(--ob-surface)] px-3 text-sm text-white outline-none focus:border-[var(--ob-primary)]"
+                className="h-9 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 text-sm text-white outline-none focus:border-[var(--ob-primary)]"
               />
               <input
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
                 placeholder="Email (optional)"
-                className="h-9 rounded-xl border border-white/10 bg-[var(--ob-surface)] px-3 text-sm text-white outline-none focus:border-[var(--ob-primary)]"
+                className="h-9 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 text-sm text-white outline-none focus:border-[var(--ob-primary)]"
               />
             </div>
             <input
               value={bio}
               onChange={(event) => setBio(event.target.value)}
               placeholder="Short bio (optional)"
-              className="h-9 rounded-xl border border-white/10 bg-[var(--ob-surface)] px-3 text-sm text-white outline-none focus:border-[var(--ob-primary)]"
+              className="h-9 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 text-sm text-white outline-none focus:border-[var(--ob-primary)]"
             />
             <button
               type="button"
@@ -233,7 +233,7 @@ function InboxAgentsPanelContent({ agents, loading, onRefresh, onClose, onStartD
             Your agents ({agents.length})
           </p>
           {agents.length === 0 ? (
-            <p className="rounded-xl border border-dashed border-white/15 p-3 text-xs text-white">
+            <p className="rounded-xl border border-dashed border-[var(--ob-border)] p-3 text-xs text-white">
               No agent identities yet. Mint one here or from Claude Code / Cursor over MCP.
             </p>
           ) : (
@@ -243,7 +243,7 @@ function InboxAgentsPanelContent({ agents, loading, onRefresh, onClose, onStartD
                 className={`rounded-xl border p-2.5 ${
                   selectedId === agent.id
                     ? 'border-[var(--ob-primary)] bg-black'
-                    : 'border-white/10 bg-[var(--ob-surface)]'
+                    : 'border-[var(--ob-border)] bg-[var(--ob-surface)]'
                 }`}
               >
                 <button
@@ -263,20 +263,20 @@ function InboxAgentsPanelContent({ agents, loading, onRefresh, onClose, onStartD
                     </span>
                   </span>
                   {agent.isStandalone && (
-                    <span className="rounded-full border border-white/15 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-white">
+                    <span className="rounded-full border border-[var(--ob-border)] px-1.5 py-0.5 text-[9px] font-semibold uppercase text-white">
                       standalone
                     </span>
                   )}
                 </button>
 
                 {selectedId === agent.id && (
-                  <div className="mt-3 space-y-3 border-t border-white/10 pt-3">
+                  <div className="mt-3 space-y-3 border-t border-[var(--ob-border)] pt-3">
                     <div className="grid grid-cols-2 gap-2 text-[11px] text-white">
-                      <div className="rounded-lg border border-white/10 p-2">
+                      <div className="rounded-lg border border-[var(--ob-border)] p-2">
                         <span className="block text-[9px] uppercase tracking-wide">Virtual ID</span>
                         <span className="block truncate font-mono">{agent.virtualId}</span>
                       </div>
-                      <div className="rounded-lg border border-white/10 p-2">
+                      <div className="rounded-lg border border-[var(--ob-border)] p-2">
                         <span className="block text-[9px] uppercase tracking-wide">Keychain</span>
                         <span className="block truncate font-mono">
                           {agent.keychain?.keyId ?? 'vaulted'}
@@ -288,7 +288,7 @@ function InboxAgentsPanelContent({ agents, loading, onRefresh, onClose, onStartD
                         type="button"
                         disabled={busy}
                         onClick={() => onStartDm(agent)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-white/15 px-2 py-1 text-[11px] font-medium text-white hover:border-white/35"
+                        className="inline-flex items-center gap-1 rounded-lg border border-[var(--ob-border)] px-2 py-1 text-[11px] font-medium text-white hover:border-[var(--ob-border-strong)]"
                       >
                         <Bot size={12} /> Message
                       </button>
@@ -301,7 +301,7 @@ function InboxAgentsPanelContent({ agents, loading, onRefresh, onClose, onStartD
                             'Agent keychain rotated.',
                           )
                         }
-                        className="inline-flex items-center gap-1 rounded-lg border border-white/15 px-2 py-1 text-[11px] font-medium text-white hover:border-white/35"
+                        className="inline-flex items-center gap-1 rounded-lg border border-[var(--ob-border)] px-2 py-1 text-[11px] font-medium text-white hover:border-[var(--ob-border-strong)]"
                       >
                         <KeyRound size={12} /> Rotate key
                       </button>
@@ -316,14 +316,14 @@ function InboxAgentsPanelContent({ agents, loading, onRefresh, onClose, onStartD
                           )
                           setSelectedId(null)
                         }}
-                        className="inline-flex items-center gap-1 rounded-lg border border-white/15 px-2 py-1 text-[11px] font-medium text-white hover:border-red-400/60"
+                        className="inline-flex items-center gap-1 rounded-lg border border-[var(--ob-border)] px-2 py-1 text-[11px] font-medium text-white hover:border-red-400/60"
                       >
                         <Trash2 size={12} /> Discard
                       </button>
                     </div>
 
                     {!agent.isStandalone && (
-                      <div className="rounded-lg border border-white/10 p-2">
+                      <div className="rounded-lg border border-[var(--ob-border)] p-2">
                         <p className="mb-1.5 flex items-center gap-1 text-[11px] font-semibold text-white">
                           <UserCheck size={12} /> Upgrade to standalone account
                         </p>
@@ -332,7 +332,7 @@ function InboxAgentsPanelContent({ agents, loading, onRefresh, onClose, onStartD
                             value={standaloneEmail}
                             onChange={(event) => setStandaloneEmail(event.target.value)}
                             placeholder="agent@example.com"
-                            className="h-8 min-w-0 flex-1 rounded-lg border border-white/10 bg-[var(--ob-surface)] px-2 text-xs text-white outline-none focus:border-[var(--ob-primary)]"
+                            className="h-8 min-w-0 flex-1 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2 text-xs text-white outline-none focus:border-[var(--ob-primary)]"
                           />
                           <button
                             type="button"
@@ -354,7 +354,7 @@ function InboxAgentsPanelContent({ agents, loading, onRefresh, onClose, onStartD
                       </div>
                     )}
 
-                    <div className="rounded-lg border border-white/10 p-2">
+                    <div className="rounded-lg border border-[var(--ob-border)] p-2">
                       <p className="mb-1.5 flex items-center gap-1 text-[11px] font-semibold text-white">
                         <Brain size={12} /> Memory
                       </p>
@@ -363,7 +363,7 @@ function InboxAgentsPanelContent({ agents, loading, onRefresh, onClose, onStartD
                           <span
                             key={memory.id}
                             title={memory.content}
-                            className="rounded-full border border-white/10 px-2 py-0.5 font-mono text-[9px] text-white"
+                            className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 font-mono text-[9px] text-white"
                           >
                             {memory.key}
                           </span>
@@ -377,27 +377,27 @@ function InboxAgentsPanelContent({ agents, loading, onRefresh, onClose, onStartD
                           value={memoryKey}
                           onChange={(event) => setMemoryKey(event.target.value)}
                           placeholder="memory key"
-                          className="h-8 rounded-lg border border-white/10 bg-[var(--ob-surface)] px-2 text-xs text-white outline-none focus:border-[var(--ob-primary)]"
+                          className="h-8 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2 text-xs text-white outline-none focus:border-[var(--ob-primary)]"
                         />
                         <textarea
                           value={memoryContent}
                           onChange={(event) => setMemoryContent(event.target.value)}
                           placeholder="Memory content"
                           rows={2}
-                          className="rounded-lg border border-white/10 bg-[var(--ob-surface)] px-2 py-1.5 text-xs text-white outline-none focus:border-[var(--ob-primary)]"
+                          className="rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2 py-1.5 text-xs text-white outline-none focus:border-[var(--ob-primary)]"
                         />
                         <button
                           type="button"
                           disabled={busy || !memoryKey.trim() || !memoryContent.trim()}
                           onClick={() => void saveMemory()}
-                          className="rounded-lg border border-white/15 px-2 py-1 text-[11px] font-medium text-white disabled:opacity-50"
+                          className="rounded-lg border border-[var(--ob-border)] px-2 py-1 text-[11px] font-medium text-white disabled:opacity-50"
                         >
                           Save memory
                         </button>
                       </div>
                     </div>
 
-                    <div className="rounded-lg border border-white/10 p-2">
+                    <div className="rounded-lg border border-[var(--ob-border)] p-2">
                       <p className="mb-1.5 flex items-center gap-1 text-[11px] font-semibold text-white">
                         <ShieldCheck size={12} /> Context
                       </p>
@@ -406,7 +406,7 @@ function InboxAgentsPanelContent({ agents, loading, onRefresh, onClose, onStartD
                           <span
                             key={context.id}
                             title={context.content}
-                            className="rounded-full border border-white/10 px-2 py-0.5 font-mono text-[9px] text-white"
+                            className="rounded-full border border-[var(--ob-border)] px-2 py-0.5 font-mono text-[9px] text-white"
                           >
                             {context.key}
                           </span>
@@ -420,20 +420,20 @@ function InboxAgentsPanelContent({ agents, loading, onRefresh, onClose, onStartD
                           value={contextKey}
                           onChange={(event) => setContextKey(event.target.value)}
                           placeholder="context key"
-                          className="h-8 rounded-lg border border-white/10 bg-[var(--ob-surface)] px-2 text-xs text-white outline-none focus:border-[var(--ob-primary)]"
+                          className="h-8 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2 text-xs text-white outline-none focus:border-[var(--ob-primary)]"
                         />
                         <textarea
                           value={contextContent}
                           onChange={(event) => setContextContent(event.target.value)}
                           placeholder="Context content"
                           rows={2}
-                          className="rounded-lg border border-white/10 bg-[var(--ob-surface)] px-2 py-1.5 text-xs text-white outline-none focus:border-[var(--ob-primary)]"
+                          className="rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2 py-1.5 text-xs text-white outline-none focus:border-[var(--ob-primary)]"
                         />
                         <button
                           type="button"
                           disabled={busy || !contextKey.trim() || !contextContent.trim()}
                           onClick={() => void saveContext()}
-                          className="rounded-lg border border-white/15 px-2 py-1 text-[11px] font-medium text-white disabled:opacity-50"
+                          className="rounded-lg border border-[var(--ob-border)] px-2 py-1 text-[11px] font-medium text-white disabled:opacity-50"
                         >
                           Save context
                         </button>

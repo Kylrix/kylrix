@@ -266,7 +266,7 @@ function GoalsPage() {
                   void markDone(goal)
                 }}
                 onPointerDown={(event) => event.stopPropagation()}
-                className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/20 bg-[var(--ob-canvas)] text-white transition-colors hover:border-[#10B981] hover:bg-[#10B981]/15 hover:text-[#10B981]"
+                className="flex h-7 w-7 items-center justify-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] text-white transition-colors hover:border-[#10B981] hover:bg-[#10B981]/15 hover:text-[#10B981]"
               >
                 <Check size={14} strokeWidth={2.5} />
               </button>
@@ -362,7 +362,7 @@ function GoalsPage() {
               className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
                 isActive
                   ? 'border-[var(--ob-primary)] bg-[var(--ob-primary)] text-[var(--ob-on-primary)]'
-                  : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-white hover:border-white/40'
+                  : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-white hover:border-[var(--ob-border-strong)]'
               }`}
             >
               {option.label}

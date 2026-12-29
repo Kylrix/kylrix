@@ -39,7 +39,7 @@ export function NoteComments({
   }
 
   return (
-    <section className="mt-5 rounded-[22px] border border-white/[0.08] bg-[var(--ob-surface)] p-5 sm:p-6">
+    <section className="mt-5 rounded-[22px] border border-[var(--ob-border)] bg-[var(--ob-surface)] p-5 sm:p-6">
       <h2 className="flex items-center gap-2 font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-white">
         <MessageCircle size={13} className="text-white" />
         Discussion
@@ -55,7 +55,7 @@ export function NoteComments({
           {comments.map((comment) => (
             <li
               key={comment.id}
-              className="rounded-2xl border border-white/[0.08] bg-[var(--ob-canvas)] px-4 py-3.5"
+              className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-4 py-3.5"
             >
               <div className="flex items-center justify-between gap-2">
                 {comment.authorUsername ? (
@@ -81,7 +81,7 @@ export function NoteComments({
 
       {signedIn ? (
         <form onSubmit={submit} className="mt-4 flex items-end gap-2">
-          <div className="min-h-[44px] flex-1 rounded-2xl border border-white/[0.08] bg-[var(--ob-canvas)] px-3.5 py-2 transition-colors focus-within:border-[#6366F1]">
+          <div className="min-h-[44px] flex-1 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-2 transition-colors focus-within:border-[#6366F1]">
             <MarkdownEditor
               value={draft}
               onChange={setDraft}

@@ -113,7 +113,7 @@ function WorkspacesPanelContent({
         key={workspace.id}
         className={`rounded-xl border p-3 transition-colors ${
           isActive
-            ? 'border-[var(--ob-primary)] bg-[var(--ob-canvas)]'
+            ? 'border-[var(--ob-primary)] bg-[var(--ob-surface-alt)]'
             : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] hover:border-[var(--ob-border-strong)]'
         }`}
       >
@@ -143,7 +143,7 @@ function WorkspacesPanelContent({
           {isActive && <Check size={16} className="shrink-0 text-white" />}
         </button>
 
-        <div className="mt-2 flex items-center gap-1.5 border-t border-white/[0.05] pt-2">
+        <div className="mt-2 flex items-center gap-1.5 border-t border-[var(--ob-border)] pt-2">
           <button
             type="button"
             disabled={workspace.keyScheme === 'legacy'}
@@ -159,7 +159,7 @@ function WorkspacesPanelContent({
             className={`flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
               isShared
                 ? 'border border-emerald-500/30 bg-[var(--ob-surface)] text-white'
-                : 'border border-white/[0.08] bg-[var(--ob-surface)] text-white hover:border-white/25'
+                : 'border border-[var(--ob-border)] bg-[var(--ob-surface)] text-white hover:border-[var(--ob-border-strong)]'
             }`}
           >
             <Share2 size={12} />
@@ -171,7 +171,7 @@ function WorkspacesPanelContent({
               event.stopPropagation()
               openSettings()
             }}
-            className="flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[var(--ob-surface)] px-2 py-1 text-[11px] font-bold text-white transition-colors hover:border-white/25"
+            className="flex items-center gap-1.5 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2 py-1 text-[11px] font-bold text-white transition-colors hover:border-[var(--ob-border-strong)]"
           >
             <MoreVertical size={12} />
             Settings
@@ -183,7 +183,7 @@ function WorkspacesPanelContent({
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-[var(--ob-surface)]">
-      <div className="flex shrink-0 items-start justify-between gap-3 border-b border-white/[0.06] px-5 py-4">
+      <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[var(--ob-border)] px-5 py-4">
         <div className="min-w-0">
           <h2 className="m-0 text-base font-black leading-tight text-white [font-family:var(--font-display)]">
             Agent Workspaces
@@ -195,7 +195,7 @@ function WorkspacesPanelContent({
         <button
           type="button"
           onClick={() => api.close()}
-          className="shrink-0 rounded-lg border border-white/[0.08] bg-[var(--ob-canvas)] p-1.5 text-white transition-colors hover:border-white/25"
+          className="shrink-0 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-1.5 text-white transition-colors hover:border-[var(--ob-border-strong)]"
           aria-label="Close workspaces"
         >
           <X size={18} />
@@ -216,7 +216,7 @@ function WorkspacesPanelContent({
         )}
       </div>
 
-      <div className="shrink-0 border-t border-white/[0.06] px-4 py-3">
+      <div className="shrink-0 border-t border-[var(--ob-border)] px-4 py-3">
         {creating ? (
           <form onSubmit={submitCreate} className="flex flex-col gap-2">
             <input
@@ -225,14 +225,14 @@ function WorkspacesPanelContent({
               placeholder="Workspace name"
               autoFocus
               maxLength={120}
-              className="h-10 w-full rounded-xl border border-white/10 bg-[var(--ob-canvas)] px-3 text-sm text-white outline-none placeholder:text-[var(--ob-text-strong)] focus:border-[#6366F1]"
+              className="h-10 w-full rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 text-sm text-white outline-none placeholder:text-[var(--ob-text-strong)] focus:border-[#6366F1]"
             />
             {error && <p className="text-[11px] text-white">{error}</p>}
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setCreating(false)}
-                className="rounded-lg border border-white/[0.08] bg-[var(--ob-canvas)] px-3 py-1.5 text-xs font-bold text-white hover:border-white/25"
+                className="rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-1.5 text-xs font-bold text-white hover:border-[var(--ob-border-strong)]"
               >
                 Cancel
               </button>

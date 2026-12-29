@@ -313,7 +313,7 @@ function HandoffPanel({
             <button
               type="button"
               onClick={() => void copy()}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2.5 py-1.5 text-xs font-medium text-white transition-colors hover:border-white/35"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2.5 py-1.5 text-xs font-medium text-white transition-colors hover:border-[var(--ob-border-strong)]"
             >
               {copied ? <Check size={12} /> : <Copy size={12} />}
               {copied ? 'Copied handoff' : 'Copy handoff for the next agent'}
@@ -321,7 +321,7 @@ function HandoffPanel({
             <button
               type="button"
               onClick={() => setAdding((value) => !value)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2.5 py-1.5 text-xs font-medium text-white transition-colors hover:border-white/35"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2.5 py-1.5 text-xs font-medium text-white transition-colors hover:border-[var(--ob-border-strong)]"
             >
               <Waypoints size={12} />
               Record checkpoint
@@ -373,7 +373,7 @@ function HandoffPanel({
                 <button
                   type="button"
                   onClick={() => setAdding(false)}
-                  className="rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-1.5 text-xs font-medium text-white hover:border-white/35"
+                  className="rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-1.5 text-xs font-medium text-white hover:border-[var(--ob-border-strong)]"
                 >
                   Cancel
                 </button>
@@ -949,7 +949,7 @@ function AgentSessionPage() {
             disabled={busy}
             onClick={() => void togglePin()}
             aria-label={current.isPinned ? 'Unpin session' : 'Pin session'}
-            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] transition-colors hover:border-white/35 disabled:opacity-50 ${
+            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] transition-colors hover:border-[var(--ob-border-strong)] disabled:opacity-50 ${
               current.isPinned
                 ? 'text-white'
                 : 'text-white hover:text-[var(--ob-text)]'
@@ -962,7 +962,7 @@ function AgentSessionPage() {
             disabled={busy}
             onClick={openSessionSharePanel}
             aria-label={current.isPublic ? 'Manage sharing' : 'Share session publicly'}
-            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] transition-colors hover:border-white/35 disabled:opacity-50 ${
+            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] transition-colors hover:border-[var(--ob-border-strong)] disabled:opacity-50 ${
               current.isPublic
                 ? 'text-white'
                 : 'text-white hover:text-[var(--ob-text)]'
@@ -978,7 +978,7 @@ function AgentSessionPage() {
             row={current}
             onDelete={remove}
             disabled={busy}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] text-white transition-colors hover:border-white/30 disabled:opacity-50"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] text-white transition-colors hover:border-[var(--ob-border-strong)] disabled:opacity-50"
           />
         </div>
       </div>

@@ -963,7 +963,7 @@ function FormComposerContent({
               {title.trim() || description.trim() || validFields.length > 0 ? (
                 <div className="ob-depth-card rounded-[20px] border border-[var(--ob-border)] bg-[var(--ob-surface)] p-4">
                   <div className="mb-2 flex flex-wrap items-center gap-1.5">
-                    <span className="ob-depth-chip inline-flex items-center rounded-lg border border-white/15 bg-[var(--ob-canvas)] px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-white">
+                    <span className="ob-depth-chip inline-flex items-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-white">
                       {isPoll ? 'Poll' : 'Form'}
                     </span>
                     {isPoll && pollPublicVotes && (

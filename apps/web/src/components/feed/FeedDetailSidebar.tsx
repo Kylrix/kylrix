@@ -81,7 +81,7 @@ function EmbeddedOriginal({
   return (
     <a
       href={href}
-      className="group flex flex-col gap-2.5 rounded-2xl border border-white/15 bg-[var(--ob-surface)] p-3.5 transition-colors hover:border-white/40"
+      className="group flex flex-col gap-2.5 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-3.5 transition-colors hover:border-[var(--ob-border-strong)]"
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
@@ -504,7 +504,7 @@ export function FeedDetailSidebar({
                     type="button"
                     onClick={startEdit}
                     title="Edit post"
-                    className="flex h-8 items-center gap-1.5 rounded-xl border border-white/20 bg-[var(--ob-surface)] px-2.5 text-[11px] font-bold text-white transition-colors hover:border-white/50"
+                    className="flex h-8 items-center gap-1.5 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 text-[11px] font-bold text-white transition-colors hover:border-[var(--ob-border-strong)]"
                   >
                     <Pencil size={13} />
                     Edit
@@ -519,7 +519,7 @@ export function FeedDetailSidebar({
                     className={`flex h-8 w-8 items-center justify-center rounded-xl border transition-all disabled:opacity-40 ${
                       item.isPinned
                         ? 'border-[#6366F1]/40 bg-[#6366F1]/15 text-white'
-                        : 'border-white/20 bg-[var(--ob-surface)] text-white hover:border-white/50'
+                        : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-white hover:border-[var(--ob-border-strong)]'
                     }`}
                   >
                     <Pin size={14} />
@@ -574,7 +574,7 @@ export function FeedDetailSidebar({
                   {item.actorName || 'Kylrix user'}
                 </p>
                 {item.actorKind && item.actorKind !== 'user' ? (
-                  <span className="rounded-md border border-white/20 bg-[var(--ob-surface)] px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-white">
+                  <span className="rounded-md border border-[var(--ob-border)] bg-[var(--ob-surface)] px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-white">
                     {item.actorKind}
                   </span>
                 ) : null}
@@ -726,7 +726,7 @@ export function FeedDetailSidebar({
               <div className="flex items-center gap-2 px-1">
                 <Link2 size={13} className="text-white" />
                 <SidebarLabel>Attached objects</SidebarLabel>
-                <span className="rounded-md border border-white/15 bg-[var(--ob-surface)] px-1.5 py-0.5 font-mono text-[9px] font-bold text-white">
+                <span className="rounded-md border border-[var(--ob-border)] bg-[var(--ob-surface)] px-1.5 py-0.5 font-mono text-[9px] font-bold text-white">
                   {item.objects.length}
                 </span>
               </div>
@@ -738,7 +738,7 @@ export function FeedDetailSidebar({
                     className="group flex items-center justify-between gap-3 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3.5 py-3 transition-colors hover:border-[var(--ob-border-strong)]"
                   >
                     <span className="flex min-w-0 items-center gap-2.5">
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-[var(--ob-surface)] text-white">
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] text-white">
                         <Link2 size={13} />
                       </span>
                       <span className="min-w-0">
@@ -816,7 +816,7 @@ export function FeedDetailSidebar({
                     className="min-h-[72px] min-w-0 flex-1 resize-none bg-transparent text-sm leading-6 text-white outline-none placeholder:text-white"
                   />
                 </div>
-                <div className="mt-2 flex items-center justify-between gap-2 border-t border-white/10 pt-2.5">
+                <div className="mt-2 flex items-center justify-between gap-2 border-t border-[var(--ob-border)] pt-2.5">
                   <span className="font-mono text-[9px] font-bold uppercase tracking-wider text-white">
                     {commentText.length}/4000 · Ctrl+Enter
                   </span>
@@ -835,7 +835,7 @@ export function FeedDetailSidebar({
               <button
                 type="button"
                 onClick={() => openLogin()}
-                className="flex w-full items-center justify-between gap-3 rounded-2xl border border-dashed border-[var(--ob-border-strong)] bg-[var(--ob-surface)] px-4 py-3 text-left transition-colors hover:border-white/50"
+                className="flex w-full items-center justify-between gap-3 rounded-2xl border border-dashed border-[var(--ob-border-strong)] bg-[var(--ob-surface)] px-4 py-3 text-left transition-colors hover:border-[var(--ob-border-strong)]"
               >
                 <span className="flex items-center gap-2.5">
                   <MessageCircle size={15} className="text-white" />
@@ -871,7 +871,7 @@ export function FeedDetailSidebar({
               </div>
             ) : comments.length === 0 ? (
               <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-[var(--ob-border-strong)] bg-[var(--ob-surface)] px-4 py-8 text-center">
-                <span className="flex h-10 w-10 items-center justify-center rounded-2xl border border-white/15 bg-[var(--ob-canvas)] text-white">
+                <span className="flex h-10 w-10 items-center justify-center rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] text-white">
                   <MessageCircle size={17} />
                 </span>
                 <p className="m-0 text-sm font-extrabold text-white">No comments yet</p>

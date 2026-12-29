@@ -85,7 +85,7 @@ export function GetStartedSidebar({
       }
       bodyClassName="space-y-4 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
     >
-      <div className="grid grid-cols-2 gap-1.5 rounded-[18px] border border-white/[0.14] bg-[#000000] p-1">
+      <div className="grid grid-cols-2 gap-1.5 rounded-[18px] border border-[var(--ob-border)] bg-[#000000] p-1">
         <button
           type="button"
           onClick={() => setMode('cloud')}
@@ -123,7 +123,7 @@ export function GetStartedSidebar({
                 </SidebarGhostButton>
               </div>
             </div>
-            <pre className="select-text overflow-x-auto whitespace-pre-wrap break-all rounded-lg border border-white/[0.08] bg-[#0A0908] p-2.5 font-mono text-[11px] leading-relaxed text-white">
+            <pre className="select-text overflow-x-auto whitespace-pre-wrap break-all rounded-lg border border-[var(--ob-border)] bg-[#0A0908] p-2.5 font-mono text-[11px] leading-relaxed text-white">
               {mcpUri}
             </pre>
             <p className="text-[11px] leading-relaxed text-[var(--landing-ink-muted)]">
@@ -142,7 +142,7 @@ export function GetStartedSidebar({
                 {copiedLabel('sidebar-cli')}
               </SidebarGhostButton>
             </div>
-            <pre className="select-text overflow-x-auto whitespace-pre-wrap break-words rounded-lg border border-white/[0.08] bg-[#0A0908] p-2.5 font-mono text-[11px] leading-relaxed text-[var(--landing-ink-body)]">
+            <pre className="select-text overflow-x-auto whitespace-pre-wrap break-words rounded-lg border border-[var(--ob-border)] bg-[#0A0908] p-2.5 font-mono text-[11px] leading-relaxed text-[var(--landing-ink-body)]">
               {CLI_SNIPPET}
             </pre>
           </SidebarCard>
@@ -158,7 +158,7 @@ export function GetStartedSidebar({
                   className={`flex min-h-[48px] cursor-pointer flex-col items-center justify-center rounded-xl border px-2 py-2 text-center transition-colors ${
                     selectedPlan === tier.id
                       ? 'border-[#6366F1] bg-[#1C1917] text-white'
-                      : 'border-white/[0.14] bg-[#000000] text-[var(--landing-ink-muted)] hover:border-white/[0.24] hover:text-white'
+                      : 'border-[var(--ob-border)] bg-[#000000] text-[var(--landing-ink-muted)] hover:border-[var(--ob-border-strong)] hover:text-white'
                   }`}
                 >
                   <span className="text-xs font-bold">{tier.label}</span>
@@ -180,7 +180,7 @@ export function GetStartedSidebar({
                 {copiedLabel('sidebar-docker')}
               </SidebarGhostButton>
             </div>
-            <pre className="select-text overflow-x-auto whitespace-pre-wrap break-words rounded-lg border border-white/[0.08] bg-[#0A0908] p-2.5 font-mono text-[11px] leading-relaxed text-[var(--landing-ink-body)]">
+            <pre className="select-text overflow-x-auto whitespace-pre-wrap break-words rounded-lg border border-[var(--ob-border)] bg-[#0A0908] p-2.5 font-mono text-[11px] leading-relaxed text-[var(--landing-ink-body)]">
               {DOCKER_SNIPPET}
             </pre>
           </SidebarCard>
@@ -198,7 +198,7 @@ export function GetStartedSidebar({
               </code>
               .
             </p>
-            <p className="border-t border-white/[0.12] pt-2 text-[var(--landing-ink-muted)]">
+            <p className="border-t border-[var(--ob-border)] pt-2 text-[var(--landing-ink-muted)]">
               Full walkthrough lives in the docs under Self-Hosting.
             </p>
           </SidebarCard>

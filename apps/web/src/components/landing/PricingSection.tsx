@@ -77,7 +77,7 @@ const PLANS = [
 
 export function PricingSection({ onSelectPlan }: { onSelectPlan: (plan: LandingPlan) => void }) {
   return (
-    <section id="pricing" className="relative isolate overflow-hidden border-b border-white/[0.12]">
+    <section id="pricing" className="relative isolate overflow-hidden border-b border-[var(--ob-border)]">
       <div aria-hidden="true" className="landing-section-aura" />
       <div className="mx-auto max-w-[1280px] px-4 py-16 sm:px-6 sm:py-20 lg:py-24">
         <div className="mb-10 flex flex-col justify-between gap-6 sm:mb-14 lg:flex-row lg:items-end">
@@ -113,7 +113,7 @@ export function PricingSection({ onSelectPlan }: { onSelectPlan: (plan: LandingP
               className={`flex min-w-0 flex-col justify-between gap-6 rounded-3xl bg-[#000000] p-5 sm:gap-8 sm:p-8 ${
                 plan.highlight
                   ? 'landing-plan-highlight border border-[#6366F1]/60'
-                  : 'landing-card border border-white/[0.14]'
+                  : 'landing-card border border-[var(--ob-border)]'
               }`}
             >
               <div>
@@ -135,7 +135,7 @@ export function PricingSection({ onSelectPlan }: { onSelectPlan: (plan: LandingP
 
                 <p className="mb-6 text-sm leading-relaxed text-[var(--landing-ink-body)]">{plan.description}</p>
 
-                <dl className="mb-6 divide-y divide-white/[0.1] border-y border-white/[0.12]">
+                <dl className="mb-6 divide-y divide-white/[0.1] border-y border-[var(--ob-border)]">
                   {plan.specs.map((spec) => (
                     <div
                       key={spec.label}
@@ -178,7 +178,7 @@ export function PricingSection({ onSelectPlan }: { onSelectPlan: (plan: LandingP
           ))}
         </div>
 
-        <div className="landing-card-warm flex flex-col justify-between gap-5 rounded-3xl border border-white/[0.14] bg-[#000000] p-5 shadow-[0_40px_120px_-70px_rgba(245,158,11,0.45)] sm:gap-6 sm:p-8 lg:flex-row lg:items-center">
+        <div className="landing-card-warm flex flex-col justify-between gap-5 rounded-3xl border border-[var(--ob-border)] bg-[#000000] p-5 shadow-[0_40px_120px_-70px_rgba(245,158,11,0.45)] sm:gap-6 sm:p-8 lg:flex-row lg:items-center">
           <div className="max-w-2xl">
             <p className="landing-chip-warm mb-2 inline-flex rounded-full px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--landing-chip-warm)]">
               Self-Hosted Open Source (AGPL-3.0) · $0

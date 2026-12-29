@@ -116,7 +116,7 @@ function ProfilePanelContent({
   return (
     <div className="flex h-full min-h-0 w-full flex-col overflow-y-auto overflow-x-hidden bg-[var(--ob-surface)] p-4 text-white">
       <div className="flex w-full min-w-0 flex-col gap-4">
-        <div className="flex w-full min-w-0 items-center justify-between gap-4 rounded-[20px] border border-white/[0.08] bg-[var(--ob-canvas)] px-[18px] py-[14px]">
+        <div className="flex w-full min-w-0 items-center justify-between gap-4 rounded-[20px] border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-[18px] py-[14px]">
           <span className="grid shrink-0 place-items-center">
             <IdentityAvatar
               src={user.image}
@@ -191,14 +191,14 @@ function ProfilePanelContent({
               type="button"
               onClick={() => api.close()}
               aria-label="Close profile"
-              className="grid h-[30px] w-[30px] shrink-0 place-items-center rounded-full border border-white/[0.06] bg-[var(--ob-surface)] text-white transition-colors hover:border-white/25"
+              className="grid h-[30px] w-[30px] shrink-0 place-items-center rounded-full border border-[var(--ob-border)] bg-[var(--ob-surface)] text-white transition-colors hover:border-[var(--ob-border-strong)]"
             >
               <X size={15} />
             </button>
           </div>
         </div>
 
-        <div className="flex w-full min-w-0 flex-col gap-3 rounded-[20px] border border-white/[0.08] bg-[var(--ob-canvas)] px-[18px] py-4">
+        <div className="flex w-full min-w-0 flex-col gap-3 rounded-[20px] border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-[18px] py-4">
           <div className="flex min-w-0 items-center justify-between gap-2 px-0.5">
             <span className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden font-mono text-[11px] font-black uppercase leading-tight tracking-[0.08em] text-white">
               <Users size={13} color="var(--ob-tone-emerald)" className="shrink-0" />
@@ -209,7 +209,7 @@ function ProfilePanelContent({
             </span>
           </div>
 
-          <div className="flex min-w-0 max-w-full items-center gap-3 overflow-hidden rounded-[14px] border border-white/[0.06] bg-[var(--ob-surface)] px-3.5 py-2.5">
+          <div className="flex min-w-0 max-w-full items-center gap-3 overflow-hidden rounded-[14px] border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3.5 py-2.5">
             <span className="min-w-0 flex-1 select-all truncate font-mono text-[11.5px] leading-snug text-white">
               {referralDisplay}
             </span>
@@ -229,7 +229,7 @@ function ProfilePanelContent({
           </div>
         </div>
 
-        <div className="flex w-full min-w-0 flex-col gap-3 rounded-[20px] border border-white/[0.08] bg-[var(--ob-canvas)] px-[18px] py-4">
+        <div className="flex w-full min-w-0 flex-col gap-3 rounded-[20px] border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-[18px] py-4">
           <span className="flex min-w-0 items-center gap-1.5 px-0.5 font-mono text-[11px] font-black uppercase leading-tight tracking-[0.08em] text-white">
             <Users size={13} className="shrink-0" />
             <span className="truncate">Accounts</span>
@@ -242,7 +242,7 @@ function ProfilePanelContent({
             <button
               type="button"
               onClick={onOpenWorkspaces}
-              className={`${actionClass} border-white/[0.08] bg-[var(--ob-canvas)] text-white hover:border-white/25`}
+              className={`${actionClass} border-[var(--ob-border)] bg-[var(--ob-canvas)] text-white hover:border-[var(--ob-border-strong)]`}
             >
               <FolderKanban size={15} className="shrink-0" />
               <span className="min-w-0 truncate leading-tight">Switch workspace</span>
@@ -252,7 +252,7 @@ function ProfilePanelContent({
           <Link
             to="/settings"
             onClick={() => api.close()}
-            className={`${actionClass} border-white/[0.08] bg-[var(--ob-canvas)] text-white hover:border-white/25`}
+            className={`${actionClass} border-[var(--ob-border)] bg-[var(--ob-canvas)] text-white hover:border-[var(--ob-border-strong)]`}
           >
             <Settings size={15} className="shrink-0" />
             <span className="min-w-0 truncate leading-tight">Settings</span>

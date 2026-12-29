@@ -49,7 +49,7 @@ function BannerColorField({
             const next = normalizeHexColor(event.target.value)
             if (next) onChange(next)
           }}
-          className="h-9 w-9 shrink-0 cursor-pointer rounded-lg border border-white/[0.12] bg-[var(--ob-surface)] p-1"
+          className="h-9 w-9 shrink-0 cursor-pointer rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] p-1"
           aria-label={`${label} color picker`}
         />
         <input
@@ -66,7 +66,7 @@ function BannerColorField({
           placeholder="#6366F1"
           spellCheck={false}
           autoCapitalize="none"
-          className="h-9 w-full min-w-0 rounded-lg border border-white/[0.12] bg-[var(--ob-surface)] px-2.5 font-mono text-xs font-semibold text-white outline-none transition-all placeholder:text-[var(--ob-text-strong)] focus:border-[#6366F1]"
+          className="h-9 w-full min-w-0 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 font-mono text-xs font-semibold text-white outline-none transition-all placeholder:text-[var(--ob-text-strong)] focus:border-[#6366F1]"
         />
       </div>
     </label>
@@ -99,7 +99,7 @@ export function ProfileBannerEditor({
   }
 
   return (
-    <div className="flex flex-col gap-3 rounded-2xl border border-white/[0.08] bg-[var(--ob-canvas)] p-3.5">
+    <div className="flex flex-col gap-3 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-3.5">
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="font-mono text-[10px] font-bold tracking-widest text-white uppercase">
@@ -112,7 +112,7 @@ export function ProfileBannerEditor({
         <button
           type="button"
           onClick={() => onChange(DEFAULT_PROFILE_BANNER)}
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-white/[0.1] bg-[var(--ob-surface)] px-2 py-1 text-[10px] font-bold text-white transition-colors hover:border-white/25 hover:text-white"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2 py-1 text-[10px] font-bold text-white transition-colors hover:border-[var(--ob-border-strong)] hover:text-white"
         >
           <RotateCcw size={11} />
           Reset
@@ -120,12 +120,12 @@ export function ProfileBannerEditor({
       </div>
 
       <div
-        className="h-20 w-full rounded-xl border border-white/[0.12]"
+        className="h-20 w-full rounded-xl border border-[var(--ob-border)]"
         style={{ background: bannerBackground(value) }}
         aria-hidden="true"
       />
 
-      <div className="grid grid-cols-2 gap-1 rounded-xl border border-white/[0.12] bg-[var(--ob-surface)] p-1">
+      <div className="grid grid-cols-2 gap-1 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-surface)] p-1">
         {(['split', 'solid'] as const).map((mode) => {
           const active = value.mode === mode
           return (
@@ -156,7 +156,7 @@ export function ProfileBannerEditor({
               aria-label={`${preset.name} banner`}
               onClick={() => onChange(preset.style)}
               className={`h-8 w-8 rounded-full border-2 transition-transform hover:scale-105 ${
-                active ? 'border-white' : 'border-white/10'
+                active ? 'border-white' : 'border-[var(--ob-border)]'
               }`}
               style={{ background: bannerBackground(preset.style) }}
             />
@@ -231,12 +231,12 @@ export function ProfileBannerEditor({
             placeholder="split(135deg, #6366F1, #4F46E5)"
             spellCheck={false}
             autoCapitalize="none"
-            className="h-9 w-full min-w-0 rounded-lg border border-white/[0.12] bg-[var(--ob-surface)] px-2.5 font-mono text-[11px] font-medium text-white outline-none transition-all placeholder:text-[var(--ob-text-strong)] focus:border-[#6366F1]"
+            className="h-9 w-full min-w-0 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-2.5 font-mono text-[11px] font-medium text-white outline-none transition-all placeholder:text-[var(--ob-text-strong)] focus:border-[#6366F1]"
           />
           <button
             type="button"
             onClick={applyCode}
-            className="h-9 shrink-0 rounded-lg border border-white/[0.12] bg-[var(--ob-surface)] px-3 text-[11px] font-bold text-white transition-colors hover:border-white/25 hover:text-white"
+            className="h-9 shrink-0 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] px-3 text-[11px] font-bold text-white transition-colors hover:border-[var(--ob-border-strong)] hover:text-white"
           >
             Apply
           </button>

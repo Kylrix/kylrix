@@ -606,7 +606,7 @@ function GoalDetailPage() {
             className={`flex h-8 w-8 items-center justify-center rounded-lg border transition-colors disabled:opacity-50 ${
               reminderEnabled
                 ? 'border-[var(--ob-primary)] bg-[var(--ob-primary)] text-[var(--ob-on-primary)]'
-                : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-white hover:border-white/35'
+                : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-white hover:border-[var(--ob-border-strong)]'
             }`}
           >
             {reminderEnabled ? <Bell size={14} /> : <BellOff size={14} />}
@@ -620,7 +620,7 @@ function GoalDetailPage() {
             className={`flex h-8 w-8 items-center justify-center rounded-lg border transition-colors disabled:opacity-50 ${
               isPublic
                 ? 'border-[var(--ob-primary)] bg-[var(--ob-primary)] text-[var(--ob-on-primary)]'
-                : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-white hover:border-white/35'
+                : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-white hover:border-[var(--ob-border-strong)]'
             }`}
           >
             {isPublic ? <GlobeLock size={14} /> : <Globe size={14} />}
@@ -633,7 +633,7 @@ function GoalDetailPage() {
             row={activeGoal}
             onDelete={remove}
             disabled={busy}
-            className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] text-white transition-colors hover:border-white/35 disabled:opacity-50"
+            className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] text-white transition-colors hover:border-[var(--ob-border-strong)] disabled:opacity-50"
           />
         </div>
       </div>

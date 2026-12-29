@@ -762,7 +762,7 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
                         <p className="truncate text-xs text-white">{field.options.join(' · ')}</p>
                       )}
                     </div>
-                    <span className="ob-depth-chip shrink-0 rounded-lg border border-white/15 bg-[var(--ob-canvas)] px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-white">
+                    <span className="ob-depth-chip shrink-0 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-white">
                       {field.type}
                     </span>
                   </SidebarCard>
@@ -772,8 +772,8 @@ export function FormDetailSidebar({ api, id }: { api: SidebarLayerApi; id: strin
           )}
 
           {tab === 'preview' && (
-            <div className="rounded-[26px] border border-white/10 bg-[var(--ob-canvas)] p-4">
-              <div className="ob-depth-card rounded-[22px] border border-white/20 bg-[var(--ob-surface)] p-4">
+            <div className="rounded-[26px] border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4">
+              <div className="ob-depth-card rounded-[22px] border border-[var(--ob-border)] bg-[var(--ob-surface)] p-4">
                 <h3 className="text-lg font-black text-white [font-family:var(--font-display)]">
                   {form.title || 'Untitled form'}
                 </h3>

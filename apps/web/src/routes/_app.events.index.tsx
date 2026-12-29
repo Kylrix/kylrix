@@ -258,7 +258,7 @@ function EventsPage() {
                     openDetail('event', event.id)
                   }
                 }}
-                className="ob-depth-card group flex h-full min-w-[260px] cursor-pointer flex-col overflow-hidden rounded-[28px] border border-white/[0.12] bg-[var(--ob-surface)] text-left transition-all duration-300 hover:-translate-y-0.5 hover:border-[#22C55E]/55 sm:min-w-[280px]"
+                className="ob-depth-card group flex h-full min-w-[260px] cursor-pointer flex-col overflow-hidden rounded-[28px] border border-[var(--ob-border)] bg-[var(--ob-surface)] text-left transition-all duration-300 hover:-translate-y-0.5 hover:border-[#22C55E]/55 sm:min-w-[280px]"
               >
                 <div className="relative aspect-[16/9] w-full shrink-0 overflow-hidden">
                   <div
@@ -267,7 +267,7 @@ function EventsPage() {
                     aria-hidden
                   />
 
-                  <div className="absolute left-3 top-3 flex min-w-[48px] flex-col items-center rounded-xl border border-white/5 bg-[var(--ob-badge-bg)] px-2.5 py-1.5">
+                  <div className="absolute left-3 top-3 flex min-w-[48px] flex-col items-center rounded-xl border border-[var(--ob-border)] bg-[var(--ob-badge-bg)] px-2.5 py-1.5">
                     <span className="mb-1 font-mono text-[10px] font-extrabold uppercase leading-none tracking-wider text-white">
                       {month}
                     </span>
@@ -321,7 +321,7 @@ function EventsPage() {
                     ) : null}
                   </div>
 
-                  <div className="mt-auto flex items-center justify-between border-t border-white/[0.08] pt-3">
+                  <div className="mt-auto flex items-center justify-between border-t border-[var(--ob-border)] pt-3">
                     <div className="flex items-center gap-1.5 text-white">
                       <Users size={14} />
                       <span className="text-xs font-semibold">No attendees</span>

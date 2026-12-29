@@ -56,7 +56,7 @@ export function HeroSection({ onGetStarted, mcpUri }: { onGetStarted: () => void
   }
 
   return (
-    <section className="relative isolate overflow-hidden border-b border-white/[0.12]">
+    <section className="relative isolate overflow-hidden border-b border-[var(--ob-border)]">
       <div aria-hidden="true" className="landing-hero-glow" />
       <div aria-hidden="true" className="landing-grid-overlay" />
 
@@ -132,7 +132,7 @@ export function HeroSection({ onGetStarted, mcpUri }: { onGetStarted: () => void
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="landing-card-emerald group relative flex min-w-0 flex-col justify-between gap-4 rounded-2xl border border-white/[0.14] bg-[#000000] p-4 text-left shadow-[inset_0_1px_0_rgba(255,255,255,0.07),0_24px_60px_-40px_rgba(16,185,129,0.7)] sm:p-5">
+            <div className="landing-card-emerald group relative flex min-w-0 flex-col justify-between gap-4 rounded-2xl border border-[var(--ob-border)] bg-[#000000] p-4 text-left shadow-[inset_0_1px_0_rgba(255,255,255,0.07),0_24px_60px_-40px_rgba(16,185,129,0.7)] sm:p-5">
               <div>
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-2 text-[13px] font-semibold text-white sm:text-sm">
@@ -156,7 +156,7 @@ export function HeroSection({ onGetStarted, mcpUri }: { onGetStarted: () => void
                   type="button"
                   onClick={() => void copy('mcp', mcpUri)}
                   aria-label="Copy instant MCP URI"
-                  className="landing-code-block flex min-h-[52px] w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-white/[0.14] px-3 py-2.5 text-left transition-colors hover:border-[#10B981]/50"
+                  className="landing-code-block flex min-h-[52px] w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-[var(--ob-border)] px-3 py-2.5 text-left transition-colors hover:border-[#10B981]/50"
                 >
                   <span className="min-w-0">
                     <span className="mb-0.5 block font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--landing-ink-muted)]">
@@ -166,7 +166,7 @@ export function HeroSection({ onGetStarted, mcpUri }: { onGetStarted: () => void
                       {mcpUri}
                     </code>
                   </span>
-                  <span className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-white/[0.12] bg-white/[0.04] px-2 py-1.5 text-[10px] font-medium text-[var(--landing-ink-body)] sm:px-2.5 sm:text-[11px]">
+                  <span className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[var(--ob-border)] bg-white/[0.04] px-2 py-1.5 text-[10px] font-medium text-[var(--landing-ink-body)] sm:px-2.5 sm:text-[11px]">
                     {copied === 'mcp' ? (
                       <>
                         <Check className="h-3.5 w-3.5 text-[var(--ob-tone-emerald)]" />
@@ -183,7 +183,7 @@ export function HeroSection({ onGetStarted, mcpUri }: { onGetStarted: () => void
               </div>
             </div>
 
-            <div className="landing-card group relative flex min-w-0 flex-col justify-between gap-4 rounded-2xl border border-white/[0.14] bg-[#000000] p-4 text-left shadow-[inset_0_1px_0_rgba(255,255,255,0.07),0_24px_60px_-40px_rgba(99,102,241,0.65)] sm:p-5">
+            <div className="landing-card group relative flex min-w-0 flex-col justify-between gap-4 rounded-2xl border border-[var(--ob-border)] bg-[#000000] p-4 text-left shadow-[inset_0_1px_0_rgba(255,255,255,0.07),0_24px_60px_-40px_rgba(99,102,241,0.65)] sm:p-5">
               <div>
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-2 text-[13px] font-semibold text-white sm:text-sm">
@@ -211,7 +211,7 @@ export function HeroSection({ onGetStarted, mcpUri }: { onGetStarted: () => void
                   type="button"
                   onClick={() => void copy('cli', CLI_SETUP_SNIPPET)}
                   aria-label="Copy CLI setup commands"
-                  className="landing-code-block block min-h-[52px] w-full cursor-pointer rounded-xl border border-white/[0.14] px-3 py-2.5 text-left transition-colors hover:border-[#6366F1]/50"
+                  className="landing-code-block block min-h-[52px] w-full cursor-pointer rounded-xl border border-[var(--ob-border)] px-3 py-2.5 text-left transition-colors hover:border-[#6366F1]/50"
                 >
                   <div className="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
                     <pre className="min-w-0 overflow-x-auto whitespace-pre-wrap break-all font-mono text-[11px] leading-6 text-white sm:text-xs">
@@ -221,7 +221,7 @@ export function HeroSection({ onGetStarted, mcpUri }: { onGetStarted: () => void
                       <span className="text-[var(--landing-ink-muted)]">$ </span>
                       <span>kylrix setup --agent</span>
                     </pre>
-                    <span className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-lg border border-white/[0.12] bg-white/[0.04] px-2 py-1.5 text-[10px] font-medium text-[var(--landing-ink-body)] sm:px-2.5 sm:text-[11px]">
+                    <span className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-lg border border-[var(--ob-border)] bg-white/[0.04] px-2 py-1.5 text-[10px] font-medium text-[var(--landing-ink-body)] sm:px-2.5 sm:text-[11px]">
                       {copied === 'cli' ? (
                         <>
                           <Check className="h-3.5 w-3.5 text-[var(--ob-tone-emerald)]" />
@@ -241,8 +241,8 @@ export function HeroSection({ onGetStarted, mcpUri }: { onGetStarted: () => void
           </div>
         </div>
 
-        <div className="landing-rise landing-rise-late landing-card mx-auto mt-10 max-w-5xl overflow-hidden rounded-3xl border border-white/[0.14] bg-[#000000] shadow-[0_40px_120px_-60px_rgba(99,102,241,0.55)] sm:mt-14 lg:mt-16">
-          <div className="flex items-center justify-between gap-3 border-b border-white/[0.12] bg-white/[0.02] px-4 py-3 text-[11px] sm:px-5 sm:text-xs">
+        <div className="landing-rise landing-rise-late landing-card mx-auto mt-10 max-w-5xl overflow-hidden rounded-3xl border border-[var(--ob-border)] bg-[#000000] shadow-[0_40px_120px_-60px_rgba(99,102,241,0.55)] sm:mt-14 lg:mt-16">
+          <div className="flex items-center justify-between gap-3 border-b border-[var(--ob-border)] bg-white/[0.02] px-4 py-3 text-[11px] sm:px-5 sm:text-xs">
             <span className="inline-flex shrink-0 items-center gap-2.5 font-mono font-semibold text-white">
               <span className="flex items-center gap-1.5" aria-hidden="true">
                 <span className="h-2 w-2 rounded-full bg-[#EF4444]/80" />
@@ -266,7 +266,7 @@ export function HeroSection({ onGetStarted, mcpUri }: { onGetStarted: () => void
                   <Globe className="h-3.5 w-3.5 text-[var(--ob-tone-emerald)]" />
                   Connect with hosted MCP
                 </p>
-                <div className="landing-code-block rounded-xl border border-white/[0.12] p-4">
+                <div className="landing-code-block rounded-xl border border-[var(--ob-border)] p-4">
                   <pre className="overflow-x-auto whitespace-pre-wrap break-all font-mono text-[11px] leading-7 text-[var(--landing-ink-body)] sm:text-[13px]">
                     <span className="text-[var(--landing-ink-muted)]">endpoint </span>
                     <span className="text-white">{mcpUri}</span>
@@ -279,7 +279,7 @@ export function HeroSection({ onGetStarted, mcpUri }: { onGetStarted: () => void
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.1] pt-4 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--ob-border)] pt-4 text-xs">
                 <span className="text-[var(--landing-ink-muted)]">No install required</span>
                 <span className="landing-chip rounded-full px-2.5 py-1 font-mono font-semibold text-white">
                   0 raw tokens
@@ -293,7 +293,7 @@ export function HeroSection({ onGetStarted, mcpUri }: { onGetStarted: () => void
                 <span className="font-mono text-[var(--landing-ink-body)]">Local SQLite + Sync</span>
               </div>
 
-              <div className="divide-y divide-white/[0.1] border-y border-white/[0.12]">
+              <div className="divide-y divide-white/[0.1] border-y border-[var(--ob-border)]">
                 {PREVIEW_ROWS.map((row) => (
                   <div
                     key={row.title}

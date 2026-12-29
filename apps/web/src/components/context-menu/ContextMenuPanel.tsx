@@ -61,7 +61,7 @@ export function ContextMenuPanel({
       onClick={(event) => event.stopPropagation()}
       onContextMenu={(event) => event.preventDefault()}
     >
-      <div className="flex shrink-0 flex-col gap-1 border-b border-white/5 pb-2">
+      <div className="flex shrink-0 flex-col gap-1 border-b border-[var(--ob-border)] pb-2">
         <div className="flex items-center justify-between">
           <p className="text-[10px] font-black uppercase tracking-[0.16em] text-white">
             Actions
@@ -69,7 +69,7 @@ export function ContextMenuPanel({
           <button
             type="button"
             onClick={onCloseAction}
-            className="cursor-pointer rounded-lg border border-transparent px-2 py-0.5 text-xs font-bold text-white transition-colors hover:border-white/20 hover:text-white"
+            className="cursor-pointer rounded-lg border border-transparent px-2 py-0.5 text-xs font-bold text-white transition-colors hover:border-[var(--ob-border-strong)] hover:text-white"
           >
             Close
           </button>
@@ -85,7 +85,7 @@ export function ContextMenuPanel({
         <button
           type="button"
           onClick={handleBack}
-          className="mb-0.5 flex w-full cursor-pointer items-center gap-2 rounded-xl border border-white/10 bg-[var(--ob-canvas)] px-3 py-2 text-left text-xs font-bold uppercase tracking-wider text-white transition-all hover:text-white"
+          className="mb-0.5 flex w-full cursor-pointer items-center gap-2 rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-2 text-left text-xs font-bold uppercase tracking-wider text-white transition-all hover:text-white"
         >
           <ChevronLeft size={15} />
           <span>Back</span>
@@ -104,12 +104,12 @@ export function ContextMenuPanel({
             className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border px-3 py-2.5 text-left text-xs font-semibold transition-all duration-150 sm:text-sm ${
               item.variant === 'destructive'
                 ? 'border-red-500/20 bg-red-500/10 text-white hover:bg-red-500/20'
-                : 'border-white/10 bg-[var(--ob-canvas)] text-white hover:border-[#6366F1] hover:text-white'
+                : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] text-white hover:border-[#6366F1] hover:text-white'
             }`}
           >
             <div className="flex min-w-0 flex-1 items-center gap-2.5">
               {item.icon && (
-                <div className="shrink-0 rounded-lg border border-white/10 bg-[var(--ob-surface)] p-1.5 text-white">
+                <div className="shrink-0 rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] p-1.5 text-white">
                   {item.icon}
                 </div>
               )}

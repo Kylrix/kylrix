@@ -640,7 +640,7 @@ export function AdminEmailPanel() {
                       onClick={() => setSelectedTemplateId(template.id)}
                       className={`w-full cursor-pointer rounded-lg border px-3 py-2.5 text-left transition-colors ${
                         selected
-                          ? 'border-[var(--ob-primary)] bg-[var(--ob-canvas)]'
+                          ? 'border-[var(--ob-primary)] bg-[var(--ob-surface-alt)]'
                           : 'border-transparent hover:border-[var(--ob-border)] hover:bg-[var(--ob-canvas)]'
                       }`}
                     >
