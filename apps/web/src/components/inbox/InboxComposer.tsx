@@ -333,7 +333,7 @@ export function InboxComposer({
         </div>
       )}
       <div
-        className={`flex items-end rounded-xl border border-white/10 bg-black transition-colors focus-within:border-[var(--ob-primary)] ${
+        className={`flex items-end rounded-xl border border-white/30 bg-black transition-colors focus-within:border-[var(--ob-primary)] ${
           disabled ? 'opacity-50' : ''
         }`}
       >
