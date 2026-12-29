@@ -263,6 +263,30 @@ function previewText(text: string | null | undefined): string {
   return text.replace(/\s+/g, ' ').trim()
 }
 
+function inboxLastMessageSeed(conversation: InboxConversation): LocalInboxMessage | null {
+  if (!conversation.lastMessageId || !conversation.lastMessageText) return null
+  const senderId = conversation.lastMessageSenderId ?? conversation.creatorId
+  const sender = conversation.participants.find((participant) => participant.id === senderId)
+  const createdAt = conversation.lastMessageAt ?? conversation.updatedAt
+  return {
+    id: conversation.lastMessageId,
+    conversationId: conversation.id,
+    channelId: null,
+    replyTo: null,
+    senderId,
+    senderKind: sender?.isAgent ? 'agent' : 'user',
+    senderName: sender?.name,
+    senderUsername: sender?.username ?? null,
+    senderImage: sender?.image ?? null,
+    content: conversation.lastMessageText,
+    type: 'text',
+    isEncrypted: conversation.lastMessageText.startsWith(MESSAGE_LOCK_PREFIX),
+    threadCount: 0,
+    createdAt,
+    updatedAt: createdAt,
+  }
+}
+
 function encryptionEligible(
   conversation: InboxConversation,
   viewerId: string,
@@ -1264,6 +1288,15 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
         selectedConversation.pendingDelete ||
         selectedConversation.localOnly),
   )
+  const prefetchConversationDetails = useCallback(
+    (conversation: InboxConversation) => {
+      if (!user?.id) return
+      const local = conversation as LocalInboxConversation
+      if (local.pendingAction || local.pendingDelete || local.localOnly) return
+      void hydrateInboxConversationDetails(conversation.id, user.id).catch(() => undefined)
+    },
+    [user?.id],
+  )
   useEffect(() => {
     if (!user?.id || !selectedConversationId || selectedConversationBlocked) return
     let cancelled = false
@@ -1369,12 +1402,23 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
           return false
         })
       : rows
-    return scoped.sort((a, b) => {
+    const ordered = scoped.sort((a, b) => {
       const at = a.createdAt
       const bt = b.createdAt
       if (at !== bt) return at < bt ? -1 : 1
       return a.id.localeCompare(b.id)
     })
+    if (ordered.length > 0) return ordered
+    const hasLastMessage = rows.some(
+      (message) => message.id === selectedConversation.lastMessageId,
+    )
+    if (hasLastMessage) return ordered
+    if (supportsChannels(selectedConversation) && activeChannel?.slug !== 'general') {
+      return ordered
+    }
+    const seed = inboxLastMessageSeed(selectedConversation)
+    if (!seed) return ordered
+    return [seed]
   }, [rawMessages, selectedConversation, activeChannel])
 
   const conversationMessagesById = useMemo(() => {
@@ -2370,6 +2414,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
       <button
         key={conversation.id}
         type="button"
+        onPointerDown={() => prefetchConversationDetails(conversation)}
         onClick={() => setSelectedId(conversation.id)}
         onContextMenu={(event) => openConversationMenu(event, conversation)}
         className={`flex w-full items-center gap-2.5 rounded-xl border px-2.5 py-2 text-left transition-colors ${
