@@ -3,7 +3,6 @@ import { Link } from '@tanstack/react-router'
 import {
   Check,
   Copy,
-  FolderKanban,
   LogOut,
   Settings,
   Sparkles,
@@ -32,11 +31,9 @@ const TIER_LABELS: Partial<Record<string, string>> = {
 function ProfilePanelContent({
   api,
   user,
-  onOpenWorkspaces,
 }: {
   api: SidebarLayerApi
   user: SessionUser | null
-  onOpenWorkspaces: () => void
 }) {
   const [profile, setProfile] = useState<{ displayName: string | null } | null>(null)
   const [billing, setBilling] = useState<BillingStatus | null>(null)
@@ -238,17 +235,6 @@ function ProfilePanelContent({
         </div>
 
         <div className="flex w-full min-w-0 flex-col gap-3 pt-0.5">
-          <div className="hidden md:block">
-            <button
-              type="button"
-              onClick={onOpenWorkspaces}
-              className={`${actionClass} border-[var(--ob-border)] bg-[var(--ob-canvas)] text-white hover:border-[var(--ob-border-strong)]`}
-            >
-              <FolderKanban size={15} className="shrink-0" />
-              <span className="min-w-0 truncate leading-tight">Switch workspace</span>
-            </button>
-          </div>
-
           <Link
             to="/settings"
             onClick={() => api.close()}
@@ -257,17 +243,6 @@ function ProfilePanelContent({
             <Settings size={15} className="shrink-0" />
             <span className="min-w-0 truncate leading-tight">Settings</span>
           </Link>
-
-          {!isPro && (
-            <Link
-              to="/pricing"
-              onClick={() => api.close()}
-              className={`${actionClass} min-h-[44px] border-[#6366F1]/22 bg-[var(--ob-canvas)] text-white hover:border-[#6366F1]/60`}
-            >
-              <Sparkles size={14} className="shrink-0" />
-              <span className="min-w-0 truncate leading-tight">Sync</span>
-            </Link>
-          )}
 
           <button
             type="button"
@@ -287,12 +262,10 @@ export function ProfilePanel({
   open,
   onClose,
   user,
-  onOpenWorkspaces,
 }: {
   open: boolean
   onClose: () => void
   user: SessionUser | null
-  onOpenWorkspaces: () => void
 }) {
   useSidebarPanel(open, {
     key: 'profile',
@@ -310,7 +283,6 @@ export function ProfilePanel({
           },
         }}
         user={user}
-        onOpenWorkspaces={onOpenWorkspaces}
       />
     ),
   })

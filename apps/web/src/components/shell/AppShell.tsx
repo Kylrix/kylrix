@@ -717,7 +717,6 @@ export function AppShell({
         open={panel === 'profile'}
         onClose={() => setPanel(null)}
         user={user}
-        onOpenWorkspaces={() => setPanel('workspaces')}
       />
       <WorkspacesPanel
         open={panel === 'workspaces'}
