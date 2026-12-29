@@ -1,16 +1,16 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { useRouter } from '@tanstack/react-router'
 import { Bot, Check, MoreVertical, Plus, Share2, X } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { useSidebarPanel } from '../sidebar/NativeSidebar'
 import { useLoginDrawer } from '../auth/LoginDrawerProvider'
 import {
-  createWorkspace,
   getWorkspaceInvite,
   listWorkspaceScopedInvites,
 } from '../../server/workspaces'
 import type { Workspace } from '../../server/workspaces'
 import { useWorkspace } from '../workspace/WorkspaceProvider'
+import { CreateWorkspaceSidebar } from '../workspace/CreateWorkspaceSidebar'
 
 function workspaceSubtitle(workspace: Workspace): string {
   const legacy = workspace.keyScheme === 'legacy'
@@ -34,11 +34,7 @@ function WorkspacesPanelContent({
 }) {
   const { workspaces, active, setActive } = useWorkspace()
   const router = useRouter()
-  const [creating, setCreating] = useState(false)
-  const [name, setName] = useState('')
-  const [busy, setBusy] = useState(false)
-  const busyRef = useRef(false)
-  const [error, setError] = useState<string | null>(null)
+  const [createOpen, setCreateOpen] = useState(false)
   const [shareError, setShareError] = useState<string | null>(null)
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const [sharedIds, setSharedIds] = useState<Set<string>>(() => new Set())
@@ -73,34 +69,6 @@ function WorkspacesPanelContent({
       }, 2000)
     } catch (caught) {
       setShareError(caught instanceof Error ? caught.message : 'Could not create invite link')
-    }
-  }
-
-  const submitCreate = async (event: React.FormEvent) => {
-    event.preventDefault()
-    const trimmed = name.trim()
-    if (!trimmed || busyRef.current) return
-    setError(null)
-    if (!signedIn) {
-      setCreating(false)
-      api.close()
-      onOpenLogin()
-      return
-    }
-    busyRef.current = true
-    setBusy(true)
-    try {
-      const { id } = await createWorkspace({ data: { name: trimmed } })
-      await router.invalidate()
-      setActive(id)
-      setName('')
-      setCreating(false)
-      api.close()
-    } catch {
-      setError('Workspaces need a connection. Try again when you are back online.')
-    } finally {
-      busyRef.current = false
-      setBusy(false)
     }
   }
 
@@ -217,48 +185,31 @@ function WorkspacesPanelContent({
       </div>
 
       <div className="shrink-0 border-t border-[var(--ob-border)] px-4 py-3">
-        {creating ? (
-          <form onSubmit={submitCreate} className="flex flex-col gap-2">
-            <input
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              placeholder="Workspace name"
-              autoFocus
-              maxLength={120}
-              className="h-10 w-full rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 text-sm text-white outline-none placeholder:text-[var(--ob-text-strong)] focus:border-[#6366F1]"
-            />
-            {error && <p className="text-[11px] text-white">{error}</p>}
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setCreating(false)}
-                className="rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-1.5 text-xs font-bold text-white hover:border-[var(--ob-border-strong)]"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={busy || !name.trim()}
-                className="rounded-lg bg-[var(--ob-inverse-bg)] px-3 py-1.5 text-xs font-black text-[var(--ob-inverse-fg)] transition-all hover:brightness-95 disabled:opacity-40"
-              >
-                {busy ? 'Creating...' : 'Create'}
-              </button>
-            </div>
-          </form>
-        ) : (
-          <button
-            type="button"
-            onClick={() => {
-              setCreating(true)
-              setError(null)
-            }}
-            className="flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-[var(--ob-inverse-bg)] text-xs font-black text-[var(--ob-inverse-fg)] transition-all hover:brightness-95"
-          >
-            <Plus size={14} />
-            New agent workspace
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={() => setCreateOpen(true)}
+          className="flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-[var(--ob-inverse-bg)] text-xs font-black text-[var(--ob-inverse-fg)] transition-all hover:brightness-95"
+        >
+          <Plus size={14} />
+          New agent workspace
+        </button>
       </div>
+
+      <CreateWorkspaceSidebar
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        signedIn={signedIn}
+        onOpenLogin={() => {
+          setCreateOpen(false)
+          api.close()
+          onOpenLogin()
+        }}
+        onCreated={(created) => {
+          setCreateOpen(false)
+          setActive(created.id)
+          api.close()
+        }}
+      />
     </div>
   )
 }

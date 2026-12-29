@@ -4,12 +4,12 @@ import { MoreVertical, Share2, X } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
 import { useSidebarPanel } from '../sidebar/NativeSidebar'
 import {
-  createWorkspace,
   getWorkspaceInvite,
   listWorkspaceScopedInvites,
 } from '../../server/workspaces'
 import type { Workspace } from '../../server/workspaces'
 import { useWorkspace } from '../workspace/WorkspaceProvider'
+import { CreateWorkspaceSidebar } from '../workspace/CreateWorkspaceSidebar'
 
 function workspaceSubtitle(workspace: Workspace): string {
   const legacy = workspace.keyScheme === 'legacy'
@@ -33,10 +33,7 @@ function EcosystemPanelContent({
 }) {
   const { workspaces, active, setActive } = useWorkspace()
   const router = useRouter()
-  const [creating, setCreating] = useState(false)
-  const [name, setName] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [createOpen, setCreateOpen] = useState(false)
   const [shareError, setShareError] = useState<string | null>(null)
   const [copiedId, setCopiedId] = useState<string | null>(null)
 
@@ -69,32 +66,6 @@ function EcosystemPanelContent({
       }, 2000)
     } catch (caught) {
       setShareError(caught instanceof Error ? caught.message : 'Could not create invite link')
-    }
-  }
-
-  const submitCreate = async (event: React.FormEvent) => {
-    event.preventDefault()
-    const trimmed = name.trim()
-    if (!trimmed || busy) return
-    setError(null)
-    if (!signedIn) {
-      setCreating(false)
-      api.close()
-      onOpenLogin()
-      return
-    }
-    setBusy(true)
-    try {
-      const { id } = await createWorkspace({ data: { name: trimmed } })
-      await router.invalidate()
-      setActive(id)
-      setName('')
-      setCreating(false)
-      api.close()
-    } catch {
-      setError('Workspaces need a connection. Try again when you are back online.')
-    } finally {
-      setBusy(false)
     }
   }
 
@@ -258,48 +229,12 @@ function EcosystemPanelContent({
               </span>
               <button
                 type="button"
-                onClick={() => {
-                  setCreating((value) => !value)
-                  setError(null)
-                }}
+                onClick={() => setCreateOpen(true)}
                 className="min-w-0 rounded-lg bg-[#6366F1]/10 px-2 py-0.5 text-[0.75rem] font-extrabold text-white transition-colors hover:bg-[#6366F1]/20"
               >
                 + New
               </button>
             </div>
-
-            {creating && (
-              <form
-                onSubmit={submitCreate}
-                className="mb-1 flex flex-col gap-2 rounded-[14px] border border-[var(--ob-border)] bg-[var(--ob-surface)] p-2.5"
-              >
-                <input
-                  value={name}
-                  onChange={(event) => setName(event.target.value)}
-                  placeholder="Workspace name"
-                  autoFocus
-                  maxLength={120}
-                  className="h-10 w-full rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 text-sm text-white outline-none placeholder:text-[var(--ob-text-strong)] focus:border-[#6366F1]"
-                />
-                {error && <p className="text-[11px] text-white">{error}</p>}
-                <div className="flex justify-end gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setCreating(false)}
-                    className="rounded-lg border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-3 py-1.5 text-xs font-bold text-white hover:border-[var(--ob-border-strong)]"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={busy || !name.trim()}
-                    className="rounded-lg bg-[var(--ob-inverse-bg)] px-3 py-1.5 text-xs font-black text-[var(--ob-inverse-fg)] transition-all hover:brightness-95 disabled:opacity-40"
-                  >
-                    {busy ? 'Creating...' : 'Create'}
-                  </button>
-                </div>
-              </form>
-            )}
 
             {active &&
               renderRow({
@@ -342,6 +277,22 @@ function EcosystemPanelContent({
           </div>
         </div>
       </div>
+
+      <CreateWorkspaceSidebar
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        signedIn={signedIn}
+        onOpenLogin={() => {
+          setCreateOpen(false)
+          api.close()
+          onOpenLogin()
+        }}
+        onCreated={(created) => {
+          setCreateOpen(false)
+          setActive(created.id)
+          api.close()
+        }}
+      />
     </div>
   )
 }
