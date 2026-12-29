@@ -518,7 +518,6 @@ function VaultPage() {
             kind="vault"
             open={creating}
             onClose={() => setCreating(false)}
-            onSaved={() => setCreating(false)}
           />
 
           {scoped.length === 0 ? (
@@ -602,7 +601,7 @@ function VaultPage() {
                     isEnv
                       ? customCount > 0
                         ? `${customCount} variable${customCount === 1 ? '' : 's'}`
-                        : 'Environment bundle'
+                        : 'Environment variables'
                       : rawUsername && looksEncrypted(rawUsername)
                         ? '••••••••'
                         : rawUsername || vaultTypeLabel(item)

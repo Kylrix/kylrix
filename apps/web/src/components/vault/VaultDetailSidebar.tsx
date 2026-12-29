@@ -11,21 +11,27 @@ import {
   GlobeLock,
   Lock,
   Pencil,
-  Plus,
   ShieldCheck,
-  X,
 } from 'lucide-react'
 import type { SidebarLayerApi } from '../sidebar/NativeSidebar'
-import { MarkdownEditor } from '../markdown/MarkdownEditor'
 import { MarkdownContent } from '../markdown/MarkdownContent'
 import {
-  SIDEBAR_INPUT,
   SidebarFrame,
   SidebarIconAction,
-  SidebarLabel,
   SidebarTitleField,
 } from '../sidebar/SidebarChrome'
 import { useVaultSession } from './vault-session-context'
+import {
+  VaultSecretFields,
+  VaultTypePicker,
+  VAULT_TYPE_CONFIG,
+  resolveVaultTypeKey,
+} from './VaultSecretFields'
+import type {
+  VaultSecretFieldPatch,
+  VaultSecretFieldValues,
+  VaultType,
+} from './VaultSecretFields'
 import { listCacheSync } from '../../lib/offline/store'
 import {
   LOCAL_FIRST_TTL_MS,
@@ -71,23 +77,13 @@ import { useShareSidebar } from '../share/ShareSidebarProvider'
 type VaultView = VaultSecretRow & {
   localOnly?: boolean
   pendingKind?: 'create' | 'update' | 'delete'
+  pendingType?: string | null
   pendingMetadata?: string | null
 }
 
-type DraftCustomField = { id: string; label: string; value: string }
-
-type VaultDraft = {
+type VaultDraft = VaultSecretFieldValues & {
+  type: VaultType
   name: string
-  username: string
-  password: string
-  url: string
-  notes: string
-  cardNumber: string
-  cardholderName: string
-  cardExpiry: string
-  cardCVV: string
-  cardPIN: string
-  customFields: DraftCustomField[]
 }
 
 function FieldRow({
@@ -146,8 +142,12 @@ function FieldRow({
   )
 }
 
-function draftFrom(fields: UnsealedVaultItem | null): VaultDraft {
+function draftFrom(
+  fields: UnsealedVaultItem | null,
+  typeValue?: string | null,
+): VaultDraft {
   return {
+    type: resolveVaultTypeKey(typeValue),
     name: fields?.name ?? '',
     username: fields?.username ?? '',
     password: fields?.password ?? '',
@@ -290,7 +290,7 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
   }, [row, mek, resolveScopeKey])
 
   const startEdit = () => {
-    const initial = draftFrom(fields)
+    const initial = draftFrom(fields, row?.pendingType || row?.itemType || row?.type)
     editInitialSnapshotRef.current = JSON.stringify(initial)
     editDirtyRef.current = false
     setEditSaved(true)
@@ -299,27 +299,19 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
     setEditing(true)
   }
 
-  const addCustomField = () => {
+  const selectDraftType = (next: VaultType) => {
     setDraft((current) => ({
       ...current,
-      customFields: [...current.customFields, { id: ulid(), label: '', value: '' }],
+      type: next,
+      customFields:
+        next === 'env' && current.customFields.length === 0
+          ? [{ id: ulid(), label: '', value: '' }]
+          : current.customFields,
     }))
   }
 
-  const updateCustomField = (fieldId: string, patch: Partial<DraftCustomField>) => {
-    setDraft((current) => ({
-      ...current,
-      customFields: current.customFields.map((field) =>
-        field.id === fieldId ? { ...field, ...patch } : field,
-      ),
-    }))
-  }
-
-  const removeCustomField = (fieldId: string) => {
-    setDraft((current) => ({
-      ...current,
-      customFields: current.customFields.filter((field) => field.id !== fieldId),
-    }))
+  const updateDraftFields = (patch: VaultSecretFieldPatch) => {
+    setDraft((current) => ({ ...current, ...patch }))
   }
 
   const persistEdit = async (typing = true, finish = false) => {
@@ -342,22 +334,32 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
         .map((field) => ({ id: field.id, label: field.label.trim(), value: field.value }))
         .filter((field) => field.label || field.value.trim())
       const customJson = customPayload.length > 0 ? JSON.stringify(customPayload) : ''
+      const typeKey = resolveVaultTypeKey(currentDraft.type)
+      const credentialType = typeKey === 'login' || typeKey === 'password' || typeKey === 'api_key'
+      const username = typeKey === 'login' || typeKey === 'api_key' ? currentDraft.username : ''
+      const password = credentialType ? currentDraft.password : ''
+      const url = typeKey === 'login' || typeKey === 'api_key' ? currentDraft.url : ''
+      const cardNumber = typeKey === 'card' ? currentDraft.cardNumber : ''
+      const cardholderName = typeKey === 'card' ? currentDraft.cardholderName : ''
+      const cardExpiry = typeKey === 'card' ? currentDraft.cardExpiry : ''
+      const cardCVV = typeKey === 'card' ? currentDraft.cardCVV : ''
+      const cardPIN = typeKey === 'card' ? currentDraft.cardPIN : ''
       const meta = parseWorkspaceObjectKeyMeta(row.pendingMetadata ?? row.metadata)
       const resolved = await resolveScopeKey(meta?.workspaceId ?? row.workspaceId ?? null)
       const aads = workspaceObjectAadsForKey(resolved, row.id, 2)
       const { encryptedFields, wrappedDek } = await sealFields(
         {
           name: currentDraft.name,
-          username: currentDraft.username,
-          password: currentDraft.password,
-          url: currentDraft.url,
+          username,
+          password,
+          url,
           notes: currentDraft.notes,
           customFields: customJson,
-          cardNumber: currentDraft.cardNumber,
-          cardholderName: currentDraft.cardholderName,
-          cardExpiry: currentDraft.cardExpiry,
-          cardCVV: currentDraft.cardCVV,
-          cardPIN: currentDraft.cardPIN,
+          cardNumber,
+          cardholderName,
+          cardExpiry,
+          cardCVV,
+          cardPIN,
         },
         VAULT_ENCRYPTED_FIELDS,
         resolved.key,
@@ -380,12 +382,15 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
       const nextName = encryptedFields.name ?? currentDraft.name.trim()
       const baseMeta = row.pendingMetadata ?? row.metadata
       const pendingMetadata = mergeMetadataJson(baseMeta, {
-        itemType: row.itemType || row.type || 'login',
+        itemType: typeKey,
         dek: wrappedDek,
         ...workspaceKeyMetadataPatch(resolved),
       })
       const pending = buildPendingVaultUpdate(row, {
         name: nextName,
+        type: typeKey,
+        itemType: typeKey,
+        pendingType: typeKey,
         ...encryptedFieldsPayload,
         dek: wrappedDek,
         pendingMetadata,
@@ -396,16 +401,16 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
       setRow(pending)
       setFields({
         name: currentDraft.name,
-        username: currentDraft.username,
-        password: currentDraft.password,
-        url: currentDraft.url,
+        username,
+        password,
+        url,
         notes: currentDraft.notes,
         customFields: customJson || null,
-        cardNumber: currentDraft.cardNumber,
-        cardholderName: currentDraft.cardholderName,
-        cardExpiry: currentDraft.cardExpiry,
-        cardCVV: currentDraft.cardCVV,
-        cardPIN: currentDraft.cardPIN,
+        cardNumber,
+        cardholderName,
+        cardExpiry,
+        cardCVV,
+        cardPIN,
       })
       editInitialSnapshotRef.current = JSON.stringify(currentDraft)
       editDirtyRef.current = false
@@ -511,7 +516,10 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
         aads?.dataAad,
         aads?.dekAad,
       )
-      const restored = draftFrom(unsealed)
+      const restored = draftFrom(
+        unsealed,
+        next.pendingType || next.itemType || next.type,
+      )
       setDraft(restored)
       editInitialSnapshotRef.current = JSON.stringify(restored)
     } catch {
@@ -712,9 +720,10 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
     fields?.customFields && !looksEncrypted(fields.customFields)
       ? customFieldPairs(fields.customFields)
       : []
+  const rowTypeKey = resolveVaultTypeKey(row.pendingType || row.itemType || row.type)
+  const typeConfig = VAULT_TYPE_CONFIG[rowTypeKey]
   const isEnvItem =
-    (row.itemType || row.type || '').toLowerCase() === 'env' ||
-    Boolean((row as { isEnv?: boolean | null }).isEnv)
+    rowTypeKey === 'env' || Boolean((row as { isEnv?: boolean | null }).isEnv)
   const namesOnlyText = pairs.map((pair) => `${pair.label}=`).join('\n')
   const hasPreviewFields = Boolean(
     (preview &&
@@ -723,18 +732,12 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
         preview.url ||
         preview.cardNumber ||
         preview.cardholderName ||
+        preview.cardExpiry ||
+        preview.cardCVV ||
+        preview.cardPIN ||
         preview.notes)) ||
       pairs.length > 0,
   )
-  const isCard = Boolean(
-    (row.itemType || row.type) === 'card' ||
-      preview?.cardNumber ||
-      preview?.cardholderName ||
-      preview?.cardExpiry ||
-      preview?.cardCVV ||
-      preview?.cardPIN,
-  )
-
   if (editing) {
     return (
       <SidebarFrame
@@ -742,7 +745,7 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
         icon={<Lock size={15} />}
         accent="#10B981"
         title={`Edit ${title}`}
-        subtitle={vaultTypeLabel(row)}
+        subtitle={vaultTypeLabel({ itemType: draft.type })}
         onBack={finishEdit}
         onClose={() => api.close()}
         headerActions={
@@ -768,144 +771,19 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
         >
           <SidebarTitleField
             value={draft.name}
-            onChange={(next) => setDraft({ ...draft, name: next })}
+            onChange={(next) =>
+              setDraft((current) => ({ ...current, name: next }))
+            }
             maxLength={200}
             placeholder="Item name"
             label="Item name"
           />
-          <div className="grid gap-3 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4 sm:grid-cols-2">
-            <label className="flex flex-col gap-1.5">
-              <SidebarLabel>Username or email</SidebarLabel>
-              <input
-                value={draft.username}
-                onChange={(event) => setDraft({ ...draft, username: event.target.value })}
-                className={SIDEBAR_INPUT}
-                autoComplete="off"
-              />
-            </label>
-            <label className="flex flex-col gap-1.5">
-              <SidebarLabel>Password or secret</SidebarLabel>
-              <input
-                value={draft.password}
-                onChange={(event) => setDraft({ ...draft, password: event.target.value })}
-                className={SIDEBAR_INPUT}
-                autoComplete="new-password"
-              />
-            </label>
-            <label className="flex flex-col gap-1.5 sm:col-span-2">
-              <SidebarLabel>Link</SidebarLabel>
-              <input
-                value={draft.url}
-                onChange={(event) => setDraft({ ...draft, url: event.target.value })}
-                className={SIDEBAR_INPUT}
-              />
-            </label>
-          </div>
-          {isCard && (
-            <div className="grid gap-3 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4 sm:grid-cols-2">
-              <label className="flex flex-col gap-1.5 sm:col-span-2">
-                <SidebarLabel>Card number</SidebarLabel>
-                <input
-                  value={draft.cardNumber}
-                  onChange={(event) => setDraft({ ...draft, cardNumber: event.target.value })}
-                  className={SIDEBAR_INPUT}
-                />
-              </label>
-              <label className="flex flex-col gap-1.5">
-                <SidebarLabel>Cardholder</SidebarLabel>
-                <input
-                  value={draft.cardholderName}
-                  onChange={(event) =>
-                    setDraft({ ...draft, cardholderName: event.target.value })
-                  }
-                  className={SIDEBAR_INPUT}
-                />
-              </label>
-              <label className="flex flex-col gap-1.5">
-                <SidebarLabel>Expiry</SidebarLabel>
-                <input
-                  value={draft.cardExpiry}
-                  onChange={(event) => setDraft({ ...draft, cardExpiry: event.target.value })}
-                  className={SIDEBAR_INPUT}
-                />
-              </label>
-              <label className="flex flex-col gap-1.5">
-                <SidebarLabel>CVV</SidebarLabel>
-                <input
-                  value={draft.cardCVV}
-                  onChange={(event) => setDraft({ ...draft, cardCVV: event.target.value })}
-                  className={SIDEBAR_INPUT}
-                />
-              </label>
-              <label className="flex flex-col gap-1.5">
-                <SidebarLabel>PIN</SidebarLabel>
-                <input
-                  value={draft.cardPIN}
-                  onChange={(event) => setDraft({ ...draft, cardPIN: event.target.value })}
-                  className={SIDEBAR_INPUT}
-                />
-              </label>
-            </div>
-          )}
-          <div className="flex flex-col gap-2 rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-4">
-            <div className="flex items-center justify-between">
-              <SidebarLabel>Custom fields</SidebarLabel>
-              <button
-                type="button"
-                onClick={addCustomField}
-                className="flex items-center gap-1 font-mono text-[10px] font-bold tracking-wider text-white uppercase transition-colors hover:text-white"
-              >
-                <Plus size={12} />
-                <span>Add</span>
-              </button>
-            </div>
-            {draft.customFields.length > 0 ? (
-              <div className="flex flex-col gap-2">
-                {draft.customFields.map((field) => (
-                  <div key={field.id} className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                    <input
-                      value={field.label}
-                      onChange={(event) =>
-                        updateCustomField(field.id, { label: event.target.value })
-                      }
-                      placeholder="Label"
-                      className={`${SIDEBAR_INPUT} min-w-0 flex-1 font-mono text-xs`}
-                    />
-                    <input
-                      value={field.value}
-                      onChange={(event) =>
-                        updateCustomField(field.id, { value: event.target.value })
-                      }
-                      placeholder="Value"
-                      className={`${SIDEBAR_INPUT} min-w-0 flex-1 text-xs`}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => removeCustomField(field.id)}
-                      aria-label="Remove custom field"
-                      className="flex h-9 w-9 shrink-0 items-center justify-center self-end rounded-lg border border-[var(--ob-border)] bg-[var(--ob-surface)] text-white hover:border-[var(--ob-border-strong)] sm:self-auto"
-                    >
-                      <X size={13} />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="text-xs text-white">
-                Add extra fields for recovery codes, API keys, or anything else.
-              </p>
-            )}
-          </div>
-          <label className="flex flex-col gap-1.5">
-            <SidebarLabel>Notes</SidebarLabel>
-            <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-4 py-2 transition-colors focus-within:border-[#10B981]/40">
-              <MarkdownEditor
-                value={draft.notes}
-                onChange={(next) => setDraft({ ...draft, notes: next })}
-                minHeight={100}
-              />
-            </div>
-          </label>
+          <VaultTypePicker value={draft.type} onChange={selectDraftType} />
+          <VaultSecretFields
+            type={draft.type}
+            value={draft}
+            onChange={updateDraftFields}
+          />
           {error && (
             <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-white">
               {error}
@@ -923,7 +801,7 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
       accent="#10B981"
       title={title}
       titleAccessory={<SyncStatusDot kind="vault" id={row.id} />}
-      subtitle={vaultTypeLabel(row)}
+      subtitle={vaultTypeLabel({ itemType: rowTypeKey })}
       onClose={() => api.close()}
       headerActions={
         <>
@@ -970,9 +848,25 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
             No readable fields were found for this item.
           </div>
         )}
-        {preview?.username && <FieldRow label="Username" value={preview.username} />}
-        {preview?.password && <FieldRow label="Password" value={preview.password} secret />}
-        {preview?.url && <FieldRow label="Link" value={preview.url} />}
+        {preview?.username && (
+          <FieldRow
+            label={typeConfig.credential?.username?.label ?? 'Username'}
+            value={preview.username}
+          />
+        )}
+        {preview?.password && (
+          <FieldRow
+            label={typeConfig.credential?.secret.label ?? 'Password'}
+            value={preview.password}
+            secret
+          />
+        )}
+        {preview?.url && (
+          <FieldRow
+            label={typeConfig.credential?.url?.label ?? 'Link'}
+            value={preview.url}
+          />
+        )}
         {preview?.cardNumber && (
           <FieldRow label="Card number" value={preview.cardNumber} secret />
         )}
@@ -1013,7 +907,7 @@ export function VaultDetailSidebar({ api, id }: { api: SidebarLayerApi; id: stri
         {preview?.notes && (
           <div className="rounded-2xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] px-4 py-3">
             <p className="font-mono text-[10px] font-bold tracking-widest text-white uppercase">
-              Notes
+              {typeConfig.notes.label}
             </p>
             <MarkdownContent content={preview.notes} className="mt-0.5 text-sm" />
           </div>

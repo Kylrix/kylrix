@@ -4,7 +4,7 @@ const TYPE_LABELS: Record<string, string> = {
   card: 'Card',
   note: 'Secure note',
   api_key: 'API key',
-  env: 'Environment bundle',
+  env: 'Environment variables',
   identity: 'Identity',
   secret: 'Secret',
 }
