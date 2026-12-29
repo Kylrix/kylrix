@@ -101,8 +101,8 @@ function EcosystemPanelContent({
   const rowClass = (isActive: boolean) =>
     `flex w-full min-w-0 cursor-pointer items-center justify-between gap-2 rounded-[14px] border px-3 py-2.5 text-left transition-colors ${
       isActive
-        ? 'border-[#6366F1]/30 bg-[#6366F1]/[0.12] '
-        : 'border-white/[0.04] bg-[var(--ob-surface)] hover:border-white/20'
+        ? 'border-[var(--ob-primary)] bg-[#6366F1]/[0.12] '
+        : 'border-[var(--ob-border)] bg-[var(--ob-surface)] hover:border-[var(--ob-border-strong)]'
     }`
 
   const actionClass =

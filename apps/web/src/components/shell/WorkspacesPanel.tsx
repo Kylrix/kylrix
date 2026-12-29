@@ -113,8 +113,8 @@ function WorkspacesPanelContent({
         key={workspace.id}
         className={`rounded-xl border p-3 transition-colors ${
           isActive
-            ? 'border-[#F59E0B]/40 bg-[var(--ob-canvas)]'
-            : 'border-white/[0.06] bg-[var(--ob-canvas)] hover:border-white/[0.14]'
+            ? 'border-[var(--ob-primary)] bg-[var(--ob-canvas)]'
+            : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] hover:border-[var(--ob-border-strong)]'
         }`}
       >
         <button

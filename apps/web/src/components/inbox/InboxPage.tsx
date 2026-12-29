@@ -2548,7 +2548,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
         onContextMenu={(event) => openConversationMenu(event, conversation)}
         className={`flex w-full items-center gap-2.5 rounded-xl border px-2.5 py-2 text-left transition-colors ${
           isSelected
-            ? 'border-white/50 bg-[var(--ob-surface)]'
+            ? 'border-[var(--ob-primary)] bg-[var(--ob-surface)]'
             : 'border-white/25 bg-[var(--ob-surface)] hover:border-white/45'
         }`}
       >

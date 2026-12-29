@@ -323,7 +323,7 @@ export function SidebarIconAction({
         danger
           ? 'border-red-500/30 bg-red-500/15 text-white hover:bg-red-500/25'
           : active
-            ? 'border-[#6366F1]/50 bg-[#6366F1]/20 text-white'
+            ? 'border-[var(--ob-primary)] bg-[#6366F1]/20 text-white'
             : 'border-[var(--ob-border)] bg-[var(--ob-surface)] text-white hover:border-[var(--ob-border-strong)]'
       }`}
     >

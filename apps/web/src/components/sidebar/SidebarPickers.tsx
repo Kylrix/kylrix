@@ -110,7 +110,7 @@ export function ChoicePickerLayer({
                   onClick={() => api.close(option.value)}
                   className={`flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors ${
                     active
-                      ? 'border-[var(--ob-border-strong)] bg-[var(--ob-canvas)] text-white'
+                      ? 'border-[var(--ob-primary)] bg-[var(--ob-canvas)] text-white'
                       : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] text-white hover:border-[var(--ob-border-strong)] hover:text-white'
                   }`}
                 >
@@ -372,7 +372,7 @@ export function DatePickerLayer({
               onClick={() => pickDate(option.value)}
               className={`rounded-full border px-2.5 py-1 text-[11px] font-bold transition-colors ${
                 draft === option.value
-                  ? 'border-[var(--ob-border-strong)] bg-[var(--ob-canvas)] text-white'
+                  ? 'border-[var(--ob-primary)] bg-[var(--ob-canvas)] text-white'
                   : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] text-white hover:border-[var(--ob-border-strong)] hover:text-white'
               }`}
             >

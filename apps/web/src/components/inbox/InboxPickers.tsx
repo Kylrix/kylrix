@@ -87,7 +87,7 @@ function IdentityChoice({
       onClick={onClick}
       className={`flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors ${
         active
-          ? 'border-[var(--ob-border-strong)] bg-[var(--ob-canvas)]'
+          ? 'border-[var(--ob-primary)] bg-[var(--ob-canvas)]'
           : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] hover:border-[var(--ob-border-strong)]'
       }`}
     >
@@ -342,7 +342,7 @@ function InboxChannelsPickerContent({
                 key={channel.id}
                 className={`flex items-center gap-1 rounded-xl border px-1.5 py-1.5 ${
                   isActive
-                    ? 'border-[var(--ob-border-strong)] bg-[var(--ob-canvas)]'
+                    ? 'border-[var(--ob-primary)] bg-[var(--ob-canvas)]'
                     : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] hover:border-[var(--ob-border-strong)]'
                 }`}
               >

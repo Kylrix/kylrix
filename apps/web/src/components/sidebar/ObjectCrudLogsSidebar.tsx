@@ -385,7 +385,7 @@ export function ObjectCrudLogsSidebar({
             aria-pressed={activeKind === 'crud'}
             className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[11px] font-extrabold transition-colors ${
               activeKind === 'crud'
-                ? 'border-[#6366F1] bg-[#6366F1] text-white'
+                ? 'border-[var(--ob-primary)] bg-[var(--ob-primary)] text-white'
                 : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] text-white hover:border-[var(--ob-border-strong)]'
             }`}
           >
@@ -398,7 +398,7 @@ export function ObjectCrudLogsSidebar({
             aria-pressed={activeKind === 'sidekick'}
             className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[11px] font-extrabold transition-colors ${
               activeKind === 'sidekick'
-                ? 'border-[#6366F1] bg-[#6366F1] text-white'
+                ? 'border-[var(--ob-primary)] bg-[var(--ob-primary)] text-white'
                 : 'border-[var(--ob-border)] bg-[var(--ob-canvas)] text-white hover:border-[var(--ob-border-strong)]'
             }`}
           >
