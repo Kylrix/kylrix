@@ -263,6 +263,89 @@ function previewText(text: string | null | undefined): string {
   return text.replace(/\s+/g, ' ').trim()
 }
 
+const inboxDecryptedCache = new WeakMap<Uint8Array<ArrayBuffer>, Map<string, string>>()
+
+function inboxDecryptedCacheKey(aad: string, content: string): string {
+  return `${aad}\u0000${content}`
+}
+
+function readCachedInboxDecryption(
+  mek: Uint8Array<ArrayBuffer>,
+  aad: string,
+  content: string,
+): string | null {
+  return inboxDecryptedCache.get(mek)?.get(inboxDecryptedCacheKey(aad, content)) ?? null
+}
+
+function writeCachedInboxDecryption(
+  mek: Uint8Array<ArrayBuffer>,
+  aad: string,
+  content: string,
+  text: string,
+): void {
+  let entries = inboxDecryptedCache.get(mek)
+  if (!entries) {
+    entries = new Map<string, string>()
+    inboxDecryptedCache.set(mek, entries)
+  }
+  if (entries.size >= 4000) {
+    const oldest = entries.keys().next().value
+    if (oldest !== undefined) entries.delete(oldest)
+  }
+  entries.set(inboxDecryptedCacheKey(aad, content), text)
+}
+
+function useInboxDecryptedText(
+  content: string,
+  isEncrypted: boolean,
+  aad: string,
+  mek: Uint8Array<ArrayBuffer> | null,
+  unlocking = false,
+): { text: string | null; pending: boolean } {
+  const key = inboxDecryptedCacheKey(aad, content)
+  const readSync = (): string | null => {
+    if (!isEncrypted) return content
+    if (!mek) return null
+    return readCachedInboxDecryption(mek, aad, content)
+  }
+  const [state, setState] = useState<{ key: string; text: string | null }>(() => ({
+    key,
+    text: readSync(),
+  }))
+  const text = state.key === key ? state.text : readSync()
+  const pending = isEncrypted && text === null && (Boolean(mek) || unlocking)
+  useEffect(() => {
+    if (!isEncrypted) {
+      setState({ key, text: content })
+      return
+    }
+    if (!mek) {
+      setState({ key, text: null })
+      return
+    }
+    const cached = readCachedInboxDecryption(mek, aad, content)
+    if (cached !== null) {
+      setState({ key, text: cached })
+      return
+    }
+    let cancelled = false
+    setState({ key, text: null })
+    void decryptInboxContent(content, mek, aad).then((decoded) => {
+      if (cancelled) return
+      if (decoded === null) {
+        setState({ key, text: 'Encrypted message' })
+        return
+      }
+      writeCachedInboxDecryption(mek, aad, content, decoded)
+      setState({ key, text: decoded })
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [key, content, isEncrypted, aad, mek])
+  return { text, pending }
+}
+
 function inboxLastMessageSeed(conversation: InboxConversation): LocalInboxMessage | null {
   if (!conversation.lastMessageId || !conversation.lastMessageText) return null
   const senderId = conversation.lastMessageSenderId ?? conversation.creatorId
@@ -285,6 +368,30 @@ function inboxLastMessageSeed(conversation: InboxConversation): LocalInboxMessag
     createdAt,
     updatedAt: createdAt,
   }
+}
+
+function InboxConversationPreview({
+  conversation,
+  mek,
+  unlocking,
+}: {
+  conversation: InboxConversation
+  mek: Uint8Array<ArrayBuffer> | null
+  unlocking: boolean
+}) {
+  const raw = conversation.lastMessageText ?? ''
+  const encrypted = raw.startsWith(MESSAGE_LOCK_PREFIX)
+  const { text, pending } = useInboxDecryptedText(
+    raw,
+    encrypted,
+    `kylrix-inbox:${conversation.id}`,
+    mek,
+    unlocking,
+  )
+  if (!raw) return <>No messages yet</>
+  if (pending) return <>Decrypting…</>
+  if (text === null) return <>Encrypted message</>
+  return <>{previewText(text)}</>
 }
 
 function encryptionEligible(
@@ -312,6 +419,7 @@ type MessageBodyProps = {
   isEncrypted: boolean
   aad: string
   mek: Uint8Array<ArrayBuffer> | null
+  unlocking?: boolean
   viewer?: MentionViewer | null
   senderId?: string | null
   channels?: InboxChannel[]
@@ -675,6 +783,7 @@ function MessageBody({
   isEncrypted,
   aad,
   mek,
+  unlocking = false,
   viewer,
   senderId,
   channels = [],
@@ -682,28 +791,14 @@ function MessageBody({
   onOpenChannel,
   onOpenThread,
 }: MessageBodyProps) {
-  const [text, setText] = useState(content)
-  useEffect(() => {
-    if (!isEncrypted) {
-      setText(content)
-      return
-    }
-    let cancelled = false
-    if (!mek) {
-      setText('Encrypted message')
-      return
-    }
-    void decryptInboxContent(content, mek, aad).then((decoded) => {
-      if (cancelled) return
-      setText(decoded ?? 'Encrypted message')
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [content, isEncrypted, aad, mek])
+  const { text, pending } = useInboxDecryptedText(content, isEncrypted, aad, mek, unlocking)
   return (
     <span className="whitespace-pre-wrap break-words text-[13px] leading-relaxed text-white">
-      {renderMessageText(text, channels, threads, onOpenChannel, onOpenThread, viewer, senderId)}
+      {text !== null
+        ? renderMessageText(text, channels, threads, onOpenChannel, onOpenThread, viewer, senderId)
+        : pending
+          ? 'Decrypting…'
+          : 'Encrypted message'}
     </span>
   )
 }
@@ -965,13 +1060,39 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
   const shell = useShellSession()
   const user = shell.user
   const { active, defaultWorkspaceName } = useWorkspace()
-  const { mek } = useVaultSession()
+  const { mek, ensureVaultReadyForUse } = useVaultSession()
   const { openMenu } = useContextMenu()
   const { rows: rawConversations } = useLocalRows<LocalInboxConversation>('inbox')
   const { rows: rawMessages } = useLocalRows<LocalInboxMessage>('inbox_message')
   const { rows: rawChannels } = useLocalRows<LocalInboxChannel>('inbox_channel')
   const { rows: rawThreads } = useLocalRows<LocalInboxThread>('inbox_thread')
   const { rows: rawThreadMessages } = useLocalRows<LocalInboxThreadMessage>('inbox_thread_message')
+  const hasEncryptedInboxContent = useMemo(
+    () =>
+      rawConversations.some((row) => row.lastMessageText?.startsWith(MESSAGE_LOCK_PREFIX)) ||
+      rawMessages.some((row) => row.isEncrypted) ||
+      rawThreadMessages.some((row) => row.isEncrypted),
+    [rawConversations, rawMessages, rawThreadMessages],
+  )
+  const [vaultResolving, setVaultResolving] = useState(
+    () => Boolean(user?.id) && !mek && hasEncryptedInboxContent,
+  )
+  useEffect(() => {
+    if (!user?.id || mek || !hasEncryptedInboxContent) {
+      if (mek) setVaultResolving(false)
+      return
+    }
+    let cancelled = false
+    setVaultResolving(true)
+    void ensureVaultReadyForUse()
+      .catch(() => null)
+      .finally(() => {
+        if (!cancelled) setVaultResolving(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [user?.id, mek, hasEncryptedInboxContent, ensureVaultReadyForUse])
   const navigate = useNavigate()
   const router = useRouter()
 
@@ -2111,7 +2232,9 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
       return { content: text, isEncrypted: false }
     }
     try {
-      return { content: await encryptInboxContent(text, mek, aad), isEncrypted: true }
+      const content = await encryptInboxContent(text, mek, aad)
+      writeCachedInboxDecryption(mek, aad, content, text)
+      return { content, isEncrypted: true }
     } catch {
       return { content: text, isEncrypted: false }
     }
@@ -2289,9 +2412,15 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
     if (!needle) return visibleConversations
     if (!user) return visibleConversations
     return visibleConversations.filter((conversation) => {
+      const lastText = conversation.lastMessageText
+      const searchablePreview = lastText?.startsWith(MESSAGE_LOCK_PREFIX)
+        ? mek
+          ? readCachedInboxDecryption(mek, `kylrix-inbox:${conversation.id}`, lastText) ?? ''
+          : ''
+        : lastText
       const fields = [
         conversationLabel(conversation, user, ownedAgents),
-        previewText(conversation.lastMessageText),
+        previewText(searchablePreview),
         conversation.name ?? '',
         conversation.id,
         ...conversation.participants.flatMap((participant) => [
@@ -2303,7 +2432,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
       ]
       return fields.some((field) => field.toLowerCase().includes(needle))
     })
-  }, [visibleConversations, filterQuery, user, ownedAgents])
+  }, [visibleConversations, filterQuery, user, ownedAgents, mek])
 
   const inboxRows = useMemo(
     () => filteredConversations.filter((row) => row.inboxType === 'workspace' || row.inboxType === 'personal'),
@@ -2465,7 +2594,11 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
               </span>
             )}
             <span className="min-w-0 flex-1 truncate text-[11px] text-white">
-              {previewText(conversation.lastMessageText)}
+              <InboxConversationPreview
+                conversation={conversation}
+                mek={mek}
+                unlocking={vaultResolving}
+              />
             </span>
             {unread && <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--ob-primary)]" />}
           </div>
@@ -3028,6 +3161,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                                   isEncrypted={message.isEncrypted}
                                   aad={`kylrix-inbox:${message.conversationId}`}
                                   mek={mek}
+                                  unlocking={vaultResolving}
                                   viewer={viewer}
                                   senderId={message.senderId}
                                   channels={conversationChannels}
@@ -3218,6 +3352,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                             isEncrypted={activeThreadTarget.isEncrypted}
                             aad={`kylrix-inbox:${activeThreadTarget.conversationId}`}
                             mek={mek}
+                            unlocking={vaultResolving}
                             viewer={viewer}
                             senderId={activeThreadTarget.senderId}
                             channels={conversationChannels}
@@ -3407,6 +3542,7 @@ export function InboxPage({ initialAgentId, initialConversationId, initialChanne
                                       isEncrypted={reply.isEncrypted}
                                       aad={`kylrix-inbox-thread:${reply.threadId}`}
                                       mek={mek}
+                                      unlocking={vaultResolving}
                                       viewer={viewer}
                                       senderId={reply.senderId}
                                       channels={conversationChannels}
