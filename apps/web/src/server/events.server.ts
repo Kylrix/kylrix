@@ -699,7 +699,7 @@ export type PublicEvent = {
 }
 
 export const __serverFn_getPublicEvent_validator = (input: { id: string }) => ({ id: String(input.id) })
-export const __serverFn_getPublicEvent_handler = async ({ data }: { data: ReturnType<typeof __serverFn_getPublicEvent_validator> }): Promise<PublicEvent | null> => {
+export async function getPublicEventById(id: string): Promise<PublicEvent | null> {
     const rows = await db
       .select({
         id: events.id,
@@ -716,7 +716,7 @@ export const __serverFn_getPublicEvent_handler = async ({ data }: { data: Return
       })
       .from(events)
       .where(
-        and(eq(events.id, data.id), eq(events.isDeleted, false), eq(events.isTrash, false)),
+        and(eq(events.id, id), eq(events.isDeleted, false), eq(events.isTrash, false)),
       )
       .limit(1)
 
@@ -732,7 +732,9 @@ export const __serverFn_getPublicEvent_handler = async ({ data }: { data: Return
       meetingUrl: row.meetingUrl,
       isAllDay: Boolean(row.isAllDay),
     }
-  }
+}
+export const __serverFn_getPublicEvent_handler = async ({ data }: { data: ReturnType<typeof __serverFn_getPublicEvent_validator> }): Promise<PublicEvent | null> =>
+  getPublicEventById(data.id)
 export const getPublicEvent = createServerFn({ method: 'GET' }).validator(__serverFn_getPublicEvent_validator).handler(__serverFn_getPublicEvent_handler)
 
 export const __serverFn_setEventReminderEnabled_validator = (input: { id: string; enabled: boolean; expectedUpdatedAt?: string | null }) => ({

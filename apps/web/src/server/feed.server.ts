@@ -1463,13 +1463,23 @@ export async function createArticleForUser(
   const now = new Date().toISOString()
   const id = input.id?.trim() ? input.id.trim().slice(0, 64) : ulid()
   const existing = await db
-    .select({ userId: ideas.userId, isTrashed: ideas.isTrashed, updatedAt: ideas.updatedAt })
+    .select({
+      userId: ideas.userId,
+      isTrashed: ideas.isTrashed,
+      updatedAt: ideas.updatedAt,
+      isPublished: ideas.isPublished,
+      isPublic: ideas.isPublic,
+      isGuest: ideas.isGuest,
+    })
     .from(ideas)
     .where(eq(ideas.id, id))
     .limit(1)
   if (existing.at(0) && existing.at(0)!.userId !== userId) throw new Error('Idea not found')
   if (existing.at(0)?.isTrashed) throw new Error('This idea is in the trash')
-  const published = input.isPublished !== false
+  // Article creation is a draft action. Feed publication is an explicit
+  // follow-up publish call, never an implicit side effect of saving.
+  const published = Boolean(existing.at(0)?.isPublished)
+  const shared = Boolean(existing.at(0)?.isPublic)
   const tags = Array.isArray(input.tags)
     ? input.tags.filter((tag): tag is string => typeof tag === 'string').map((tag) => tag.trim()).filter(Boolean).slice(0, 30)
     : []
@@ -1483,7 +1493,8 @@ export async function createArticleForUser(
         tags: tags.length > 0 ? JSON.stringify(tags) : null,
         isArticle: true,
         isPublished: published,
-        isPublic: published,
+        isPublic: shared,
+        isGuest: Boolean(existing.at(0)?.isGuest),
         workspaceId,
         isWorkspace: Boolean(workspaceId),
         updatedAt: now,
@@ -1499,8 +1510,9 @@ export async function createArticleForUser(
       tags: tags.length > 0 ? JSON.stringify(tags) : null,
       isPinned: false,
       isLocked: false,
-      isPublished: published,
-      isPublic: published,
+      isPublished: false,
+      isPublic: false,
+      isGuest: false,
       isArticle: true,
       isTrashed: false,
       isWorkspace: Boolean(workspaceId),

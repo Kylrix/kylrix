@@ -79,42 +79,48 @@ export const __serverFn_listNotifications_handler = async (): Promise<Notificati
   }
 export const listNotifications = createServerFn({ method: 'GET' }).handler(__serverFn_listNotifications_handler)
 
-export const __serverFn_countUnreadNotifications_handler = async (): Promise<number> => {
-    const userId = await currentUserId()
+export async function countUnreadNotificationsForUser(userId: string): Promise<number> {
     if (!userId) return 0
-
     const rows = await db
       .select({ total: count() })
       .from(notifications)
       .where(and(targetsUser(userId), eq(notifications.isRead, false)))
-
     return Number(rows.at(0)?.total ?? 0)
+  }
+export const __serverFn_countUnreadNotifications_handler = async (): Promise<number> => {
+    const userId = await currentUserId()
+    if (!userId) return 0
+    return countUnreadNotificationsForUser(userId)
   }
 export const countUnreadNotifications = createServerFn({ method: 'GET' }).handler(__serverFn_countUnreadNotifications_handler)
 
 export const __serverFn_markNotificationRead_validator = (input: { id: string }) => ({ id: String(input.id) })
-export const __serverFn_markNotificationRead_handler = async ({ data }: { data: ReturnType<typeof __serverFn_markNotificationRead_validator> }) => {
-    const userId = await currentUserId()
+export async function markNotificationReadForUser(userId: string, id: string) {
     if (!userId) throw new Error('Sign in to update notifications')
-
     await db
       .update(notifications)
       .set({ isRead: true })
-      .where(and(eq(notifications.id, data.id), targetsUser(userId)))
-
-    return { id: data.id }
+      .where(and(eq(notifications.id, id), targetsUser(userId)))
+    return { id }
+  }
+export const __serverFn_markNotificationRead_handler = async ({ data }: { data: ReturnType<typeof __serverFn_markNotificationRead_validator> }) => {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Sign in to update notifications')
+    return markNotificationReadForUser(userId, data.id)
   }
 export const markNotificationRead = createServerFn({ method: 'POST' }).validator(__serverFn_markNotificationRead_validator).handler(__serverFn_markNotificationRead_handler)
 
-export const __serverFn_markAllNotificationsRead_handler = async () => {
-  const userId = await currentUserId()
+export async function markAllNotificationsReadForUser(userId: string) {
   if (!userId) throw new Error('Sign in to update notifications')
-
   await db
     .update(notifications)
     .set({ isRead: true })
     .where(targetsUser(userId))
-
   return { ok: true }
+}
+export const __serverFn_markAllNotificationsRead_handler = async () => {
+  const userId = await currentUserId()
+  if (!userId) throw new Error('Sign in to update notifications')
+  return markAllNotificationsReadForUser(userId)
 }
 export const markAllNotificationsRead = createServerFn({ method: 'POST' }).handler(__serverFn_markAllNotificationsRead_handler)

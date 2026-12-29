@@ -1311,12 +1311,12 @@ async function computePollResults(
 }
 
 export const __serverFn_getPublicForm_validator = (input: { id: string }) => ({ id: String(input.id) })
-export const __serverFn_getPublicForm_handler = async ({ data }: { data: ReturnType<typeof __serverFn_getPublicForm_validator> }): Promise<PublicForm | null> => {
+export async function getPublicFormForId(id: string): Promise<PublicForm | null> {
     await ensureFormResponseMetaSchema()
     const rows = await db
       .select()
       .from(forms)
-      .where(and(eq(forms.id, data.id), eq(forms.isTrash, false)))
+      .where(and(eq(forms.id, id), eq(forms.isTrash, false)))
       .limit(1)
     const row = rows.at(0)
     if (!row || (!row.isPublic && !row.isGuest)) return null
@@ -1338,7 +1338,9 @@ export const __serverFn_getPublicForm_handler = async ({ data }: { data: ReturnT
       fields,
       ...(pollPublicVotes ? { results: await computePollResults(fields, row.id) } : {}),
     }
-  }
+}
+export const __serverFn_getPublicForm_handler = async ({ data }: { data: ReturnType<typeof __serverFn_getPublicForm_validator> }): Promise<PublicForm | null> =>
+  getPublicFormForId(data.id)
 export const getPublicForm = createServerFn({ method: 'GET' }).validator(__serverFn_getPublicForm_validator).handler(__serverFn_getPublicForm_handler)
 
 export type PublicFormSubmission = {
@@ -1360,6 +1362,20 @@ export const __serverFn_getPublicFormSubmission_handler = async ({
 }: {
   data: ReturnType<typeof __serverFn_getPublicFormSubmission_validator>
 }): Promise<PublicFormSubmission | null> => {
+  return getPublicFormSubmissionForUser({
+    formId: data.formId,
+    visitorId: data.visitorId,
+    userId: await currentUserId(),
+    headers: getRequestHeaders(),
+  })
+}
+export async function getPublicFormSubmissionForUser(input: {
+  formId: string
+  visitorId?: string
+  userId: string | null
+  headers: Headers
+}): Promise<PublicFormSubmission | null> {
+  const data = __serverFn_getPublicFormSubmission_validator(input)
   await ensureFormResponseMetaSchema()
   const rows = await db
     .select({
@@ -1378,8 +1394,8 @@ export const __serverFn_getPublicFormSubmission_handler = async ({
   const form = rows.at(0)
   if (!form || form.isTrash || (!form.isPublic && !form.isGuest)) return null
 
-  const headers = getRequestHeaders()
-  const userId = await currentUserId()
+  const headers = input.headers
+  const userId = input.userId
   const { deviceKey, clientKey } = formResponseGuardKeys({
     formId: data.formId,
     visitorId: data.visitorId,
@@ -1417,12 +1433,13 @@ export const getPublicFormSubmission = createServerFn({ method: 'POST' })
   .validator(__serverFn_getPublicFormSubmission_validator)
   .handler(__serverFn_getPublicFormSubmission_handler)
 
-export const __serverFn_submitFormResponse_validator = (input: {
+export function normalizeFormSubmissionInput(input: {
   formId: string
   answers?: Record<string, string>
   visitorId?: string
   responseId?: string
-}) => ({
+}) {
+  return {
   formId: String(input.formId),
   visitorId: typeof input.visitorId === 'string' ? input.visitorId.trim().slice(0, 128) : '',
   responseId: typeof input.responseId === 'string' ? input.responseId.trim().slice(0, 64) : '',
@@ -1435,13 +1452,30 @@ export const __serverFn_submitFormResponse_validator = (input: {
             .filter(([, value]) => value.trim().length > 0),
         )
       : {},
-})
+  }
+}
+export const __serverFn_submitFormResponse_validator = normalizeFormSubmissionInput
 export const __serverFn_submitFormResponse_handler = async ({
   data,
 }: {
   data: ReturnType<typeof __serverFn_submitFormResponse_validator>
 }) => {
-  const headers = getRequestHeaders()
+  return submitFormResponseForUser({
+    ...data,
+    userId: await currentUserId(),
+    headers: getRequestHeaders(),
+  })
+}
+export async function submitFormResponseForUser(input: {
+  formId: string
+  answers?: Record<string, string>
+  visitorId?: string
+  responseId?: string
+  userId?: string | null
+  headers: Headers
+}) {
+  const data = normalizeFormSubmissionInput(input)
+  const headers = input.headers
   throttleFormSubmit(data.formId, submitClientIp(headers))
   await ensureFormResponseMetaSchema()
   const rows = await db
@@ -1491,7 +1525,7 @@ export const __serverFn_submitFormResponse_handler = async ({
   const allowMultipleSubmissions = normalizeAllowMultipleSubmissions(
     form.allowMultipleSubmissions,
   )
-  const userId = await currentUserId()
+  const userId = input.userId ?? null
   const { deviceKey, clientKey } = formResponseGuardKeys({
     formId: data.formId,
     visitorId: data.visitorId,

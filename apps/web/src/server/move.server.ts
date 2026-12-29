@@ -851,9 +851,11 @@ export const __serverFn_moveObjectToWorkspace_validator = (input: MoveObjectInpu
     vault: normalizePreparedVaultPayload(input.vault),
     totp: normalizePreparedTotpPayload(input.totp),
   })
-export const __serverFn_moveObjectToWorkspace_handler = async ({ data }: { data: ReturnType<typeof __serverFn_moveObjectToWorkspace_validator> }): Promise<MoveObjectResult> => {
-    const session = await auth.api.getSession({ headers: getRequestHeaders() })
-    const userId = session?.user.id ?? null
+export async function moveObjectForUser(
+  userId: string,
+  input: MoveObjectInput,
+): Promise<MoveObjectResult> {
+    const data = __serverFn_moveObjectToWorkspace_validator(input)
     if (!userId) throw new Error('Sign in to move this item')
     const canonicalKind = canonicalObjectKind(data.kind)
     if (!canonicalKind) throw new Error('Unsupported object type')
@@ -972,5 +974,15 @@ export const __serverFn_moveObjectToWorkspace_handler = async ({ data }: { data:
       entity: entity as JsonObject,
       row: entity as JsonObject,
     }
-  }
+}
+export const __serverFn_moveObjectToWorkspace_handler = async ({
+  data,
+}: {
+  data: ReturnType<typeof __serverFn_moveObjectToWorkspace_validator>
+}): Promise<MoveObjectResult> => {
+  const session = await auth.api.getSession({ headers: getRequestHeaders() })
+  const userId = session?.user.id ?? null
+  if (!userId) throw new Error('Sign in to move this item')
+  return moveObjectForUser(userId, data)
+}
 export const moveObjectToWorkspace = createServerFn({ method: 'POST' }).validator(__serverFn_moveObjectToWorkspace_validator).handler(__serverFn_moveObjectToWorkspace_handler)

@@ -1423,7 +1423,9 @@ export async function apiCreateIdea(
         ? bool(body.isGuest)
         : false
   const isGuest = isPublic
-  const isPublished = bool(body.isPublished)
+  // Creating an object is never a feed-publication action. Publication is an
+  // explicit toggle via publish_to_feed or a later update.
+  const isPublished = false
   const isArticle = bool(body.isArticle)
 
   const now = new Date().toISOString()
@@ -7760,9 +7762,49 @@ export async function apiCreateArticle(
     summary: optionalStr(body.summary, 500),
     tags,
     workspaceId: optionalStr(body.workspaceId, 120),
-    isPublished: body.isPublished === undefined ? true : bool(body.isPublished),
     actor: feedActorFromBody(body, actor) ?? null,
   })
+}
+
+export async function apiGetArticle(
+  userId: string,
+  id: string,
+  actor?: BearerAuth | null,
+) {
+  const idea = await apiGetIdea(userId, id, actor)
+  const chapters = await listArticleChaptersForArticle(id, userId)
+  return { ...idea, chapters }
+}
+
+export async function apiUpdateArticle(
+  userId: string,
+  id: string,
+  body: Record<string, unknown>,
+  actor?: BearerAuth | null,
+) {
+  await apiUpdateIdea(
+    userId,
+    id,
+    { ...body, isArticle: body.isArticle === undefined ? true : body.isArticle },
+    'api',
+    actor,
+  )
+  return apiGetArticle(userId, id, actor)
+}
+
+export async function apiDeleteArticle(
+  userId: string,
+  id: string,
+  actor?: BearerAuth | null,
+) {
+  const result = await apiDeleteIdea(userId, id, 'api', actor)
+  await syncPublishedObjectToFeed({
+    ownerId: userId,
+    sourceKind: 'idea',
+    sourceId: id,
+    published: false,
+  }).catch(() => undefined)
+  return result
 }
 
 export async function apiListArticleChapters(userId: string, articleId: string) {

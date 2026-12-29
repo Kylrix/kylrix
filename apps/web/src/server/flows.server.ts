@@ -380,13 +380,13 @@ export async function getFlowById(
 }
 
 export const __serverFn_getPublicFlow_validator = (input: { id: string }) => ({ id: String(input.id) })
-export const __serverFn_getPublicFlow_handler = async ({ data }: { data: ReturnType<typeof __serverFn_getPublicFlow_validator> }): Promise<FlowDetail | null> => {
+export async function getPublicFlowById(id: string): Promise<FlowDetail | null> {
     const rows = await db
       .select()
       .from(workflows)
       .where(
         and(
-          or(eq(workflows.id, data.id), eq(workflows.workflowId, data.id)),
+          or(eq(workflows.id, id), eq(workflows.workflowId, id)),
           or(eq(workflows.isPublic, true), eq(workflows.isGuest, true), eq(workflows.isPublished, true)),
           eq(workflows.isTrash, false),
         ),
@@ -415,7 +415,9 @@ export const __serverFn_getPublicFlow_handler = async ({ data }: { data: ReturnT
       triggers: parseTriggers(row.triggers),
       isOwner: false,
     }
-  }
+}
+export const __serverFn_getPublicFlow_handler = async ({ data }: { data: ReturnType<typeof __serverFn_getPublicFlow_validator> }): Promise<FlowDetail | null> =>
+  getPublicFlowById(data.id)
 export const getPublicFlow = createServerFn({ method: 'GET' }).validator(__serverFn_getPublicFlow_validator).handler(__serverFn_getPublicFlow_handler)
 
 export function normalizeInputSteps(raw: unknown): FlowStep[] {
@@ -787,6 +789,13 @@ export const __serverFn_setFlowPublic_validator = (input: { id: string; isPublic
 export const __serverFn_setFlowPublic_handler = async ({ data }: { data: ReturnType<typeof __serverFn_setFlowPublic_validator> }) => {
     const userId = await currentUserId()
     if (!userId) throw new Error('Sign in to share a flow')
+    return setFlowPublicForUser(userId, data)
+  }
+export async function setFlowPublicForUser(
+  userId: string,
+  data: { id: string; isPublic: boolean; expectedUpdatedAt?: string | null },
+) {
+    if (!userId) throw new Error('Sign in to share a flow')
     const row = await loadFlowRow(data.id, userId)
     if (!row) {
       const state = await loadFlowTrashState(userId, data.id)
@@ -818,7 +827,7 @@ export const __serverFn_setFlowPublic_handler = async ({ data }: { data: ReturnT
       isPublished: Boolean(row.isPublished),
       updatedAt: now,
     }
-  }
+}
 export const setFlowPublic = createServerFn({ method: 'POST' }).validator(__serverFn_setFlowPublic_validator).handler(__serverFn_setFlowPublic_handler)
 
 const ALL_SURFACES: FlowSurface[] = ['web', 'mcp', 'api']
@@ -838,10 +847,9 @@ export type FlowActivation = {
 }
 
 export const __serverFn_getFlowActivation_validator = (input: { id: string }) => ({ id: String(input.id) })
-export const __serverFn_getFlowActivation_handler = async ({ data }: { data: ReturnType<typeof __serverFn_getFlowActivation_validator> }): Promise<FlowActivation | null> => {
-    const userId = await currentUserId()
+export async function getFlowActivationForUser(userId: string | null, id: string): Promise<FlowActivation | null> {
     if (!userId) return null
-    const row = await loadFlowRow(data.id, userId)
+    const row = await loadFlowRow(id, userId)
     if (!row) return null
     const installs = await FlowInstallService.listForInstaller(userId)
     const bindings = await FlowBindingService.listForUser(userId)
@@ -852,18 +860,23 @@ export const __serverFn_getFlowActivation_handler = async ({ data }: { data: Ret
       surfaces: resolved.surfaces ?? ALL_SURFACES,
     }
   }
+export const __serverFn_getFlowActivation_handler = async ({ data }: { data: ReturnType<typeof __serverFn_getFlowActivation_validator> }): Promise<FlowActivation | null> =>
+    getFlowActivationForUser(await currentUserId(), data.id)
 export const getFlowActivation = createServerFn({ method: 'GET' }).validator(__serverFn_getFlowActivation_validator).handler(__serverFn_getFlowActivation_handler)
 
 export const __serverFn_installFlow_validator = (input: { id: string; scope?: 'user' | 'all' }) => ({
     id: String(input.id),
     scope: input.scope === 'all' ? ('all' as const) : ('user' as const),
   })
-export const __serverFn_installFlow_handler = async ({ data }: { data: ReturnType<typeof __serverFn_installFlow_validator> }): Promise<FlowActivation | null> => {
-    const userId = await currentUserId()
+export async function installFlowForUser(
+  userId: string | null,
+  id: string,
+  scope: 'user' | 'all' = 'user',
+): Promise<FlowActivation | null> {
     if (!userId) throw new Error('Sign in to install this flow')
-    const row = await loadFlowRow(data.id, userId)
+    const row = await loadFlowRow(id, userId)
     if (!row) throw new Error('Flow not found')
-    await FlowInstallService.install(userId, row.id, { type: data.scope })
+    await FlowInstallService.install(userId, row.id, { type: scope })
     await broadcastRealtimeEvent({
       userId,
       kind: 'flow',
@@ -872,15 +885,16 @@ export const __serverFn_installFlow_handler = async ({ data }: { data: ReturnTyp
       tableId: 'workflows',
       payload: { id: row.id, installed: true },
     })
-    return getFlowActivation({ data: { id: row.id } })
-  }
+    return getFlowActivationForUser(userId, row.id)
+}
+export const __serverFn_installFlow_handler = async ({ data }: { data: ReturnType<typeof __serverFn_installFlow_validator> }): Promise<FlowActivation | null> =>
+    installFlowForUser(await currentUserId(), data.id, data.scope)
 export const installFlow = createServerFn({ method: 'POST' }).validator(__serverFn_installFlow_validator).handler(__serverFn_installFlow_handler)
 
 export const __serverFn_uninstallFlow_validator = (input: { id: string }) => ({ id: String(input.id) })
-export const __serverFn_uninstallFlow_handler = async ({ data }: { data: ReturnType<typeof __serverFn_uninstallFlow_validator> }): Promise<FlowActivation | null> => {
-    const userId = await currentUserId()
+export async function uninstallFlowForUser(userId: string | null, id: string): Promise<FlowActivation | null> {
     if (!userId) throw new Error('Sign in to uninstall this flow')
-    const row = await loadFlowRow(data.id, userId)
+    const row = await loadFlowRow(id, userId)
     if (!row) throw new Error('Flow not found')
     const installs = await FlowInstallService.listForInstaller(userId)
     for (const install of installs) {
@@ -894,8 +908,10 @@ export const __serverFn_uninstallFlow_handler = async ({ data }: { data: ReturnT
       tableId: 'workflows',
       payload: { id: row.id, installed: false },
     })
-    return getFlowActivation({ data: { id: row.id } })
-  }
+    return getFlowActivationForUser(userId, row.id)
+}
+export const __serverFn_uninstallFlow_handler = async ({ data }: { data: ReturnType<typeof __serverFn_uninstallFlow_validator> }): Promise<FlowActivation | null> =>
+    uninstallFlowForUser(await currentUserId(), data.id)
 export const uninstallFlow = createServerFn({ method: 'POST' }).validator(__serverFn_uninstallFlow_validator).handler(__serverFn_uninstallFlow_handler)
 
 export const __serverFn_updateFlowActivation_validator = (input: { id: string; enabled?: boolean; surfaces?: FlowSurface[] }) => ({
@@ -905,8 +921,10 @@ export const __serverFn_updateFlowActivation_validator = (input: { id: string; e
         ? input.surfaces.filter((value) => ALL_SURFACES.includes(value))
         : undefined,
     })
-export const __serverFn_updateFlowActivation_handler = async ({ data }: { data: ReturnType<typeof __serverFn_updateFlowActivation_validator> }): Promise<FlowActivation | null> => {
-    const userId = await currentUserId()
+export async function updateFlowActivationForUser(
+  userId: string | null,
+  data: { id: string; enabled?: boolean; surfaces?: FlowSurface[] },
+): Promise<FlowActivation | null> {
     if (!userId) throw new Error('Sign in to change this flow')
     const row = await loadFlowRow(data.id, userId)
     if (!row) throw new Error('Flow not found')
@@ -933,8 +951,10 @@ export const __serverFn_updateFlowActivation_handler = async ({ data }: { data: 
         surfaces: data.surfaces,
       },
     })
-    return getFlowActivation({ data: { id: row.id } })
-  }
+    return getFlowActivationForUser(userId, row.id)
+}
+export const __serverFn_updateFlowActivation_handler = async ({ data }: { data: ReturnType<typeof __serverFn_updateFlowActivation_validator> }): Promise<FlowActivation | null> =>
+    updateFlowActivationForUser(await currentUserId(), data)
 export const updateFlowActivation = createServerFn({ method: 'POST' }).validator(__serverFn_updateFlowActivation_validator).handler(__serverFn_updateFlowActivation_handler)
 
 export const __serverFn_runFlowNow_validator = (input: { id: string }) => ({ id: String(input.id) })
@@ -987,8 +1007,7 @@ export const __serverFn_listFlowRuns_handler = async ({ data }: { data: ReturnTy
 export const listFlowRuns = createServerFn({ method: 'GET' }).validator(__serverFn_listFlowRuns_validator).handler(__serverFn_listFlowRuns_handler)
 
 /** Public flows from other people that can be installed. */
-export const __serverFn_listSharedFlows_handler = async (): Promise<Flow[]> => {
-    const userId = await currentUserId()
+export async function listSharedFlowsForUser(userId: string | null): Promise<Flow[]> {
     if (!userId) return []
     const rows = await db
       .select({
@@ -1038,28 +1057,32 @@ export const __serverFn_listSharedFlows_handler = async (): Promise<Flow[]> => {
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
     }))
-  }
+}
+export const __serverFn_listSharedFlows_handler = async (): Promise<Flow[]> =>
+    listSharedFlowsForUser(await currentUserId())
 export const listSharedFlows = createServerFn({ method: 'GET' }).handler(__serverFn_listSharedFlows_handler)
 
 export const __serverFn_installSharedFlow_validator = (input: { id: string }) => ({ id: String(input.id) })
-export const __serverFn_installSharedFlow_handler = async ({ data }: { data: ReturnType<typeof __serverFn_installSharedFlow_validator> }): Promise<{ installed: boolean }> => {
-    const userId = await currentUserId()
+export async function installSharedFlowForUser(userId: string | null, id: string): Promise<{ installed: boolean }> {
     if (!userId) throw new Error('Sign in to install this flow')
-    await FlowInstallService.install(userId, data.id, { type: 'user' })
+    await FlowInstallService.install(userId, id, { type: 'user' })
     return { installed: true }
-  }
+}
+export const __serverFn_installSharedFlow_handler = async ({ data }: { data: ReturnType<typeof __serverFn_installSharedFlow_validator> }): Promise<{ installed: boolean }> =>
+    installSharedFlowForUser(await currentUserId(), data.id)
 export const installSharedFlow = createServerFn({ method: 'POST' }).validator(__serverFn_installSharedFlow_validator).handler(__serverFn_installSharedFlow_handler)
 
 export const __serverFn_uninstallSharedFlow_validator = (input: { id: string }) => ({ id: String(input.id) })
-export const __serverFn_uninstallSharedFlow_handler = async ({ data }: { data: ReturnType<typeof __serverFn_uninstallSharedFlow_validator> }): Promise<{ installed: boolean }> => {
-    const userId = await currentUserId()
+export async function uninstallSharedFlowForUser(userId: string | null, id: string): Promise<{ installed: boolean }> {
     if (!userId) throw new Error('Sign in to uninstall this flow')
     const installs = await FlowInstallService.listForInstaller(userId)
     for (const install of installs) {
-      if (install.flowId === data.id) await FlowInstallService.revoke(install.id, userId)
+      if (install.flowId === id) await FlowInstallService.revoke(install.id, userId)
     }
     return { installed: false }
-  }
+}
+export const __serverFn_uninstallSharedFlow_handler = async ({ data }: { data: ReturnType<typeof __serverFn_uninstallSharedFlow_validator> }): Promise<{ installed: boolean }> =>
+    uninstallSharedFlowForUser(await currentUserId(), data.id)
 export const uninstallSharedFlow = createServerFn({ method: 'POST' }).validator(__serverFn_uninstallSharedFlow_validator).handler(__serverFn_uninstallSharedFlow_handler)
 
 export type ObjectFlowToggle = {
@@ -1086,8 +1109,10 @@ function normalizeObjectTarget(input: {
 
 /** Installed flows with their effective on/off state for one object. */
 export const __serverFn_getObjectFlows_validator = normalizeObjectTarget
-export const __serverFn_getObjectFlows_handler = async ({ data }: { data: ReturnType<typeof __serverFn_getObjectFlows_validator> }): Promise<ObjectFlowToggle[]> => {
-    const userId = await currentUserId()
+export async function getObjectFlowsForUser(
+  userId: string | null,
+  data: { kind: string; id: string; workspaceId?: string | null },
+): Promise<ObjectFlowToggle[]> {
     if (!userId || !data.kind || !data.id) return []
     const installs = await FlowInstallService.listForInstaller(userId)
     const flowIds = [...new Set(installs.map((install) => install.flowId))]
@@ -1109,7 +1134,9 @@ export const __serverFn_getObjectFlows_handler = async ({ data }: { data: Return
       kind: row.kind ?? 'automation',
       enabled: resolveFlowBinding(bindings, row.id, target).enabled,
     }))
-  }
+}
+export const __serverFn_getObjectFlows_handler = async ({ data }: { data: ReturnType<typeof __serverFn_getObjectFlows_validator> }): Promise<ObjectFlowToggle[]> =>
+    getObjectFlowsForUser(await currentUserId(), data)
 export const getObjectFlows = createServerFn({ method: 'GET' }).validator(__serverFn_getObjectFlows_validator).handler(__serverFn_getObjectFlows_handler)
 
 /** Turn an installed flow on or off for one object, leaving global settings alone. */
@@ -1118,8 +1145,10 @@ export const __serverFn_setObjectFlowEnabled_validator = (input: { kind: string;
       flowId: String(input.flowId).trim(),
       enabled: input.enabled === true,
     })
-export const __serverFn_setObjectFlowEnabled_handler = async ({ data }: { data: ReturnType<typeof __serverFn_setObjectFlowEnabled_validator> }): Promise<{ enabled: boolean }> => {
-    const userId = await currentUserId()
+export async function setObjectFlowEnabledForUser(
+  userId: string | null,
+  data: { kind: string; id: string; flowId: string; enabled: boolean; workspaceId?: string | null },
+): Promise<{ enabled: boolean }> {
     if (!userId) throw new Error('Sign in to change flows')
     if (!data.kind || !data.id || !data.flowId) throw new Error('Missing item')
     const installs = await FlowInstallService.listForInstaller(userId)
@@ -1134,5 +1163,7 @@ export const __serverFn_setObjectFlowEnabled_handler = async ({ data }: { data: 
       enabled: data.enabled,
     })
     return { enabled: data.enabled }
-  }
+}
+export const __serverFn_setObjectFlowEnabled_handler = async ({ data }: { data: ReturnType<typeof __serverFn_setObjectFlowEnabled_validator> }): Promise<{ enabled: boolean }> =>
+    setObjectFlowEnabledForUser(await currentUserId(), data)
 export const setObjectFlowEnabled = createServerFn({ method: 'POST' }).validator(__serverFn_setObjectFlowEnabled_validator).handler(__serverFn_setObjectFlowEnabled_handler)

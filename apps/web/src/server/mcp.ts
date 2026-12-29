@@ -1,5 +1,6 @@
 import { AGENT_GUIDE_SERVER_INSTRUCTIONS } from '@kylrix/protocol'
 import {
+  apiAuthStatus,
   apiBillingStatus,
   apiCreateAgentCheckpoint,
   apiCreateAgentSession,
@@ -89,6 +90,8 @@ import {
   apiEnsureThread,
   apiSendThreadMessage,
   apiSearch,
+  apiSignIn,
+  apiSignUp,
   apiSubmitFeedback,
   apiUpdateAgentSession,
   apiUpdateEvent,
@@ -103,10 +106,65 @@ import {
   apiUpdateWorkspaceCollaborator,
   apiUpdateWorkspaceInvite,
   apiRevokeWorkspaceInvite,
+  apiUnlockVault,
+  apiVaultKeychainStatus,
+  apiAppendHarnessMirror,
+  apiAttachWorkspaceObject,
+  apiCreateHarnessSession,
+  apiDeleteArticle,
+  apiGetArticle,
+  apiListBillingCoins,
+  apiListIdentities,
+  apiListObjects,
+  apiPublishFlow,
+  apiSyncAccount,
+  apiSyncHandshake,
+  apiUpdateArticle,
   resolveMek,
   scopeOk,
 } from './api-v1'
 import { listPublishableObjectsForUser } from './feed.server'
+import {
+  getFlowActivationForUser,
+  getObjectFlowsForUser,
+  getPublicFlowById,
+  installSharedFlowForUser,
+  listSharedFlowsForUser,
+  setFlowPublicForUser,
+  setObjectFlowEnabledForUser,
+  uninstallSharedFlowForUser,
+  updateFlowActivationForUser,
+} from './flows.server'
+import {
+  getPublicFormForId,
+  getPublicFormSubmissionForUser,
+  submitFormResponseForUser,
+} from './forms.server'
+import { getPublicGoalById } from './goals.server'
+import { getPublicEventById } from './events.server'
+import {
+  countUnreadNotificationsForUser,
+  listNotificationsForUser,
+  markAllNotificationsReadForUser,
+  markNotificationReadForUser,
+} from './notifications.server'
+import { getPreferencesForUser, updatePreferencesForUser } from './preferences.server'
+import { getMyProfileDetailsForUser, updateProfileForUser } from './profiles.server'
+import {
+  addNoteCommentForUser,
+  addObjectCommentForUser,
+  listNoteCommentsForUser,
+  listObjectCommentsForUser,
+  parseCommentTargetType,
+} from './comments.server'
+import { moveObjectForUser } from './move.server'
+import { reportPublicVaultItem } from './public-vault-safety'
+import { readPublicArticle, readPublicIdea } from './public.server'
+import {
+  apiCreateAgentKey,
+  apiInitAgentIdentity,
+  apiProvisionAgent,
+} from './agent-keys'
 import {
   agentApiChangeOwnership,
   agentApiDelete,
@@ -162,7 +220,16 @@ import {
 } from './security-manager.server'
 import { listAdminAuditLogsForUser } from './admin-audit'
 import { ADMIN_OPERATIONS, isAdminOperation, runAdminOperation } from './admin.server'
-import { getOwnedToken, scopeCatalog, updateTokenScopesForUser } from './pats.server'
+import {
+  createTokenForUser,
+  getEnclaveEnvelopeForPat,
+  getOwnedToken,
+  listTokensForUser,
+  normalizeScopes,
+  revokeTokenForUser,
+  scopeCatalog,
+  updateTokenScopesForUser,
+} from './pats.server'
 import type { BearerAuth } from './pats'
 import type { PatScope } from './scopes'
 import type { AgentToolDescriptor } from './agent-tool-types'
@@ -172,7 +239,7 @@ import {
   workspaceScopeKey,
 } from './flow-bindings'
 import type { FlowSurface } from './flow-bindings'
-import { FlowInstallService } from './flow-installs'
+import { FlowInstallService, normalizeScope } from './flow-installs'
 import { runServerFlow } from './flow-runtime'
 import {
   cancelScheduledJob,
@@ -220,6 +287,10 @@ type ToolDef = {
   field: 'read' | 'write'
   /** Explicit scope when a tool is not expressible as resource:read/write. */
   scope?: string
+  /** Alternative explicit scopes where any one grants access. */
+  scopeAny?: readonly string[]
+  /** Resolve a per-call scope when the resource depends on arguments. */
+  scopeForArgs?: (args: JsonObject, field: 'read' | 'write') => string | null
   inputSchema: JsonObject
   run: (auth: BearerAuth, args: JsonObject, ctx?: McpToolContext) => Promise<unknown>
 }
@@ -231,6 +302,53 @@ type PublicToolDef = {
   field: 'read' | 'write'
   inputSchema: JsonObject
   run: (args: JsonObject, ctx: McpToolContext) => Promise<unknown>
+}
+
+function commentResourceScope(targetTypeRaw: unknown): { resource: string; objectType: string; isNote: boolean } {
+  const normalized = String(targetTypeRaw ?? 'note').trim().toLowerCase()
+  if (!normalized || normalized === 'note' || normalized === 'notes' || normalized === 'idea' || normalized === 'ideas') {
+    return { resource: 'notes', objectType: 'note', isNote: true }
+  }
+  if (normalized === 'agent' || normalized === 'agents') {
+    return { resource: 'agents', objectType: 'agent_session', isNote: false }
+  }
+  if (normalized === 'goals') return { resource: 'goals', objectType: 'goal', isNote: false }
+  if (normalized === 'events') return { resource: 'events', objectType: 'event', isNote: false }
+  if (normalized === 'forms') return { resource: 'forms', objectType: 'form', isNote: false }
+  if (normalized === 'flows') return { resource: 'flows', objectType: 'flow', isNote: false }
+  if (normalized === 'totp' || normalized === 'authenticator' || normalized === 'authenticators') {
+    return { resource: 'vault', objectType: 'totp', isNote: false }
+  }
+  if (normalized === 'vault' || normalized === 'vault_item') {
+    return { resource: 'vault', objectType: 'vault', isNote: false }
+  }
+  const objectType = parseCommentTargetType(normalized)
+  const resource =
+    objectType === 'goal'
+      ? 'goals'
+      : objectType === 'event'
+        ? 'events'
+        : objectType === 'form'
+          ? 'forms'
+          : objectType === 'flow'
+            ? 'flows'
+            : objectType === 'agent_session'
+              ? 'agents'
+              : 'vault'
+  return { resource, objectType, isNote: false }
+}
+
+function commentScopeForArgs(args: JsonObject, field: 'read' | 'write'): string {
+  const targetType = args.targetType ?? args.resourceType ?? args.kind ?? 'note'
+  return `${commentResourceScope(targetType).resource}:${field}`
+}
+
+function assertCommentScope(auth: BearerAuth, args: JsonObject, field: 'read' | 'write') {
+  const targetType = args.targetType ?? args.resourceType ?? args.kind ?? 'note'
+  const { resource } = commentResourceScope(targetType)
+  if (!scopeOk(auth.scopes, resource, field)) {
+    throw new Error(`This token lacks the ${resource}:${field} permission`)
+  }
 }
 
 const stringProp = (description: string) => ({ type: 'string', description })
@@ -351,11 +469,14 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'get_my_profile',
-    description: 'Read the signed-in account profile, including public handle.',
+    description: 'Read the signed-in account profile, public handle, and editable profile details (display name, bio, website, banner).',
     resource: 'profile',
     field: 'read',
     inputSchema: { type: 'object', properties: {} },
-    run: (auth) => apiProfile(auth.userId, auth),
+    run: async (auth) => ({
+      ...(await apiProfile(auth.userId, auth)),
+      details: await getMyProfileDetailsForUser(auth.userId),
+    }),
   },
   {
     name: 'export_user_data',
@@ -420,9 +541,13 @@ const TOOLS: ToolDef[] = [
     inputSchema: {
       type: 'object',
       properties: {
+        id: stringProp('Optional explicit id'),
         title: stringProp('Short title'),
         content: stringProp('Body text in markdown'),
         tags: { type: 'array', items: { type: 'string' } },
+        isPublic: { type: 'boolean', description: 'Make shareable (paired with isGuest)' },
+        isGuest: { type: 'boolean', description: 'Alias for isPublic' },
+        isArticle: { type: 'boolean', description: 'Mark as a long-form article' },
         workspaceId: stringProp('Optional workspace to file it under'),
       },
       required: ['title'],
@@ -442,6 +567,10 @@ const TOOLS: ToolDef[] = [
         content: stringProp('New body'),
         tags: { type: 'array', items: { type: 'string' } },
         isPinned: { type: 'boolean' },
+        isPublic: { type: 'boolean', description: 'Share publicly/with guests (paired with isGuest)' },
+        isGuest: { type: 'boolean', description: 'Alias for isPublic' },
+        isArticle: { type: 'boolean', description: 'Toggle article flag' },
+        isPublished: { type: 'boolean', description: 'Explicit feed publication toggle' },
       },
       required: ['id'],
     },
@@ -505,15 +634,22 @@ const TOOLS: ToolDef[] = [
     inputSchema: {
       type: 'object',
       properties: {
+        id: stringProp('Optional explicit id'),
         title: stringProp('Post title'),
         body: stringProp('Markdown body'),
         summary: stringProp('Short summary'),
         category: stringProp('Category, e.g. update, progress, release, announcement'),
+        format: stringProp('Post format, e.g. post, article, update'),
         coverColor: stringProp('Accent color hex'),
         href: stringProp('Optional link for the post'),
         objects: {
           type: 'array',
           description: 'Objects to attach: { entityKind, entityId, title?, summary?, href? }',
+          items: { type: 'object' },
+        },
+        attachments: {
+          type: 'array',
+          description: 'Alias for objects',
           items: { type: 'object' },
         },
         actorKind: stringProp('Identity kind (user, agent, system)'),
@@ -535,10 +671,13 @@ const TOOLS: ToolDef[] = [
       type: 'object',
       properties: {
         id: stringProp('Feed item id'),
+        expectedUpdatedAt: stringProp('Optimistic concurrency timestamp'),
         title: stringProp('New title'),
         body: stringProp('New markdown body'),
+        content: stringProp('Alias for body'),
         summary: stringProp('New summary'),
         category: stringProp('New category'),
+        format: stringProp('New format'),
         coverColor: stringProp('New accent color'),
         isPinned: { type: 'boolean' },
         isPublished: { type: 'boolean' },
@@ -546,6 +685,11 @@ const TOOLS: ToolDef[] = [
         objects: {
           type: 'array',
           description: 'Replacement attached objects list',
+          items: { type: 'object' },
+        },
+        attachments: {
+          type: 'array',
+          description: 'Alias for objects',
           items: { type: 'object' },
         },
       },
@@ -739,18 +883,19 @@ const TOOLS: ToolDef[] = [
   {
     name: 'create_article',
     description:
-      'Create and publish a long-form article (an idea with article chapters). Agents may publish under any actor identity fields while ownership remains the human account.',
+      'Create a long-form article draft (an idea with article chapters). Creation never publishes to the feed; call publish_to_feed, update_article with isPublished, or publish separately. Agents may publish under any actor identity fields while ownership remains the human account.',
     resource: 'feed',
     field: 'write',
     inputSchema: {
       type: 'object',
       properties: {
+        id: stringProp('Optional explicit id'),
         title: stringProp('Article title'),
         content: stringProp('Article body in markdown (alias: body)'),
+        body: stringProp('Alias for content'),
         summary: stringProp('Short summary'),
         tags: { type: 'array', items: { type: 'string' } },
         workspaceId: stringProp('Optional workspace'),
-        isPublished: { type: 'boolean', description: 'Publish to the feed (default true)' },
         actorKind: stringProp('Identity kind'),
         actorId: stringProp('Identity id'),
         actorName: stringProp('Display name to publish as'),
@@ -851,8 +996,10 @@ const TOOLS: ToolDef[] = [
     inputSchema: {
       type: 'object',
       properties: {
+        id: stringProp('Optional explicit id'),
         title: stringProp('Goal title'),
         description: stringProp('Details'),
+        status: { type: 'string', enum: ['todo', 'in_progress', 'done', 'blocked'], description: 'Initial status (default todo)' },
         priority: { type: 'string', enum: ['low', 'medium', 'high'] },
         dueDate: stringProp('ISO date'),
         tags: { type: 'array', items: { type: 'string' } },
@@ -877,6 +1024,9 @@ const TOOLS: ToolDef[] = [
         priority: { type: 'string', enum: ['low', 'medium', 'high'] },
         dueDate: stringProp('ISO date'),
         tags: { type: 'array', items: { type: 'string' } },
+        isPublic: { type: 'boolean', description: 'Share publicly/with guests (paired with isGuest)' },
+        isGuest: { type: 'boolean', description: 'Alias for isPublic' },
+        isPublished: { type: 'boolean', description: 'Explicit feed publication toggle' },
       },
       required: ['id'],
     },
@@ -907,11 +1057,14 @@ const TOOLS: ToolDef[] = [
     inputSchema: {
       type: 'object',
       properties: {
+        id: stringProp('Optional explicit id'),
         title: stringProp('Event title'),
         startTime: stringProp('ISO start time'),
         endTime: stringProp('ISO end time'),
         description: stringProp('Details'),
-        location: stringProp('Place or link'),
+        location: stringProp('Place'),
+        meetingUrl: stringProp('Optional meeting URL'),
+        isAllDay: { type: 'boolean', description: 'All-day event' },
         workspaceId: stringProp('Optional workspace'),
       },
       required: ['title', 'startTime'],
@@ -1588,9 +1741,11 @@ const TOOLS: ToolDef[] = [
     inputSchema: {
       type: 'object',
       properties: {
+        id: stringProp('Optional explicit id'),
         name: stringProp('Flow name'),
         description: stringProp('What it does'),
         kind: stringProp('automation, agent, or template'),
+        flowKind: stringProp('Alias for kind'),
         templateId: stringProp('Optional template id from list_flow_templates'),
         steps: { type: 'array', items: { type: 'object' } },
         triggers: { type: 'array', items: { type: 'object' } },
@@ -1623,8 +1778,11 @@ const TOOLS: ToolDef[] = [
         id: stringProp('Flow id or workflow id'),
         name: stringProp('New name'),
         description: stringProp('New description'),
+        kind: stringProp('New kind (automation, agent, or template)'),
+        flowKind: stringProp('Alias for kind'),
         steps: { type: 'array', items: { type: 'object' } },
         triggers: { type: 'array', items: { type: 'object' } },
+        workspaceId: stringProp('Move to this workspace id, or null to clear'),
       },
       required: ['id'],
     },
@@ -1696,13 +1854,23 @@ const TOOLS: ToolDef[] = [
     field: 'write',
     inputSchema: {
       type: 'object',
-      properties: { id: stringProp('Flow id to install') },
+      properties: {
+        id: stringProp('Flow id to install'),
+        scope: {
+          type: 'object',
+          description: 'Optional install scope: { type: "user" | "all" } or { type: "kind", kind } or { type: "object", kind, id }',
+        },
+      },
       required: ['id'],
     },
     run: async (auth, args) => {
       const flowId = String(args.id ?? args.flowId ?? '').trim()
       if (!flowId) throw new Error('id required')
-      const result = await FlowInstallService.install(auth.userId, flowId, { type: 'user' })
+      const result = await FlowInstallService.install(
+        auth.userId,
+        flowId,
+        normalizeScope(args.scope),
+      )
       return { success: true, flowId, created: result.created, installCount: result.installCount }
     },
   },
@@ -1792,6 +1960,52 @@ const TOOLS: ToolDef[] = [
           surfaces: row.surfaces,
         },
       }
+    },
+  },
+  {
+    name: 'list_flow_bindings',
+    description: 'List flow bindings for the caller, optionally filtered to one flow id.',
+    resource: 'flows',
+    field: 'read',
+    inputSchema: {
+      type: 'object',
+      properties: { flowId: stringProp('Optional flow id filter') },
+    },
+    run: async (auth, args) => {
+      const rows = await FlowBindingService.listForUser(auth.userId)
+      const flowId = typeof args.flowId === 'string' ? args.flowId.trim() : ''
+      return flowId ? rows.filter((row) => row.flowId === flowId) : rows
+    },
+  },
+  {
+    name: 'remove_flow_binding',
+    description: 'Remove a flow binding for user, workspace, or object scope.',
+    resource: 'flows',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        flowId: stringProp('Flow id'),
+        workspaceId: stringProp('Optional workspace id scope'),
+        entityKind: stringProp('Optional object kind scope'),
+        entityId: stringProp('Optional object id scope'),
+      },
+      required: ['flowId'],
+    },
+    run: async (auth, args) => {
+      const flowId = String(args.flowId ?? args.id ?? '').trim()
+      if (!flowId) throw new Error('flowId required')
+      let scopeType: 'user' | 'workspace' | 'object' = 'user'
+      let scopeKey = 'user'
+      if (args.entityKind && args.entityId) {
+        scopeType = 'object'
+        scopeKey = objectScopeKey(String(args.entityKind), String(args.entityId))
+      } else if (args.workspaceId) {
+        scopeType = 'workspace'
+        scopeKey = workspaceScopeKey(String(args.workspaceId))
+      }
+      await FlowBindingService.remove({ userId: auth.userId, flowId, scopeType, scopeKey })
+      return { success: true, flowId, scopeType, scopeKey }
     },
   },
   {
@@ -1975,6 +2189,7 @@ const TOOLS: ToolDef[] = [
         title: stringProp('Form title'),
         description: stringProp('Intro text'),
         fields: { type: 'array', items: { type: 'object' } },
+        schema: { type: 'array', items: { type: 'object' }, description: 'Alias for fields' },
         isPoll: { type: 'boolean', description: 'Use poll mode (radio/select questions only)' },
         pollPublicVotes: { type: 'boolean', description: 'Let voters see vote counts (poll mode only)' },
         pollPublicIdentity: { type: 'boolean', description: 'Reserved for future public voter identity setting' },
@@ -1999,7 +2214,10 @@ const TOOLS: ToolDef[] = [
         title: stringProp('New title'),
         description: stringProp('New intro text'),
         fields: { type: 'array', items: { type: 'object' } },
-        isPublished: { type: 'boolean' },
+        schema: { type: 'array', items: { type: 'object' }, description: 'Alias for fields' },
+        isPublished: { type: 'boolean', description: 'Explicit feed publication toggle' },
+        isPublic: { type: 'boolean', description: 'Make the form open/shareable (paired with isGuest)' },
+        isGuest: { type: 'boolean', description: 'Alias for isPublic' },
         isClosed: { type: 'boolean' },
         isPoll: { type: 'boolean' },
         pollPublicVotes: { type: 'boolean' },
@@ -2278,6 +2496,57 @@ const TOOLS: ToolDef[] = [
         format: typeof args.format === 'string' ? args.format : null,
         pure: args.pure === true,
       }),
+  },
+  {
+    name: 'get_vault_keychain_status',
+    description: 'Inspect the vault keychain mode: whether managed unlock is enabled/available, a personal keychain exists, and the active mode (managed | personal | none).',
+    resource: 'vault',
+    field: 'read',
+    inputSchema: { type: 'object', properties: {} },
+    run: (auth) => apiVaultKeychainStatus(auth.userId),
+  },
+  {
+    name: 'unlock_vault_mek',
+    description: 'Fetch the wrapped personal-keychain blob needed to unlock the vault locally with the master password. Returns only the wrapped keychain payload, never the unwrapped MEK. Blocked for in-app agent tokens.',
+    resource: 'vault',
+    field: 'read',
+    inputSchema: { type: 'object', properties: {} },
+    run: (auth) => apiUnlockVault(auth.userId),
+  },
+  {
+    name: 'report_public_vault_item',
+    description: 'Report a publicly shared vault item for abuse. Reporting the same item twice is idempotent; items over threshold are suspended from public access.',
+    resource: 'vault',
+    field: 'read',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        itemId: stringProp('Public vault item id'),
+        reason: stringProp('Optional reason for the report'),
+      },
+      required: ['itemId'],
+    },
+    run: async (auth, args) => {
+      const outcome = await reportPublicVaultItem({
+        itemId: String(args.itemId),
+        reporterKey: `user:${auth.userId}`,
+        reason: typeof args.reason === 'string' ? args.reason : undefined,
+        reporterUserId: auth.userId,
+      })
+      if (outcome.status === 'not_found') throw new Error('Public secret not found or is not shared publicly')
+      if (outcome.status === 'owner') {
+        throw new Error('This is your own item. Turn sharing off from your vault instead.')
+      }
+      return {
+        reported: outcome.status === 'recorded' || outcome.status === 'suspended',
+        alreadyReported: outcome.status === 'already_reported',
+        alreadySuspended: outcome.status === 'already_suspended',
+        reportCount: outcome.reportCount,
+        threshold: outcome.threshold,
+        suspended: outcome.suspended,
+        suspendedAt: outcome.suspendedAt,
+      }
+    },
   },
   {
     name: 'create_vault_item',
@@ -3041,6 +3310,11 @@ const TOOLS: ToolDef[] = [
         startTime: stringProp('Start time (ISO 8601)'),
         endTime: stringProp('End time (ISO 8601)'),
         location: stringProp('Location'),
+        meetingUrl: stringProp('Optional meeting URL'),
+        isAllDay: { type: 'boolean', description: 'All-day event' },
+        isPublic: { type: 'boolean', description: 'Share publicly/with guests (paired with isGuest)' },
+        isGuest: { type: 'boolean', description: 'Alias for isPublic' },
+        isPublished: { type: 'boolean', description: 'Explicit feed publication toggle' },
       },
       required: ['id'],
     },
@@ -3393,6 +3667,27 @@ const TOOLS: ToolDef[] = [
     },
   },
   {
+    name: 'get_token_enclave',
+    description: 'Fetch the sealed zero-exposure agent-key envelope for the calling agent key (agent keys only; never returns plaintext).',
+    resource: 'profile',
+    field: 'read',
+    inputSchema: { type: 'object', properties: {} },
+    run: (auth) => {
+      if (auth.category !== 'agent_enclave_token' || auth.tokenId.startsWith('oauth:')) {
+        throw new Error('This tool requires an agent key')
+      }
+      return getEnclaveEnvelopeForPat(auth.userId, auth.tokenId)
+    },
+  },
+  {
+    name: 'revoke_current_token',
+    description: 'Revoke the access token used for this request.',
+    resource: 'profile',
+    field: 'write',
+    inputSchema: { type: 'object', properties: {} },
+    run: (auth) => revokeTokenForUser(auth.userId, auth.tokenId),
+  },
+  {
     name: 'submit_feedback',
     description: 'Send a bug report or product feedback to the Kylrix team.',
     resource: 'profile',
@@ -3419,6 +3714,822 @@ const TOOLS: ToolDef[] = [
       required: ['q'],
     },
     run: (auth, args) => apiSearch(auth.userId, String(args.q ?? '')),
+  },
+  {
+    name: 'list_articles',
+    description: 'List published or authored articles from the feed, optionally filtered by author handle.',
+    resource: 'feed',
+    field: 'read',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        limit: numberProp('Maximum articles to return'),
+        authorHandle: stringProp('Filter by author handle'),
+        author: stringProp('Alias for authorHandle'),
+      },
+    },
+    run: (auth, args) =>
+      apiListFeed({
+        limit: typeof args.limit === 'number' ? args.limit : undefined,
+        category: 'article',
+        authorHandle:
+          typeof args.authorHandle === 'string'
+            ? args.authorHandle
+            : typeof args.author === 'string'
+              ? args.author
+              : null,
+        viewerId: auth.userId,
+      }),
+  },
+  {
+    name: 'get_article',
+    description: 'Read one article you own, including its chapters.',
+    resource: 'feed',
+    field: 'read',
+    inputSchema: { type: 'object', properties: { id: stringProp('Article idea id') }, required: ['id'] },
+    run: (auth, args) => apiGetArticle(auth.userId, String(args.id), auth),
+  },
+  {
+    name: 'update_article',
+    description: 'Update an article you own (title, content, tags, sharing, publication). Publication is only changed when isPublished is passed explicitly.',
+    resource: 'feed',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: stringProp('Article idea id'),
+        title: stringProp('New title'),
+        content: stringProp('New markdown body (alias: body)'),
+        body: stringProp('Alias for content'),
+        summary: stringProp('New summary'),
+        tags: { type: 'array', items: { type: 'string' } },
+        isPublic: { type: 'boolean', description: 'Share publicly/with guests (paired with isGuest)' },
+        isGuest: { type: 'boolean', description: 'Alias for isPublic' },
+        isArticle: { type: 'boolean', description: 'Article flag (defaults true)' },
+        isPublished: { type: 'boolean', description: 'Explicit feed publication toggle' },
+        workspaceId: stringProp('Optional workspace'),
+      },
+      required: ['id'],
+    },
+    run: (auth, args) => apiUpdateArticle(auth.userId, String(args.id), args, auth),
+  },
+  {
+    name: 'delete_article',
+    description: 'Move an article you own to the trash and remove its published feed mirror.',
+    resource: 'feed',
+    field: 'write',
+    inputSchema: { type: 'object', properties: { id: stringProp('Article idea id') }, required: ['id'] },
+    run: (auth, args) => apiDeleteArticle(auth.userId, String(args.id), auth),
+  },
+  {
+    name: 'get_public_article',
+    description: 'Read a publicly shared article by id, including its chapters, without requiring ownership.',
+    resource: 'feed',
+    field: 'read',
+    inputSchema: { type: 'object', properties: { id: stringProp('Public article id') }, required: ['id'] },
+    run: async (_auth, args) => {
+      const article = await readPublicArticle(String(args.id))
+      if (!article) throw new Error('Article not found')
+      return article
+    },
+  },
+  {
+    name: 'get_public_idea',
+    description: 'Read a publicly shared or published idea by id without requiring ownership.',
+    resource: 'notes',
+    field: 'read',
+    inputSchema: { type: 'object', properties: { id: stringProp('Public idea id') }, required: ['id'] },
+    run: async (_auth, args) => {
+      const idea = await readPublicIdea(String(args.id))
+      if (!idea) throw new Error('Idea not found')
+      return idea
+    },
+  },
+  {
+    name: 'update_my_profile',
+    description: 'Update your account profile details: displayName, bio, website, or banner style.',
+    resource: 'profile',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        displayName: stringProp('Display name'),
+        bio: stringProp('Short bio'),
+        website: stringProp('Website URL'),
+        banner: { description: 'Banner style object or null to clear' },
+      },
+    },
+    run: async (auth, args) => {
+      const patch: {
+        displayName?: string
+        bio?: string
+        website?: string
+        banner?: Parameters<typeof updateProfileForUser>[1]['banner']
+      } = {}
+      if (typeof args.displayName === 'string') patch.displayName = args.displayName
+      if (typeof args.bio === 'string') patch.bio = args.bio
+      if (typeof args.website === 'string') patch.website = args.website
+      if ('banner' in args) {
+        patch.banner = (args.banner === null ? null : args.banner) as typeof patch.banner
+      }
+      await updateProfileForUser(auth.userId, patch)
+      const details = await getMyProfileDetailsForUser(auth.userId)
+      return { ...(details ?? {}), profile: await apiProfile(auth.userId, auth) }
+    },
+  },
+  {
+    name: 'get_preferences',
+    description: 'Read synced user preferences (theme, layout, editor and notification settings).',
+    resource: 'profile',
+    field: 'read',
+    inputSchema: { type: 'object', properties: {} },
+    run: (auth) => getPreferencesForUser(auth.userId),
+  },
+  {
+    name: 'update_preferences',
+    description: 'Patch synced user preferences. Provided fields merge into the existing preferences.',
+    resource: 'profile',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        preferences: { type: 'object', description: 'Preference patch object' },
+      },
+    },
+    run: (auth, args) => updatePreferencesForUser(auth.userId, args.preferences ?? args),
+  },
+  {
+    name: 'list_notifications',
+    description: 'List recent account notifications with the unread count.',
+    resource: 'profile',
+    field: 'read',
+    inputSchema: { type: 'object', properties: {} },
+    run: async (auth) => {
+      const [notifications, unreadCount] = await Promise.all([
+        listNotificationsForUser(auth.userId),
+        countUnreadNotificationsForUser(auth.userId),
+      ])
+      return { notifications, unreadCount }
+    },
+  },
+  {
+    name: 'count_unread_notifications',
+    description: 'Return the current unread notification count.',
+    resource: 'profile',
+    field: 'read',
+    inputSchema: { type: 'object', properties: {} },
+    run: async (auth) => ({ unreadCount: await countUnreadNotificationsForUser(auth.userId) }),
+  },
+  {
+    name: 'mark_notification_read',
+    description: 'Mark one notification as read.',
+    resource: 'profile',
+    field: 'write',
+    inputSchema: { type: 'object', properties: { id: stringProp('Notification id') }, required: ['id'] },
+    run: (auth, args) => markNotificationReadForUser(auth.userId, String(args.id)),
+  },
+  {
+    name: 'mark_all_notifications_read',
+    description: 'Mark all notifications for this account as read.',
+    resource: 'profile',
+    field: 'write',
+    inputSchema: { type: 'object', properties: {} },
+    run: (auth) => markAllNotificationsReadForUser(auth.userId),
+  },
+  {
+    name: 'list_identities',
+    description: 'List connected sign-in identities for this account.',
+    resource: 'profile',
+    field: 'read',
+    inputSchema: { type: 'object', properties: {} },
+    run: (auth) => apiListIdentities(auth.userId),
+  },
+  {
+    name: 'list_comments',
+    description: 'List comments on an idea/note or an object (goal, event, form, flow, agent_session, vault item, or auth code). Requires the matching read scope for the target type.',
+    resource: 'notes',
+    field: 'read',
+    scopeForArgs: commentScopeForArgs,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        targetType: stringProp('note/idea, goal, event, form, flow, agent_session, vault, or totp'),
+        targetId: stringProp('Target object id'),
+        id: stringProp('Alias for targetId'),
+        resourceType: stringProp('Alias for targetType'),
+        resourceId: stringProp('Alias for targetId'),
+      },
+      required: ['targetId'],
+    },
+    run: async (auth, args) => {
+      assertCommentScope(auth, args, 'read')
+      const targetId = String(args.targetId ?? args.resourceId ?? args.id ?? '').trim()
+      if (!targetId) throw new Error('targetId required')
+      const target = commentResourceScope(args.targetType ?? args.resourceType)
+      return target.isNote
+        ? listNoteCommentsForUser(auth.userId, targetId)
+        : listObjectCommentsForUser(auth.userId, target.objectType, targetId)
+    },
+  },
+  {
+    name: 'add_comment',
+    description: 'Add a comment to an idea/note or an object (goal, event, form, flow, agent_session, vault item, or auth code). Requires the matching write scope for the target type.',
+    resource: 'notes',
+    field: 'write',
+    scopeForArgs: commentScopeForArgs,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        targetType: stringProp('note/idea, goal, event, form, flow, agent_session, vault, or totp'),
+        targetId: stringProp('Target object id'),
+        id: stringProp('Alias for targetId'),
+        resourceType: stringProp('Alias for targetType'),
+        resourceId: stringProp('Alias for targetId'),
+        content: stringProp('Comment text'),
+      },
+      required: ['targetId', 'content'],
+    },
+    run: async (auth, args) => {
+      assertCommentScope(auth, args, 'write')
+      const targetId = String(args.targetId ?? args.resourceId ?? args.id ?? '').trim()
+      const content = String(args.content ?? '')
+      if (!targetId) throw new Error('targetId required')
+      const target = commentResourceScope(args.targetType ?? args.resourceType)
+      const profile = await apiProfile(auth.userId, auth)
+      const actor = { id: auth.userId, name: profile.name || 'Someone' }
+      return target.isNote
+        ? addNoteCommentForUser(actor, targetId, content)
+        : addObjectCommentForUser(actor, target.objectType, targetId, content)
+    },
+  },
+  {
+    name: 'list_objects',
+    description: 'List workspace object joins visible to the caller, optionally filtered to one workspace.',
+    resource: 'objects',
+    field: 'read',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        workspaceId: stringProp('Optional workspace id filter'),
+        limit: numberProp('Maximum rows (capped at 200)'),
+      },
+    },
+    run: (auth, args) =>
+      apiListObjects(auth.userId, {
+        workspaceId: typeof args.workspaceId === 'string' ? args.workspaceId : null,
+        limit: typeof args.limit === 'number' ? args.limit : undefined,
+      }),
+  },
+  {
+    name: 'move_object',
+    description: 'Move an object between workspaces (or to personal when targetWorkspaceId is null). Encrypted vault/authenticator rows require their encrypted vault/totp payloads.',
+    resource: 'objects',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        kind: stringProp('Object kind (idea, goal, event, form, flow, agent_session, vault, totp, ...)'),
+        entityKind: stringProp('Alias for kind'),
+        id: stringProp('Object id'),
+        entityId: stringProp('Alias for id'),
+        targetWorkspaceId: stringProp('Destination workspace id, or null for personal'),
+        sourceWorkspaceId: stringProp('Optional source workspace id'),
+        vault: { type: 'object', description: 'Encrypted vault payload when moving a credential' },
+        totp: { type: 'object', description: 'Encrypted TOTP payload when moving an authenticator' },
+      },
+    },
+    run: (auth, args) => {
+      const kind = String(args.kind ?? args.entityKind ?? '').trim()
+      const id = String(args.id ?? args.entityId ?? '').trim()
+      if (!kind || !id) throw new Error('kind and id are required')
+      return moveObjectForUser(auth.userId, {
+        kind,
+        id,
+        targetWorkspaceId:
+          args.targetWorkspaceId === undefined || args.targetWorkspaceId === null
+            ? null
+            : String(args.targetWorkspaceId),
+        sourceWorkspaceId:
+          args.sourceWorkspaceId === undefined || args.sourceWorkspaceId === null
+            ? undefined
+            : String(args.sourceWorkspaceId),
+        vault: args.vault as Parameters<typeof moveObjectForUser>[1]['vault'],
+        totp: args.totp as Parameters<typeof moveObjectForUser>[1]['totp'],
+      })
+    },
+  },
+  {
+    name: 'attach_workspace_object',
+    description: 'Attach an existing object to a workspace (requires workspaces:write and objects:write).',
+    resource: 'workspaces',
+    field: 'write',
+    scopeAny: ['workspaces:write'],
+    inputSchema: {
+      type: 'object',
+      properties: {
+        workspaceId: stringProp('Workspace id'),
+        entityKind: stringProp('Object kind'),
+        entityId: stringProp('Object id'),
+      },
+      required: ['workspaceId', 'entityKind', 'entityId'],
+    },
+    run: (auth, args) => {
+      if (!scopeOk(auth.scopes, 'objects', 'write')) {
+        throw new Error('This token lacks the objects:write permission')
+      }
+      return apiAttachWorkspaceObject(auth.userId, String(args.workspaceId), args)
+    },
+  },
+  {
+    name: 'get_public_goal',
+    description: 'Read a publicly shared goal by id.',
+    resource: 'goals',
+    field: 'read',
+    inputSchema: { type: 'object', properties: { id: stringProp('Public goal id') }, required: ['id'] },
+    run: async (_auth, args) => {
+      const goal = await getPublicGoalById(String(args.id))
+      if (!goal) throw new Error('Goal not found')
+      return goal
+    },
+  },
+  {
+    name: 'get_public_event',
+    description: 'Read a publicly shared event by id.',
+    resource: 'events',
+    field: 'read',
+    inputSchema: { type: 'object', properties: { id: stringProp('Public event id') }, required: ['id'] },
+    run: async (_auth, args) => {
+      const event = await getPublicEventById(String(args.id))
+      if (!event) throw new Error('Event not found')
+      return event
+    },
+  },
+  {
+    name: 'get_public_flow',
+    description: 'Read a publicly shared flow by id.',
+    resource: 'flows',
+    field: 'read',
+    inputSchema: { type: 'object', properties: { id: stringProp('Public flow id') }, required: ['id'] },
+    run: async (_auth, args) => {
+      const flow = await getPublicFlowById(String(args.id))
+      if (!flow) throw new Error('Flow not found')
+      return flow
+    },
+  },
+  {
+    name: 'get_public_form',
+    description: 'Read an open/public form by id, including fields and poll state.',
+    resource: 'forms',
+    field: 'read',
+    inputSchema: { type: 'object', properties: { id: stringProp('Public form id') }, required: ['id'] },
+    run: async (_auth, args) => {
+      const form = await getPublicFormForId(String(args.id))
+      if (!form) throw new Error('Form not found')
+      return form
+    },
+  },
+  {
+    name: 'get_form_submission',
+    description: 'Read the caller’s latest submission for a public form.',
+    resource: 'forms',
+    field: 'read',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        formId: stringProp('Form id'),
+        visitorId: stringProp('Optional visitor id cookie/token'),
+      },
+      required: ['formId'],
+    },
+    run: async (auth, args, ctx) => {
+      const submission = await getPublicFormSubmissionForUser({
+        formId: String(args.formId),
+        visitorId: typeof args.visitorId === 'string' ? args.visitorId : undefined,
+        userId: auth.userId,
+        headers: ctx?.request?.headers ?? new Headers(),
+      })
+      if (!submission) throw new Error('Submission not found')
+      return submission
+    },
+  },
+  {
+    name: 'submit_form_response',
+    description: 'Submit answers to an open/public form on behalf of the signed-in account.',
+    resource: 'forms',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        formId: stringProp('Form id'),
+        answers: { type: 'object', description: 'Map of field id/key to answer value' },
+        visitorId: stringProp('Optional visitor id'),
+        responseId: stringProp('Optional existing response id when editing allowed'),
+      },
+      required: ['formId'],
+    },
+    run: async (auth, args, ctx) => {
+      try {
+        return await submitFormResponseForUser({
+          formId: String(args.formId),
+          answers:
+            args.answers && typeof args.answers === 'object'
+              ? (args.answers as Record<string, string>)
+              : {},
+          visitorId: typeof args.visitorId === 'string' ? args.visitorId : undefined,
+          responseId: typeof args.responseId === 'string' ? args.responseId : undefined,
+          userId: auth.userId,
+          headers: ctx?.request?.headers ?? new Headers(),
+        })
+      } catch (error) {
+        throw new Error(error instanceof Error ? error.message : 'Could not submit form')
+      }
+    },
+  },
+  {
+    name: 'publish_flow',
+    description: 'Explicitly publish or unpublish a flow to/from the feed.',
+    resource: 'flows',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: stringProp('Flow id'),
+        published: { type: 'boolean', description: 'True to publish (default), false to unpublish' },
+      },
+      required: ['id'],
+    },
+    run: (auth, args) => apiPublishFlow(auth.userId, String(args.id), args),
+  },
+  {
+    name: 'share_flow',
+    description: 'Toggle public/guest sharing for a flow (sharing flags stay paired; this is not feed publication).',
+    resource: 'flows',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: stringProp('Flow id'),
+        isPublic: { type: 'boolean', description: 'Share publicly/with guests (paired with isGuest)' },
+        isGuest: { type: 'boolean', description: 'Alias for isPublic' },
+        expectedUpdatedAt: stringProp('Optimistic concurrency timestamp'),
+      },
+      required: ['id'],
+    },
+    run: (auth, args) => {
+      const isPublic =
+        args.isPublic !== undefined ? Boolean(args.isPublic) : Boolean(args.isGuest)
+      return setFlowPublicForUser(auth.userId, {
+        id: String(args.id),
+        isPublic,
+        expectedUpdatedAt: typeof args.expectedUpdatedAt === 'string' ? args.expectedUpdatedAt : null,
+      })
+    },
+  },
+  {
+    name: 'list_shared_flows',
+    description: 'List public flows shared by other people that can be installed.',
+    resource: 'flows',
+    field: 'read',
+    inputSchema: { type: 'object', properties: {} },
+    run: (auth) => listSharedFlowsForUser(auth.userId),
+  },
+  {
+    name: 'install_shared_flow',
+    description: 'Install a shared/public flow for the current user.',
+    resource: 'flows',
+    field: 'write',
+    scopeAny: ['flows:install', 'flows:write'],
+    inputSchema: {
+      type: 'object',
+      properties: { id: stringProp('Shared flow id') },
+      required: ['id'],
+    },
+    run: (auth, args) => {
+      if (!auth.scopes.includes('flows:install') && !scopeOk(auth.scopes, 'flows', 'write')) {
+        throw new Error('This token lacks the flows:install permission')
+      }
+      return installSharedFlowForUser(auth.userId, String(args.id))
+    },
+  },
+  {
+    name: 'uninstall_shared_flow',
+    description: 'Uninstall a previously installed shared flow.',
+    resource: 'flows',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: { id: stringProp('Shared flow id') },
+      required: ['id'],
+    },
+    run: (auth, args) => uninstallSharedFlowForUser(auth.userId, String(args.id)),
+  },
+  {
+    name: 'get_flow_activation',
+    description: 'Read a flow’s install, enabled, and surface activation state for the current user.',
+    resource: 'flows',
+    field: 'read',
+    inputSchema: {
+      type: 'object',
+      properties: { id: stringProp('Flow id') },
+      required: ['id'],
+    },
+    run: async (auth, args) => {
+      const activation = await getFlowActivationForUser(auth.userId, String(args.id))
+      if (!activation) throw new Error('Flow not found')
+      return activation
+    },
+  },
+  {
+    name: 'update_flow_activation',
+    description: 'Enable/disable an installed flow and restrict its allowed surfaces (web, mcp, api).',
+    resource: 'flows',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: stringProp('Flow id'),
+        enabled: { type: 'boolean', description: 'Enable or disable the flow' },
+        surfaces: { type: 'array', items: { type: 'string' }, description: 'Allowed surfaces' },
+      },
+      required: ['id'],
+    },
+    run: async (auth, args) => {
+      try {
+        const surfaces = Array.isArray(args.surfaces)
+          ? args.surfaces.filter(
+              (value): value is FlowSurface => value === 'web' || value === 'mcp' || value === 'api',
+            )
+          : undefined
+        const activation = await updateFlowActivationForUser(auth.userId, {
+          id: String(args.id),
+          enabled: typeof args.enabled === 'boolean' ? args.enabled : undefined,
+          surfaces,
+        })
+        if (!activation) throw new Error('Flow not found')
+        return activation
+      } catch (error) {
+        throw new Error(error instanceof Error ? error.message : 'Could not update flow activation')
+      }
+    },
+  },
+  {
+    name: 'list_object_flows',
+    description: 'List installed flows with their effective enabled state for one object.',
+    resource: 'flows',
+    field: 'read',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        kind: stringProp('Object kind'),
+        entityKind: stringProp('Alias for kind'),
+        id: stringProp('Object id'),
+        entityId: stringProp('Alias for id'),
+        workspaceId: stringProp('Optional workspace id'),
+      },
+    },
+    run: (auth, args) => {
+      const kind = String(args.kind ?? args.entityKind ?? '').trim()
+      const id = String(args.id ?? args.entityId ?? '').trim()
+      if (!kind || !id) throw new Error('kind and id are required')
+      return getObjectFlowsForUser(auth.userId, {
+        kind,
+        id,
+        workspaceId: typeof args.workspaceId === 'string' ? args.workspaceId : null,
+      })
+    },
+  },
+  {
+    name: 'set_object_flow_enabled',
+    description: 'Turn an installed flow on or off for one object without changing global flow settings.',
+    resource: 'flows',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        kind: stringProp('Object kind'),
+        entityKind: stringProp('Alias for kind'),
+        id: stringProp('Object id'),
+        entityId: stringProp('Alias for id'),
+        flowId: stringProp('Installed flow id'),
+        enabled: { type: 'boolean', description: 'Enable or disable for this object' },
+        workspaceId: stringProp('Optional workspace id'),
+      },
+      required: ['flowId'],
+    },
+    run: async (auth, args) => {
+      const kind = String(args.kind ?? args.entityKind ?? '').trim()
+      const id = String(args.id ?? args.entityId ?? '').trim()
+      try {
+        return await setObjectFlowEnabledForUser(auth.userId, {
+          kind,
+          id,
+          flowId: String(args.flowId),
+          enabled: args.enabled === true,
+          workspaceId: typeof args.workspaceId === 'string' ? args.workspaceId : null,
+        })
+      } catch (error) {
+        throw new Error(error instanceof Error ? error.message : 'Could not update flow')
+      }
+    },
+  },
+  {
+    name: 'list_billing_coins',
+    description: 'List supported crypto billing coins for checkout.',
+    resource: 'billing',
+    field: 'read',
+    inputSchema: { type: 'object', properties: {} },
+    run: () => apiListBillingCoins(),
+  },
+  {
+    name: 'sync_handshake',
+    description: 'Authenticate and inspect account sync capabilities and keychain status.',
+    resource: 'profile',
+    field: 'read',
+    inputSchema: { type: 'object', properties: {} },
+    run: (auth) => apiSyncHandshake(auth.userId, auth.tokenId),
+  },
+  {
+    name: 'sync_account',
+    description: 'Replicate the account keychain envelope to the server sync store.',
+    resource: 'profile',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        account: { type: 'object', description: 'Optional account wrapper containing keychain entries' },
+        keychain: { type: 'array', items: { type: 'object' }, description: 'Keychain envelope entries' },
+      },
+    },
+    run: (auth, args) => apiSyncAccount(auth.userId, args),
+  },
+  {
+    name: 'create_harness_session',
+    description: 'Create a read-only harness mirror session (e.g. claude-code, codex) with optional prompt and workspace.',
+    resource: 'agents',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: stringProp('Optional explicit session id'),
+        harness: stringProp('Harness name (e.g. claude-code, codex)'),
+        name: stringProp('Alias for harness'),
+        title: stringProp('Session title'),
+        prompt: stringProp('Initial user prompt'),
+        workspaceId: stringProp('Optional workspace id'),
+      },
+    },
+    run: (auth, args) => apiCreateHarnessSession(auth.userId, args),
+  },
+  {
+    name: 'append_agent_session_mirror',
+    description: 'Append transcript/prompt/response/tool-call entries to a harness mirror session.',
+    resource: 'agents',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: stringProp('Session id'),
+        sessionId: stringProp('Alias for id'),
+        content: stringProp('Text content to append'),
+        prompt: stringProp('Prompt text'),
+        response: stringProp('Response text'),
+        transcript: { description: 'Transcript string or array of entries' },
+        toolCalls: { description: 'Optional tool call records' },
+      },
+    },
+    run: (auth, args) => {
+      const sessionId = String(args.id ?? args.sessionId ?? '').trim()
+      if (!sessionId) throw new Error('id required')
+      return apiAppendHarnessMirror(auth.userId, sessionId, args)
+    },
+  },
+  {
+    name: 'create_agent_key',
+    description: 'Create an agent provisioning key (requires agents:provision).',
+    resource: 'agents',
+    field: 'write',
+    scope: 'agents:provision',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: stringProp('Key name'),
+        expiresAt: stringProp('Optional ISO expiry'),
+      },
+    },
+    run: (auth, args) => {
+      if (auth.agentId || auth.category === 'agent_enclave_token') {
+        throw new Error('Agent tokens cannot mint provisioning keys')
+      }
+      if (args.keyCategory === 'agent_enclave_token' || args.aetEnvelope !== undefined) {
+        throw new Error('Agent keys are created in Settings, not over this endpoint')
+      }
+      return apiCreateAgentKey(auth.userId, args)
+    },
+  },
+  {
+    name: 'provision_agent',
+    description: 'Provision an agent identity with a fresh agent token and managed keys (requires agents:provision).',
+    resource: 'agents',
+    field: 'write',
+    scope: 'agents:provision',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        agentId: stringProp('Optional explicit agent id'),
+        name: stringProp('Agent display name'),
+        agentType: stringProp('Agent type (default autonomous)'),
+        role: stringProp('Agent role'),
+        goal: stringProp('Agent goal'),
+        bio: stringProp('Agent bio'),
+        capabilities: { type: 'array', items: { type: 'string' } },
+        scopes: { type: 'array', items: { type: 'string' }, description: 'Optional subset of agent-default scopes' },
+        workspaceId: stringProp('Optional workspace id'),
+        initialWorkspaceTitle: stringProp('Initial workspace title when creating one'),
+      },
+    },
+    run: (auth, args) => {
+      if (auth.agentId || auth.category === 'agent_enclave_token') {
+        throw new Error('Agent tokens cannot provision agents')
+      }
+      return apiProvisionAgent(auth.userId, auth.scopes, args)
+    },
+  },
+  {
+    name: 'init_agent_identity',
+    description: 'Create or re-seal a sovereign cryptographic identity for an agent (requires agents:provision).',
+    resource: 'agents',
+    field: 'write',
+    scope: 'agents:provision',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        agentId: stringProp('Target agent id'),
+        name: stringProp('Agent display name'),
+        agentType: stringProp('Agent type'),
+        forceReset: { type: 'boolean', description: 'Regenerate existing sealed identity' },
+        workspaceId: stringProp('Optional workspace id'),
+        initialWorkspaceTitle: stringProp('Initial workspace title'),
+        bio: stringProp('Agent bio'),
+        goal: stringProp('Agent goal'),
+        role: stringProp('Agent role'),
+        capabilities: { type: 'array', items: { type: 'string' } },
+      },
+      required: ['agentId'],
+    },
+    run: (auth, args) => {
+      if (auth.agentId || auth.category === 'agent_enclave_token') {
+        throw new Error('Agent tokens cannot provision agent identities')
+      }
+      return apiInitAgentIdentity(auth.userId, auth.scopes, String(args.agentId), args)
+    },
+  },
+  {
+    name: 'list_pats',
+    description: 'List personal access tokens owned by this account (never returns token secrets).',
+    resource: 'pats',
+    field: 'read',
+    inputSchema: { type: 'object', properties: {} },
+    run: (auth) => listTokensForUser(auth.userId),
+  },
+  {
+    name: 'create_pat',
+    description: 'Create a scoped personal access token. Requested scopes must be a subset of the calling token’s scopes; the secret is returned once.',
+    resource: 'pats',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: stringProp('Token name'),
+        scopes: { type: 'array', items: { type: 'string' } },
+        expiresInDays: numberProp('Optional expiry in days'),
+        expiresAt: stringProp('Optional ISO expiry'),
+        keyCategory: stringProp('Token category'),
+        agentId: stringProp('Optional agent id for agentic tokens'),
+        workspaceId: stringProp('Optional workspace id'),
+      },
+    },
+    run: (auth, args) => {
+      if (auth.agentId || auth.category === 'agent_enclave_token') {
+        throw new Error('Agent tokens cannot create personal access tokens')
+      }
+      if (args.keyCategory === 'agent_enclave_token' || args.aetEnvelope !== undefined) {
+        throw new Error('Agent keys are created in Settings, not over this endpoint')
+      }
+      const requestedScopes = normalizeScopes(args.scopes)
+      const held = new Set<string>(auth.scopes)
+      if (requestedScopes.some((scope) => !held.has(scope))) {
+        throw new Error('Cannot create a token with permissions you do not hold')
+      }
+      return createTokenForUser(auth.userId, { ...args, scopes: requestedScopes })
+    },
+  },
+  {
+    name: 'revoke_pat',
+    description: 'Revoke a personal access token owned by this account.',
+    resource: 'pats',
+    field: 'write',
+    inputSchema: { type: 'object', properties: { id: stringProp('Token id') }, required: ['id'] },
+    run: (auth, args) => revokeTokenForUser(auth.userId, String(args.id)),
   },
 ]
 
@@ -3463,6 +4574,52 @@ const PUBLIC_TOOLS: PublicToolDef[] = [
         clientKey: trustedClientIp(ctx.request),
       }),
   },
+  {
+    name: 'actor_auth_status',
+    description: 'Check whether email/password sign-in is available, and whether an email already has an account. No credentials required; rate limited per IP and email.',
+    resource: 'profile',
+    field: 'read',
+    inputSchema: {
+      type: 'object',
+      properties: { email: stringProp('Optional email to check') },
+    },
+    run: (args, ctx) =>
+      apiAuthStatus(
+        typeof args.email === 'string' ? args.email : null,
+        trustedClientIp(ctx.request),
+      ),
+  },
+  {
+    name: 'sign_up_actor',
+    description: 'Create a new email/password account and return a one-time full-scope bearer token. For agents prefer bootstrap_actor (no email required). Rate limited per email.',
+    resource: 'profile',
+    field: 'read',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        email: stringProp('Email address'),
+        password: stringProp('Password (minimum 8 characters)'),
+        name: stringProp('Optional display name'),
+      },
+      required: ['email', 'password'],
+    },
+    run: (args) => apiSignUp(args),
+  },
+  {
+    name: 'sign_in_actor',
+    description: 'Sign in to an existing email/password account and return a one-time full-scope bearer token plus profile data. Use bootstrap_actor or recover_actor for agent-first credentials.',
+    resource: 'profile',
+    field: 'read',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        email: stringProp('Email address'),
+        password: stringProp('Password'),
+      },
+      required: ['email', 'password'],
+    },
+    run: (args) => apiSignIn(args),
+  },
 ]
 
 // Scope ceiling for in-app and scheduled agents. This is intentionally much
@@ -3501,6 +4658,11 @@ const AGENT_BLOCKED_TOOLS = new Set<string>([
   'install_flow',
   'uninstall_flow',
   'set_flow_binding',
+  'remove_flow_binding',
+  'install_shared_flow',
+  'uninstall_shared_flow',
+  'update_flow_activation',
+  'set_object_flow_enabled',
   'schedule_job',
   'cancel_scheduled_job',
   'reschedule_scheduled_job',
@@ -3524,6 +4686,19 @@ const AGENT_BLOCKED_TOOLS = new Set<string>([
   'delete_authenticator',
   'delete_agent_session',
   'delete_feed_item',
+  'delete_article',
+  'update_my_profile',
+  'sync_account',
+  'create_agent_key',
+  'provision_agent',
+  'init_agent_identity',
+  'list_pats',
+  'create_pat',
+  'revoke_pat',
+  'revoke_current_token',
+  'get_token_enclave',
+  'mark_notification_read',
+  'mark_all_notifications_read',
   'send_actor_email_verification',
   'verify_actor_email',
   'claim_actor_username',
@@ -3535,11 +4710,15 @@ type AgentToolShape = {
   resource: string
   field: 'read' | 'write'
   scope?: string
+  scopeAny?: readonly string[]
 }
 
 export function isAgentToolAllowed(tool: AgentToolShape): boolean {
   if (AGENT_BLOCKED_TOOLS.has(tool.name)) return false
   if (tool.scope) return (AGENT_TOOL_SCOPES as readonly string[]).includes(tool.scope)
+  if (tool.scopeAny?.length) {
+    return tool.scopeAny.some((scope) => (AGENT_TOOL_SCOPES as readonly string[]).includes(scope))
+  }
   return scopeOk(AGENT_TOOL_SCOPES, tool.resource, tool.field)
 }
 
@@ -3791,12 +4970,29 @@ export async function handleMcp(request: Request, auth: BearerAuth | null): Prom
     }
     if (protectedTool && auth) {
       const guideTool = protectedTool.name === 'get_agent_guide'
-      if (
-        !guideTool &&
-        (protectedTool.scope
-          ? !auth.scopes.includes(protectedTool.scope as PatScope)
-          : !scopeOk(auth.scopes, protectedTool.resource, protectedTool.field))
-      ) {
+      const scopeAllowedFor = (scope: string): boolean => {
+        if (auth!.scopes.includes(scope as PatScope)) return true
+        const [resource, field, ...extra] = scope.split(':')
+        if (extra.length === 0 && resource && (field === 'read' || field === 'write')) {
+          return scopeOk(auth!.scopes, resource, field)
+        }
+        return false
+      }
+      const dynamicScope = protectedTool.scopeForArgs?.(args, protectedTool.field) ?? null
+      const explicitScopes = dynamicScope
+        ? [dynamicScope]
+        : protectedTool.scopeAny?.length
+          ? protectedTool.scopeAny
+          : protectedTool.scope
+            ? [protectedTool.scope]
+            : null
+      const requiredScope = explicitScopes
+        ? explicitScopes.join(' or ')
+        : `${protectedTool.resource}:${protectedTool.field}`
+      const scopeAllowed = explicitScopes
+        ? explicitScopes.some((scope) => scopeAllowedFor(scope))
+        : scopeOk(auth.scopes, protectedTool.resource, protectedTool.field)
+      if (!guideTool && !scopeAllowed) {
         await auditToolCall('denied', { error: 'Insufficient token scope' })
         return new Response(
           JSON.stringify(
@@ -3805,7 +5001,7 @@ export async function handleMcp(request: Request, auth: BearerAuth | null): Prom
               content: [
                 {
                   type: 'text',
-                  text: `This token lacks the ${protectedTool.scope ?? `${protectedTool.resource}:${protectedTool.field}`} permission`,
+                  text: `This token lacks the ${requiredScope} permission`,
                 },
               ],
             }),

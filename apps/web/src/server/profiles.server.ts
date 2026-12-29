@@ -316,6 +316,11 @@ export type PublicProfilePageData = {
   ownProfile: ProfileDetails | null
 }
 
+export async function getMyProfileDetailsForUser(userId: string): Promise<ProfileDetails | null> {
+  await ensureProfileForUser(userId)
+  return loadProfileDetails(userId)
+}
+
 export async function getMyProfileDetailsForRequest(): Promise<ProfileDetails | null> {
   const session = await auth.api.getSession({ headers: getRequestHeaders() })
   if (!session) return null

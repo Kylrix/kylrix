@@ -11,6 +11,9 @@ import {
   apiDeleteFeedComment,
   apiDeleteFeedItem,
   apiDetachFeedObject,
+  apiGetArticle,
+  apiUpdateArticle,
+  apiDeleteArticle,
   apiGetFeedItem,
   apiListArticleChapters,
   apiListFeed,
@@ -201,7 +204,58 @@ import type { FlowBindingScopeType, FlowSurface } from '../../../server/flow-bin
 import { FlowInstallService, normalizeScope } from '../../../server/flow-installs'
 import { runServerFlow } from '../../../server/flow-runtime'
 import { authenticateBearerRequest } from '../../../server/bearer-auth'
-import { listFeedComments, readFeedItem, readPublicArticle } from '../../../server/feed.server'
+import {
+  listFeedComments,
+  listPublishableObjectsForUser,
+  readFeedItem,
+  readPublicArticle,
+} from '../../../server/feed.server'
+import {
+  getMyProfileDetailsForUser,
+  updateProfileForUser,
+} from '../../../server/profiles.server'
+import {
+  getPreferencesForUser,
+  updatePreferencesForUser,
+} from '../../../server/preferences.server'
+import {
+  countUnreadNotificationsForUser,
+  listNotificationsForUser,
+  markAllNotificationsReadForUser,
+  markNotificationReadForUser,
+} from '../../../server/notifications.server'
+import {
+  addNoteCommentForUser,
+  addObjectCommentForUser,
+  listNoteCommentsForUser,
+  listObjectCommentsForUser,
+  parseCommentTargetType,
+} from '../../../server/comments.server'
+import {
+  getPublicFormForId,
+  getPublicFormSubmissionForUser,
+  submitFormResponseForUser,
+} from '../../../server/forms.server'
+import {
+  getFlowActivationForUser,
+  getObjectFlowsForUser,
+  getPublicFlowById,
+  installSharedFlowForUser,
+  listSharedFlowsForUser,
+  setFlowPublicForUser,
+  setObjectFlowEnabledForUser,
+  uninstallSharedFlowForUser,
+  updateFlowActivationForUser,
+} from '../../../server/flows.server'
+import { getPublicGoalById } from '../../../server/goals.server'
+import { getPublicEventById } from '../../../server/events.server'
+import { moveObjectForUser } from '../../../server/move.server'
+import {
+  cancelScheduledJob,
+  createScheduledJob,
+  listScheduledJobs,
+  rescheduleJob,
+} from '../../../server/scheduler'
 import {
   decidePairing,
   exchangePairingDeviceCode,
@@ -468,6 +522,12 @@ function requireScope(auth: BearerAuth, resource: string, field: 'read' | 'write
   }
 }
 
+function requireToolsExecute(auth: BearerAuth) {
+  if (!scopeOk(auth.scopes, 'tools', 'write') && !auth.scopes.includes('tools:execute')) {
+    throw new ApiError(403, 'This token lacks the tools:execute permission')
+  }
+}
+
 async function bodyOf(request: Request): Promise<Record<string, unknown>> {
   try {
     const parsed: unknown = await request.json()
@@ -496,6 +556,10 @@ async function handle(request: Request, method: string, splat: string): Promise<
         '/auth/keys/password',
         '/auth/status',
         '/me',
+        '/preferences',
+        '/notifications',
+        '/comments',
+        '/scheduler/jobs',
         '/token',
         '/pats',
         '/workspaces',
@@ -519,6 +583,7 @@ async function handle(request: Request, method: string, splat: string): Promise<
         '/search',
         '/feedback',
         '/objects',
+        '/objects/move',
         '/identities',
         '/collaborators/tokens',
         '/security',
@@ -1051,6 +1116,75 @@ async function handle(request: Request, method: string, splat: string): Promise<
     return json({ ok: false, error: { code: 'not_found', message: 'Not found' } }, 404)
   }
 
+  const publicFormId =
+    (segments[0] === 'forms' && segments[1] === 'public' && segments[2]) ||
+    (segments[0] === 'public' && segments[1] === 'forms' && segments[2])
+      ? segments[2]
+      : null
+  if (publicFormId) {
+    const rest = (segments[0] === 'forms' ? segments.slice(3) : segments.slice(3)).filter(Boolean)
+    const leaf = rest[0]
+    const authHeader = request.headers.get('authorization') || request.headers.get('x-api-key')
+    const optionalActor = authHeader ? await authenticate(request).catch(() => null) : null
+    if (method === 'GET' && !leaf) {
+      const retryAfter = publicShareRetryAfter(request)
+      if (retryAfter !== null) {
+        return json(
+          { ok: false, error: { code: 'rate_limited', message: 'Too many requests. Try again shortly.', retry_after_sec: retryAfter } },
+          429,
+          { 'retry-after': String(retryAfter) },
+        )
+      }
+      const form = await getPublicFormForId(publicFormId)
+      if (!form) return json({ ok: false, error: { code: 'not_found', message: 'Form not found' } }, 404)
+      return json({ ok: true, data: form })
+    }
+    if (
+      (method === 'GET' || method === 'POST') &&
+      (leaf === 'responses' || leaf === 'submission') &&
+      !rest[1]
+    ) {
+      const retryAfter = publicShareRetryAfter(request)
+      if (retryAfter !== null) {
+        return json(
+          { ok: false, error: { code: 'rate_limited', message: 'Too many requests. Try again shortly.', retry_after_sec: retryAfter } },
+          429,
+          { 'retry-after': String(retryAfter) },
+        )
+      }
+      try {
+        if (method === 'GET') {
+          const url = new URL(request.url)
+          const submission = await getPublicFormSubmissionForUser({
+            formId: publicFormId,
+            visitorId: url.searchParams.get('visitorId') ?? undefined,
+            userId: optionalActor?.userId ?? null,
+            headers: request.headers,
+          })
+          if (!submission) return json({ ok: false, error: { code: 'not_found', message: 'Submission not found' } }, 404)
+          return json({ ok: true, data: submission })
+        }
+        const body = await bodyOf(request)
+        const result = await submitFormResponseForUser({
+          formId: publicFormId,
+          answers:
+            body.answers && typeof body.answers === 'object'
+              ? (body.answers as Record<string, string>)
+              : {},
+          visitorId: typeof body.visitorId === 'string' ? body.visitorId : undefined,
+          responseId: typeof body.responseId === 'string' ? body.responseId : undefined,
+          userId: optionalActor?.userId ?? null,
+          headers: request.headers,
+        })
+        return json({ ok: true, data: result }, 201)
+      } catch (error) {
+        if (error instanceof ApiError) throw error
+        throw new ApiError(400, error instanceof Error ? error.message : 'Could not submit form')
+      }
+    }
+    return json({ ok: false, error: { code: 'not_found', message: 'Not found' } }, 404)
+  }
+
   if (method === 'GET') {
     const hasAuthHeader = Boolean(
       request.headers.get('authorization') || request.headers.get('x-api-key'),
@@ -1110,7 +1244,7 @@ async function handle(request: Request, method: string, splat: string): Promise<
       }
     }
 
-    if (segments[0] === 'articles' && segments[1] && !segments[2]) {
+    if (!hasAuthHeader && segments[0] === 'articles' && segments[1] && !segments[2]) {
       const retryAfter = publicShareRetryAfter(request)
       if (retryAfter !== null) {
         return new Response(
@@ -1140,6 +1274,7 @@ async function handle(request: Request, method: string, splat: string): Promise<
     }
 
     if (
+      !hasAuthHeader &&
       segments[0] === 'articles' &&
       segments[1] &&
       segments[2] === 'chapters' &&
@@ -1150,6 +1285,58 @@ async function handle(request: Request, method: string, splat: string): Promise<
         return json({ ok: false, error: { code: 'not_found', message: 'Article not found' } }, 404)
       }
       return json({ ok: true, data: article.chapters })
+    }
+
+    const publicObjectKind =
+      segments[0] === 'public' && ['goals', 'events', 'flows'].includes(segments[1] ?? '')
+        ? segments[1]
+        : segments[0] === 'goals' || segments[0] === 'events' || segments[0] === 'flows'
+          ? segments[1] === 'public'
+            ? segments[0]
+            : null
+          : null
+    const publicObjectId =
+      publicObjectKind && segments[2] && !segments[3] ? segments[2] : null
+    if (!hasAuthHeader && publicObjectKind && publicObjectId) {
+      const retryAfter = publicShareRetryAfter(request)
+      if (retryAfter !== null) {
+        return json(
+          {
+            ok: false,
+            error: {
+              code: 'rate_limited',
+              message: 'Too many public reads. Slow down and try again.',
+              retry_after_sec: retryAfter,
+            },
+          },
+          429,
+          { 'retry-after': String(retryAfter) },
+        )
+      }
+      const data =
+        publicObjectKind === 'goals'
+          ? await getPublicGoalById(publicObjectId)
+          : publicObjectKind === 'events'
+            ? await getPublicEventById(publicObjectId)
+            : await getPublicFlowById(publicObjectId)
+      if (!data) {
+        return json(
+          {
+            ok: false,
+            error: {
+              code: 'not_found',
+              message:
+                publicObjectKind === 'goals'
+                  ? 'Goal not found'
+                  : publicObjectKind === 'events'
+                    ? 'Event not found'
+                    : 'Flow not found',
+            },
+          },
+          404,
+        )
+      }
+      return json({ ok: true, data })
     }
 
     const publicNoteId =
@@ -1257,6 +1444,60 @@ async function handle(request: Request, method: string, splat: string): Promise<
       return json(await apiProfile(auth.userId, auth))
     }
 
+    if (resource === 'me' && method === 'PATCH') {
+      requireScope(auth, 'profile', 'write')
+      const body = await bodyOf(request)
+      const patch: {
+        displayName?: string
+        bio?: string
+        website?: string
+        banner?: Parameters<typeof updateProfileForUser>[1]['banner']
+      } = {}
+      if (typeof body.displayName === 'string') patch.displayName = body.displayName
+      if (typeof body.bio === 'string') patch.bio = body.bio
+      if (typeof body.website === 'string') patch.website = body.website
+      if ('banner' in body) {
+        patch.banner = (body.banner === null ? null : body.banner) as typeof patch.banner
+      }
+      await updateProfileForUser(auth.userId, patch)
+      const details = await getMyProfileDetailsForUser(auth.userId)
+      return json({ ...(details ?? {}), profile: await apiProfile(auth.userId, auth) })
+    }
+
+    if (resource === 'preferences' && method === 'GET') {
+      requireScope(auth, 'profile', 'read')
+      return json(await getPreferencesForUser(auth.userId))
+    }
+
+    if (resource === 'preferences' && method === 'PATCH') {
+      requireScope(auth, 'profile', 'write')
+      const body = await bodyOf(request)
+      return json(await updatePreferencesForUser(auth.userId, body.preferences ?? body))
+    }
+
+    if (resource === 'notifications') {
+      if (method === 'GET' && !id) {
+        requireScope(auth, 'profile', 'read')
+        const [notifications, unreadCount] = await Promise.all([
+          listNotificationsForUser(auth.userId),
+          countUnreadNotificationsForUser(auth.userId),
+        ])
+        return json({ notifications, unreadCount })
+      }
+      if (method === 'GET' && id === 'count') {
+        requireScope(auth, 'profile', 'read')
+        return json({ unreadCount: await countUnreadNotificationsForUser(auth.userId) })
+      }
+      if (method === 'POST' && id === 'read-all') {
+        requireScope(auth, 'profile', 'write')
+        return json(await markAllNotificationsReadForUser(auth.userId))
+      }
+      if ((method === 'POST' || method === 'PATCH') && id && segments[2] === 'read' && !segments[3]) {
+        requireScope(auth, 'profile', 'write')
+        return json(await markNotificationReadForUser(auth.userId, id))
+      }
+    }
+
     if (resource === 'agent' && id === 'guide' && method === 'GET') {
       requireScope(auth, 'profile', 'read')
       const url = new URL(request.url)
@@ -1307,6 +1548,103 @@ async function handle(request: Request, method: string, splat: string): Promise<
           workspaceId: url.searchParams.get('workspaceId'),
         }),
       )
+    }
+
+    if (resource === 'objects' && id === 'move' && !segments[2] && method === 'POST') {
+      requireScope(auth, 'objects', 'write')
+      const body = await bodyOf(request)
+      const kind = String(body.kind ?? body.entityKind ?? '').trim()
+      const objectId = String(body.id ?? body.entityId ?? '').trim()
+      if (!kind || !objectId) throw new ApiError(400, 'kind and id are required')
+      try {
+        return json(
+          await moveObjectForUser(auth.userId, {
+            kind,
+            id: objectId,
+            targetWorkspaceId:
+              body.targetWorkspaceId === undefined ? undefined : (body.targetWorkspaceId as string | null),
+            sourceWorkspaceId:
+              body.sourceWorkspaceId === undefined ? undefined : (body.sourceWorkspaceId as string | null),
+            vault: body.vault as Parameters<typeof moveObjectForUser>[1]['vault'],
+            totp: body.totp as Parameters<typeof moveObjectForUser>[1]['totp'],
+          }),
+        )
+      } catch (error) {
+        throw new ApiError(400, error instanceof Error ? error.message : 'Could not move item')
+      }
+    }
+
+    if (resource === 'comments') {
+      const resolveTarget = (targetTypeRaw: string) => {
+        const normalized = targetTypeRaw.trim().toLowerCase()
+        if (!normalized || normalized === 'note' || normalized === 'notes' || normalized === 'idea' || normalized === 'ideas') {
+          return { isNote: true, objectType: 'note' as const, scopeResource: 'notes' }
+        }
+        if (normalized === 'goals' || normalized === 'goal') {
+          return { isNote: false, objectType: 'goal' as const, scopeResource: 'goals' }
+        }
+        if (normalized === 'events' || normalized === 'event') {
+          return { isNote: false, objectType: 'event' as const, scopeResource: 'events' }
+        }
+        if (normalized === 'forms' || normalized === 'form') {
+          return { isNote: false, objectType: 'form' as const, scopeResource: 'forms' }
+        }
+        if (normalized === 'flows' || normalized === 'flow') {
+          return { isNote: false, objectType: 'flow' as const, scopeResource: 'flows' }
+        }
+        if (normalized === 'agent' || normalized === 'agents' || normalized === 'agent_session') {
+          return { isNote: false, objectType: 'agent_session' as const, scopeResource: 'agents' }
+        }
+        if (normalized === 'vault' || normalized === 'vault_item') {
+          return { isNote: false, objectType: 'vault' as const, scopeResource: 'vault' }
+        }
+        if (normalized === 'totp' || normalized === 'authenticator' || normalized === 'authenticators') {
+          return { isNote: false, objectType: 'totp' as const, scopeResource: 'vault' }
+        }
+        const type = parseCommentTargetType(normalized)
+        if (type === 'event') return { isNote: false, objectType: 'event' as const, scopeResource: 'events' }
+        if (type === 'form') return { isNote: false, objectType: 'form' as const, scopeResource: 'forms' }
+        if (type === 'flow') return { isNote: false, objectType: 'flow' as const, scopeResource: 'flows' }
+        if (type === 'agent_session') {
+          return { isNote: false, objectType: 'agent_session' as const, scopeResource: 'agents' }
+        }
+        if (type === 'vault' || type === 'totp') {
+          return { isNote: false, objectType: type, scopeResource: 'vault' }
+        }
+        return { isNote: false, objectType: 'goal' as const, scopeResource: 'goals' }
+      }
+      if (method === 'GET') {
+        const url = new URL(request.url)
+        const targetType = url.searchParams.get('targetType') ?? url.searchParams.get('resourceType') ?? 'note'
+        const targetId = url.searchParams.get('targetId') ?? url.searchParams.get('resourceId') ?? id
+        if (!targetId) throw new ApiError(400, 'targetId is required')
+        const target = resolveTarget(targetType)
+        requireScope(auth, target.scopeResource, 'read')
+        return json(
+          target.isNote
+            ? await listNoteCommentsForUser(auth.userId, targetId)
+            : await listObjectCommentsForUser(auth.userId, target.objectType, targetId),
+        )
+      }
+      if (method === 'POST') {
+        const body = await bodyOf(request)
+        const targetType = String(body.targetType ?? body.resourceType ?? 'note')
+        const targetId = String(body.targetId ?? body.resourceId ?? body.id ?? id ?? '').trim()
+        const content = String(body.content ?? '')
+        if (!targetId) throw new ApiError(400, 'targetId is required')
+        const target = resolveTarget(targetType)
+        requireScope(auth, target.scopeResource, 'write')
+        const profile = await apiProfile(auth.userId, auth)
+        const actor = { id: auth.userId, name: profile.name || 'Someone' }
+        try {
+          const result = target.isNote
+            ? await addNoteCommentForUser(actor, targetId, content)
+            : await addObjectCommentForUser(actor, target.objectType, targetId, content)
+          return json(result, 201)
+        } catch (error) {
+          throw new ApiError(400, error instanceof Error ? error.message : 'Could not add comment')
+        }
+      }
     }
 
     if (resource === 'identities' && !id && method === 'GET') {
@@ -1940,6 +2278,10 @@ async function handle(request: Request, method: string, splat: string): Promise<
         requireScope(auth, 'feed', 'write')
         return json(await apiUnpublishFromFeed(auth.userId, await bodyOf(request)))
       }
+      if (id === 'publishable' && !segments[2] && method === 'GET') {
+        requireScope(auth, 'feed', 'read')
+        return json(await listPublishableObjectsForUser(auth.userId))
+      }
       if (!id && method === 'GET') {
         requireScope(auth, 'feed', 'read')
         const url = new URL(request.url)
@@ -2024,6 +2366,18 @@ async function handle(request: Request, method: string, splat: string): Promise<
       if (!id && method === 'POST') {
         requireScope(auth, 'feed', 'write')
         return json(await apiCreateArticle(auth.userId, await bodyOf(request), auth), 201)
+      }
+      if (id && !segments[2] && method === 'GET') {
+        requireScope(auth, 'feed', 'read')
+        return json(await apiGetArticle(auth.userId, id, auth))
+      }
+      if (id && !segments[2] && method === 'PATCH') {
+        requireScope(auth, 'feed', 'write')
+        return json(await apiUpdateArticle(auth.userId, id, await bodyOf(request), auth))
+      }
+      if (id && !segments[2] && method === 'DELETE') {
+        requireScope(auth, 'feed', 'write')
+        return json(await apiDeleteArticle(auth.userId, id, auth))
       }
       if (id && segments[2] === 'chapters' && !segments[3]) {
         if (method === 'GET') {
@@ -2229,9 +2583,44 @@ async function handle(request: Request, method: string, splat: string): Promise<
         requireScope(auth, 'forms', 'write')
         return json(await apiCreateForm(auth.userId, await bodyOf(request)), 201)
       }
-      if (id && segments[2] === 'responses' && method === 'GET') {
+      if (id && segments[2] === 'responses' && method === 'GET' && !segments[3]) {
         requireScope(auth, 'forms', 'read')
         return json(await apiListFormResponses(auth.userId, id, auth))
+      }
+      if (id && segments[2] === 'responses' && method === 'POST' && !segments[3]) {
+        requireScope(auth, 'forms', 'write')
+        const body = await bodyOf(request)
+        try {
+          return json(
+            await submitFormResponseForUser({
+              formId: id,
+              answers:
+                body.answers && typeof body.answers === 'object'
+                  ? (body.answers as Record<string, string>)
+                  : {},
+              visitorId: typeof body.visitorId === 'string' ? body.visitorId : undefined,
+              responseId: typeof body.responseId === 'string' ? body.responseId : undefined,
+              userId: auth.userId,
+              headers: request.headers,
+            }),
+            201,
+          )
+        } catch (error) {
+          if (error instanceof ApiError) throw error
+          throw new ApiError(400, error instanceof Error ? error.message : 'Could not submit form')
+        }
+      }
+      if (id && segments[2] === 'submission' && method === 'GET' && !segments[3]) {
+        requireScope(auth, 'forms', 'read')
+        const url = new URL(request.url)
+        const submission = await getPublicFormSubmissionForUser({
+          formId: id,
+          visitorId: url.searchParams.get('visitorId') ?? undefined,
+          userId: auth.userId,
+          headers: request.headers,
+        })
+        if (!submission) return json({ ok: false, error: { code: 'not_found', message: 'Submission not found' } }, 404)
+        return json(submission)
       }
       if (id && method === 'GET') {
         requireScope(auth, 'forms', 'read')
@@ -2493,6 +2882,61 @@ async function handle(request: Request, method: string, splat: string): Promise<
     }
 
     if (resource === 'flows') {
+      if (id === 'shared' && !segments[2] && method === 'GET') {
+        requireScope(auth, 'flows', 'read')
+        return json(await listSharedFlowsForUser(auth.userId))
+      }
+      if (id === 'shared' && segments[2] && !segments[4]) {
+        const sharedFlowId = segments[2]
+        const action = segments[3]
+        if (method === 'POST' && action === 'install') {
+          if (!auth.scopes.includes('flows:install') && !scopeOk(auth.scopes, 'flows', 'write')) {
+            throw new ApiError(403, 'This token lacks the flows:install permission')
+          }
+          return json(await installSharedFlowForUser(auth.userId, sharedFlowId))
+        }
+        if (method === 'DELETE' && (!action || action === 'install')) {
+          requireScope(auth, 'flows', 'write')
+          return json(await uninstallSharedFlowForUser(auth.userId, sharedFlowId))
+        }
+      }
+      if (id === 'object' && !segments[2]) {
+        if (method === 'GET') {
+          requireScope(auth, 'flows', 'read')
+          const url = new URL(request.url)
+          const kind = url.searchParams.get('kind') ?? url.searchParams.get('entityKind') ?? ''
+          const objectId = url.searchParams.get('id') ?? url.searchParams.get('entityId') ?? ''
+          if (!kind || !objectId) throw new ApiError(400, 'kind and id are required')
+          return json(
+            await getObjectFlowsForUser(auth.userId, {
+              kind,
+              id: objectId,
+              workspaceId: url.searchParams.get('workspaceId'),
+            }),
+          )
+        }
+        if (method === 'POST' || method === 'PATCH') {
+          requireScope(auth, 'flows', 'write')
+          const body = await bodyOf(request)
+          const kind = String(body.kind ?? body.entityKind ?? '').trim()
+          const objectId = String(body.id ?? body.entityId ?? '').trim()
+          const flowId = String(body.flowId ?? '').trim()
+          if (!kind || !objectId || !flowId) throw new ApiError(400, 'kind, id, and flowId are required')
+          try {
+            return json(
+              await setObjectFlowEnabledForUser(auth.userId, {
+                kind,
+                id: objectId,
+                flowId,
+                enabled: body.enabled === true,
+                workspaceId: typeof body.workspaceId === 'string' ? body.workspaceId : null,
+              }),
+            )
+          } catch (error) {
+            throw new ApiError(400, error instanceof Error ? error.message : 'Could not update flow')
+          }
+        }
+      }
       if (id === 'templates' && !segments[2] && method === 'GET') {
         requireScope(auth, 'flows', 'read')
         return json(apiListFlowTemplates())
@@ -2624,6 +3068,48 @@ async function handle(request: Request, method: string, splat: string): Promise<
         requireScope(auth, 'flows', 'write')
         return json(await apiCreateFlow(auth.userId, await bodyOf(request)), 201)
       }
+      if (id && segments[2] === 'activation' && !segments[3]) {
+        if (method === 'GET') {
+          requireScope(auth, 'flows', 'read')
+          const activation = await getFlowActivationForUser(auth.userId, id)
+          if (!activation) throw new ApiError(404, 'Flow not found')
+          return json(activation)
+        }
+        if (method === 'PATCH' || method === 'POST') {
+          requireScope(auth, 'flows', 'write')
+          const body = await bodyOf(request)
+          try {
+            const activation = await updateFlowActivationForUser(auth.userId, {
+              id,
+              enabled: typeof body.enabled === 'boolean' ? body.enabled : undefined,
+              surfaces: Array.isArray(body.surfaces)
+                ? body.surfaces.filter(
+                    (value): value is FlowSurface =>
+                      value === 'web' || value === 'mcp' || value === 'api',
+                  )
+                : undefined,
+            })
+            if (!activation) throw new ApiError(404, 'Flow not found')
+            return json(activation)
+          } catch (error) {
+            if (error instanceof ApiError) throw error
+            throw new ApiError(400, error instanceof Error ? error.message : 'Could not update flow activation')
+          }
+        }
+      }
+      if (id && segments[2] === 'share' && !segments[3] && (method === 'POST' || method === 'PATCH')) {
+        requireScope(auth, 'flows', 'write')
+        const body = await bodyOf(request)
+        const isPublic =
+          body.isPublic !== undefined ? Boolean(body.isPublic) : Boolean(body.isGuest)
+        const result = await setFlowPublicForUser(auth.userId, {
+          id,
+          isPublic,
+          expectedUpdatedAt:
+            typeof body.expectedUpdatedAt === 'string' ? body.expectedUpdatedAt : null,
+        })
+        return json(result)
+      }
       if (id && segments[2] === 'publish' && method === 'POST') {
         requireScope(auth, 'flows', 'write')
         return json(await apiPublishFlow(auth.userId, id, await bodyOf(request)))
@@ -2639,6 +3125,77 @@ async function handle(request: Request, method: string, splat: string): Promise<
       if (id && method === 'DELETE') {
         requireScope(auth, 'flows', 'write')
         return json(await apiDeleteFlow(auth.userId, id, auth))
+      }
+    }
+
+    if (resource === 'scheduler' && id === 'jobs') {
+      const jobId = segments[2]
+      const redactJob = (job: Awaited<ReturnType<typeof listScheduledJobs>>[number]) => {
+        if (job.toolId === 'agent.run' && !auth!.scopes.includes('agents:write')) {
+          return { ...job, params: {}, result: null }
+        }
+        if (job.toolId === 'flow.run' && !auth!.scopes.includes('flows:write')) {
+          return { ...job, params: {}, result: null }
+        }
+        return job
+      }
+      if (method === 'GET' && !jobId) {
+        requireToolsExecute(auth)
+        const url = new URL(request.url)
+        const limitParam = Number(url.searchParams.get('limit'))
+        const jobs = await listScheduledJobs(
+          auth.userId,
+          Number.isFinite(limitParam) && limitParam > 0 ? limitParam : 50,
+        )
+        return json(jobs.map(redactJob))
+      }
+      if (method === 'POST' && !jobId) {
+        requireToolsExecute(auth)
+        const body = await bodyOf(request)
+        const toolId = String(body.toolId ?? '').trim()
+        if (toolId === 'agent.run' && !auth.scopes.includes('agents:write')) {
+          throw new ApiError(403, 'Scheduling agent tasks requires the agents:write permission')
+        }
+        if (toolId === 'flow.run' && !auth.scopes.includes('flows:write')) {
+          throw new ApiError(403, 'Scheduling flow runs requires the flows:write permission')
+        }
+        try {
+          return json(
+            redactJob(
+              await createScheduledJob({
+                userId: auth.userId,
+                toolId,
+                params:
+                  body.params && typeof body.params === 'object'
+                    ? (body.params as Record<string, unknown>)
+                    : {},
+                runAt: String(body.runAt ?? ''),
+                intervalSeconds:
+                  typeof body.intervalSeconds === 'number' ? body.intervalSeconds : undefined,
+                maxAttempts: typeof body.maxAttempts === 'number' ? body.maxAttempts : undefined,
+              }),
+            ),
+            201,
+          )
+        } catch (error) {
+          throw new ApiError(400, error instanceof Error ? error.message : 'Could not schedule job')
+        }
+      }
+      if (jobId && (method === 'DELETE' || method === 'PATCH')) {
+        requireToolsExecute(auth)
+        try {
+          if (method === 'DELETE') {
+            return json({ success: await cancelScheduledJob(auth.userId, jobId), id: jobId })
+          }
+          const body = await bodyOf(request)
+          return json({
+            success: await rescheduleJob(auth.userId, jobId, String(body.runAt ?? '')),
+            id: jobId,
+          })
+        } catch (error) {
+          if (error instanceof ApiError) throw error
+          throw new ApiError(400, error instanceof Error ? error.message : 'Could not update job')
+        }
       }
     }
 

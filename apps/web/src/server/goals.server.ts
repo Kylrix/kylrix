@@ -830,7 +830,7 @@ export type PublicGoal = {
 }
 
 export const __serverFn_getPublicGoal_validator = (input: { id: string }) => ({ id: String(input.id) })
-export const __serverFn_getPublicGoal_handler = async ({ data }: { data: ReturnType<typeof __serverFn_getPublicGoal_validator> }): Promise<PublicGoal | null> => {
+export async function getPublicGoalById(id: string): Promise<PublicGoal | null> {
     const rows = await db
       .select({
         id: goals.id,
@@ -845,7 +845,7 @@ export const __serverFn_getPublicGoal_handler = async ({ data }: { data: ReturnT
         isGuest: goals.isGuest,
       })
       .from(goals)
-      .where(and(eq(goals.id, data.id), eq(goals.isTrashed, false)))
+      .where(and(eq(goals.id, id), eq(goals.isTrashed, false)))
       .limit(1)
 
     const row = rows.at(0)
@@ -859,7 +859,9 @@ export const __serverFn_getPublicGoal_handler = async ({ data }: { data: ReturnT
       dueDate: row.dueDate,
       tags: parseTags(row.tags),
     }
-  }
+}
+export const __serverFn_getPublicGoal_handler = async ({ data }: { data: ReturnType<typeof __serverFn_getPublicGoal_validator> }): Promise<PublicGoal | null> =>
+  getPublicGoalById(data.id)
 export const getPublicGoal = createServerFn({ method: 'GET' }).validator(__serverFn_getPublicGoal_validator).handler(__serverFn_getPublicGoal_handler)
 
 export const __serverFn_setGoalReminderEnabled_validator = (input: { id: string; enabled: boolean; expectedUpdatedAt?: string | null }) => ({

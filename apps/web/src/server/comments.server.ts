@@ -137,9 +137,8 @@ async function canReadNote(userId: string | null, noteId: string): Promise<boole
 }
 
 export const __serverFn_listNoteComments_validator = (input: { noteId: string }) => ({ noteId: String(input.noteId) })
-export const __serverFn_listNoteComments_handler = async ({ data }: { data: ReturnType<typeof __serverFn_listNoteComments_validator> }): Promise<NoteComment[]> => {
-    const userId = await currentUserId()
-    if (!(await canReadNote(userId, data.noteId))) return []
+export async function listNoteCommentsForUser(userId: string | null, noteId: string): Promise<NoteComment[]> {
+    if (!(await canReadNote(userId, noteId))) return []
 
     const rows = await db
       .select({
@@ -156,9 +155,9 @@ export const __serverFn_listNoteComments_handler = async ({ data }: { data: Retu
       .where(
         and(
           or(
-            eq(comments.resourceId, data.noteId),
-            eq(comments.noteId, data.noteId),
-            eq(comments.targetId, data.noteId),
+            eq(comments.resourceId, noteId),
+            eq(comments.noteId, noteId),
+            eq(comments.targetId, noteId),
           ),
           or(
             isNull(comments.resourceType),
@@ -181,6 +180,10 @@ export const __serverFn_listNoteComments_handler = async ({ data }: { data: Retu
       content: row.content ?? '',
       createdAt: row.createdAt ?? '',
     }))
+}
+export const __serverFn_listNoteComments_handler = async ({ data }: { data: ReturnType<typeof __serverFn_listNoteComments_validator> }): Promise<NoteComment[]> => {
+    const userId = await currentUserId()
+    return listNoteCommentsForUser(userId, data.noteId)
   }
 export const listNoteComments = createServerFn({ method: 'GET' }).validator(__serverFn_listNoteComments_validator).handler(__serverFn_listNoteComments_handler)
 
@@ -190,37 +193,40 @@ export const __serverFn_addNoteComment_validator = (input: { noteId: string; con
       .trim()
       .slice(0, MAX_COMMENT_LENGTH),
   })
-export const __serverFn_addNoteComment_handler = async ({ data }: { data: ReturnType<typeof __serverFn_addNoteComment_validator> }) => {
-    const actor = await currentActor()
-    if (!actor) throw new Error('Sign in to comment')
-    if (!data.content) throw new Error('Write a comment first')
-    if (!(await canReadNote(actor.id, data.noteId))) {
+export async function addNoteCommentForUser(
+  actor: { id: string; name: string },
+  noteId: string,
+  rawContent: string,
+) {
+    const content = String(rawContent ?? '').trim().slice(0, MAX_COMMENT_LENGTH)
+    if (!content) throw new Error('Write a comment first')
+    if (!(await canReadNote(actor.id, noteId))) {
       throw new Error('This note is not open for comments')
     }
-    const userId = actor.id
-
     const now = new Date().toISOString()
     const id = ulid()
-
     await db.insert(comments).values({
       id,
-      targetId: data.noteId,
+      targetId: noteId,
       targetType: 'note',
-      noteId: data.noteId,
-      resourceId: data.noteId,
+      noteId,
+      resourceId: noteId,
       resourceType: 'note',
-      userId,
-      content: data.content,
+      userId: actor.id,
+      content,
       isPublic: true,
       isGuest: false,
       isTrash: false,
       createdAt: now,
       updatedAt: now,
     })
-
-    await notifyCommentOwner('note', data.noteId, actor, data.content)
-
+    await notifyCommentOwner('note', noteId, actor, content)
     return { id, createdAt: now }
+}
+export const __serverFn_addNoteComment_handler = async ({ data }: { data: ReturnType<typeof __serverFn_addNoteComment_validator> }) => {
+    const actor = await currentActor()
+    if (!actor) throw new Error('Sign in to comment')
+    return addNoteCommentForUser(actor, data.noteId, data.content)
   }
 export const addNoteComment = createServerFn({ method: 'POST' }).validator(__serverFn_addNoteComment_validator).handler(__serverFn_addNoteComment_handler)
 
@@ -233,7 +239,7 @@ export type CommentTargetType =
   | 'vault'
   | 'totp'
 
-function parseTargetType(value: string): CommentTargetType {
+export function parseCommentTargetType(value: string): CommentTargetType {
   if (value === 'event') return 'event'
   if (value === 'form') return 'form'
   if (value === 'flow') return 'flow'
@@ -357,13 +363,16 @@ async function canReadTarget(
 }
 
 export const __serverFn_listObjectComments_validator = (input: { targetType: string; targetId: string }) => ({
-    targetType: parseTargetType(input.targetType),
+    targetType: parseCommentTargetType(input.targetType),
     targetId: String(input.targetId),
   })
-export const __serverFn_listObjectComments_handler = async ({ data }: { data: ReturnType<typeof __serverFn_listObjectComments_validator> }): Promise<NoteComment[]> => {
-    const userId = await currentUserId()
-    if (!(await canReadTarget(userId, data.targetType, data.targetId))) return []
-
+export async function listObjectCommentsForUser(
+  userId: string | null,
+  targetType: string,
+  targetId: string,
+): Promise<NoteComment[]> {
+    const type = parseCommentTargetType(targetType)
+    if (!(await canReadTarget(userId, type, targetId))) return []
     const rows = await db
       .select({
         id: comments.id,
@@ -378,8 +387,8 @@ export const __serverFn_listObjectComments_handler = async ({ data }: { data: Re
       .leftJoin(profiles, eq(profiles.userId, comments.userId))
       .where(
         and(
-          eq(comments.resourceId, data.targetId),
-          eq(comments.resourceType, data.targetType),
+          eq(comments.resourceId, targetId),
+          eq(comments.resourceType, type),
           or(isNull(comments.isTrash), eq(comments.isTrash, false)),
         ),
       )
@@ -393,44 +402,54 @@ export const __serverFn_listObjectComments_handler = async ({ data }: { data: Re
       content: row.content ?? '',
       createdAt: row.createdAt ?? '',
     }))
+}
+export const __serverFn_listObjectComments_handler = async ({ data }: { data: ReturnType<typeof __serverFn_listObjectComments_validator> }): Promise<NoteComment[]> => {
+    const userId = await currentUserId()
+    return listObjectCommentsForUser(userId, data.targetType, data.targetId)
   }
 export const listObjectComments = createServerFn({ method: 'GET' }).validator(__serverFn_listObjectComments_validator).handler(__serverFn_listObjectComments_handler)
 
 export const __serverFn_addObjectComment_validator = (input: { targetType: string; targetId: string; content?: string }) => ({
-    targetType: parseTargetType(input.targetType),
+    targetType: parseCommentTargetType(input.targetType),
     targetId: String(input.targetId),
     content: String(input.content ?? '')
       .trim()
       .slice(0, MAX_COMMENT_LENGTH),
   })
-export const __serverFn_addObjectComment_handler = async ({ data }: { data: ReturnType<typeof __serverFn_addObjectComment_validator> }) => {
-    const actor = await currentActor()
-    if (!actor) throw new Error('Sign in to comment')
-    if (!data.content) throw new Error('Write a comment first')
-    if (!(await canReadTarget(actor.id, data.targetType, data.targetId))) {
+export async function addObjectCommentForUser(
+  actor: { id: string; name: string },
+  targetTypeRaw: string,
+  targetId: string,
+  rawContent: string,
+) {
+    const targetType = parseCommentTargetType(targetTypeRaw)
+    const content = String(rawContent ?? '').trim().slice(0, MAX_COMMENT_LENGTH)
+    if (!content) throw new Error('Write a comment first')
+    if (!(await canReadTarget(actor.id, targetType, targetId))) {
       throw new Error('This item is not open for comments')
     }
-    const userId = actor.id
-
     const now = new Date().toISOString()
     const id = ulid()
     await db.insert(comments).values({
       id,
-      targetId: data.targetId,
-      targetType: data.targetType,
-      resourceId: data.targetId,
-      resourceType: data.targetType,
-      userId,
-      content: data.content,
+      targetId,
+      targetType,
+      resourceId: targetId,
+      resourceType: targetType,
+      userId: actor.id,
+      content,
       isPublic: true,
       isGuest: false,
       isTrash: false,
       createdAt: now,
       updatedAt: now,
     })
-
-    await notifyCommentOwner(data.targetType, data.targetId, actor, data.content)
-
+    await notifyCommentOwner(targetType, targetId, actor, content)
     return { id, createdAt: now }
+}
+export const __serverFn_addObjectComment_handler = async ({ data }: { data: ReturnType<typeof __serverFn_addObjectComment_validator> }) => {
+    const actor = await currentActor()
+    if (!actor) throw new Error('Sign in to comment')
+    return addObjectCommentForUser(actor, data.targetType, data.targetId, data.content)
   }
 export const addObjectComment = createServerFn({ method: 'POST' }).validator(__serverFn_addObjectComment_validator).handler(__serverFn_addObjectComment_handler)
