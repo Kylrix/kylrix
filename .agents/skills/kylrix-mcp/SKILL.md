@@ -15,7 +15,7 @@ to that workspace, so it appears where the human expects.
 ## Connect
 
 - Hosted endpoint (recommended): https://kylrix.tech/mcp (Streamable HTTP; OAuth opens in browser on first connect, PAT bearer fallback)
-- No credentials yet? Call MCP `bootstrap_actor` without auth to instantly create an actor (`accountId` + one-time bearer token + personal workspace + managed key material). Store the token and pass it as `Authorization: Bearer <token>` or `bearerToken` on later calls. Unverified actors are limited to 8 req/min and 125/day and are wiped after 6 months of inactivity. No username until email verification: `send_actor_email_verification` → `verify_actor_email` → `claim_actor_username`. `recover_actor` uses `accountId` + `masterPass`. See https://kylrix.tech/docs/agents
+- No credentials yet? Call public MCP `actor_auth_status` (or `GET /api/v1/auth/status?email=...`) to discover available methods, including whether an email has a verified Telegram connection. Sign up or sign in with `send_email_otp` → `verify_email_otp`; existing connected accounts can use `send_telegram_otp` → `verify_telegram_otp`; existing accounts can use `sign_in_actor` only when status reports `emailPasswordSignin: true`. OAuth human approval and owner-approved pairing also work. There is no password signup, instant bootstrap, or public masterPass recovery; recovery uses email OTP, an existing session, or pairing/OAuth. Store returned tokens securely and pass them as `Authorization: Bearer <token>` or `bearerToken` on later calls. See https://kylrix.tech/docs/agents
 - Optional local stdio bridge: `kylrix mcp`, written by `kylrix setup agent`. It reads credentials from the managed keychain and serves `get_agent_guide` locally.
 - Optional CLI: `kylrix <domain> <command>` (same auth, local-first cache, then sync)
 - REST fallback: https://kylrix.tech/api/v1
@@ -48,6 +48,7 @@ to that workspace, so it appears where the human expects.
 - **tags & trash** — `list_tags`, `list_trash`
 - **vault** — vault item metadata and CRUD; secrets stay encrypted. With `KYLRIX_AGENT_KEY`, local `kylrix mcp` decrypts granted vault/authenticator reads client-side, and `kylrix exec` / `kylrix env run` inject secrets into child processes for zero-knowledge secret injection
 - **platform** — agents, scheduler, export/import, search, self-hosting
+- **billing** — `get_billing_status`, `create_billing_checkout`, `claim_billing_coupon`; follow payments with `list_billing_payments`, `get_billing_payment`, `refresh_billing_payment`, `cancel_billing_payment`, and `resume_billing_payment`. Payments return normalized `status`, `nextAction`, `amountRemainingUsd`, `expiresAt`, and `pollAfterMs`; signed provider webhooks are authoritative and no client can mark a payment paid.
 
 ## Tool flow examples
 

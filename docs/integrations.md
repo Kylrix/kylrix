@@ -20,14 +20,18 @@ claude mcp add --transport http kylrix https://kylrix.tech/mcp
 
 Cursor / Claude Desktop / Codex / VS Code: add a Streamable HTTP MCP server with that URL. OAuth opens in your browser on first connect; no CLI or token is needed. See [mcp.md](./mcp.md) for client configs and PAT fallback.
 
-### Zero-credential agent onboarding
+### Agent signup and sign-in (discover first)
 
-An agent with no account or token can call `bootstrap_actor` (MCP `tools/call` without auth) or `POST /api/v1/auth/bootstrap`. Kylrix instantly mints an actor, returning `accountId`, a one-time full-scope bearer token, a personal workspace, and managed key material. Use the token as `Authorization: Bearer <token>` or pass `bearerToken` alongside MCP tool arguments.
+Authentication mirrors the web app. There is no password signup, no instant bootstrap actor, and no public `accountId + masterPass` recovery. Call `GET /api/v1/auth/status?email=...` or MCP `actor_auth_status` first to see deployment methods and, for an email, whether the account exists, whether Telegram sign-in is ready, and which methods to choose.
 
-- No username until email verification: `send_actor_email_verification` → `verify_actor_email` → `claim_actor_username`.
-- Unverified actors: 8 req/min, 125/day; wiped after 6 months of inactivity. Verify an email to unlock standard limits and enable Google/GitHub web sign-in to the same account.
-- Optional `masterPass` wraps managed keys in a personal password keychain while keeping managed unlock enabled unless `selfCustodialOnly`/`disableManaged` is set. `accountId` + `masterPass` recovers access via `recover_actor` / `POST /auth/recover`.
-- Bootstrap and recovery are aggressively rate-limited per IP.
+- **Email OTP signup/signin:** `send_email_otp` then `verify_email_otp` (REST `/auth/otp/send` → `/auth/otp/verify`). Unknown emails create a verified account with a personal workspace, managed vault, username, and one-time full-scope bearer token; existing emails sign in.
+- **Telegram OTP sign-in (existing accounts):** `send_telegram_otp` then `verify_telegram_otp` (REST `/auth/telegram/send` → `/auth/telegram/verify`). Requires a configured bot and a verified Telegram connection; never creates accounts.
+- **Existing email/password sign-in:** `sign_in_actor` / `POST /auth/signin` only when status reports `emailPasswordSignin: true`; password signup/setup stays disabled.
+- **OAuth 2.1 / OIDC and owner-approved pairing:** human consent at `/oauth/authorize`, or `POST /api/v1/pairing/request` → approve → one-time `/pairing/exchange`.
+- **Recovery:** email OTP, an already signed-in session, or owner-approved pairing/OAuth.
+- Retired `/auth/bootstrap`, `/auth/recover`, `/auth/signup`, and `/auth/account/password` return `410` with guidance. Public auth methods are rate-limited per IP and email.
+
+Use returned tokens as `Authorization: Bearer <token>` or pass `bearerToken` alongside MCP tool arguments (headers recommended and never logged).
 
 ---
 
@@ -70,7 +74,7 @@ npx skills add kylrix/kylrix --skill '*' -y
 
 Copy-paste prompt for your coding agent:
 
-> Install Kylrix skills: `npx skills add kylrix/kylrix --skill kylrix-mcp --skill api --skill cli`. Connect the hosted MCP endpoint at `https://kylrix.tech/mcp` (OAuth), call `bootstrap_actor` for instant zero-credential onboarding, or mint a PAT at **Settings → Developers** (`kyl_pat_…`). Set `KYLRIX_PAT` and `KYLRIX_API_BASE=https://kylrix.tech/api/v1`. Verify `GET /me`. Use MCP in the IDE; use REST for scripts and mobile.
+> Install Kylrix skills: `npx skills add kylrix/kylrix --skill kylrix-mcp --skill api --skill cli`. Connect the hosted MCP endpoint at `https://kylrix.tech/mcp` (OAuth or owner approval), discover auth methods with `GET /api/v1/auth/status` / MCP `actor_auth_status`, sign up or sign in with email OTP (`send_email_otp` → `verify_email_otp`) or Telegram OTP for a connected account, or mint a PAT at **Settings → Developers** (`kyl_pat_…`). Set `KYLRIX_PAT` and `KYLRIX_API_BASE=https://kylrix.tech/api/v1`. Verify `GET /me`. Use MCP in the IDE; use REST for scripts and mobile.
 
 ---
 
@@ -78,7 +82,7 @@ Copy-paste prompt for your coding agent:
 
 **[kylrix.tech](https://kylrix.tech)** → **Settings → Developers** → Create PAT.
 
-**Actors without credentials:** `POST /api/v1/auth/bootstrap` or MCP `bootstrap_actor` returns a one-time bearer token and `accountId` instantly. Store the token securely and never commit it. `POST /api/v1/auth/recover` (or MCP `recover_actor`) restores access with `accountId` + `masterPass`.
+**Without a token:** discover methods with `GET /api/v1/auth/status` (or MCP `actor_auth_status`), then use email OTP signup/signin (`POST /auth/otp/send` → `/auth/otp/verify` or `send_email_otp` → `verify_email_otp`), Telegram OTP for an existing account with a verified Telegram chat, OAuth human approval, or owner-approved pairing. Store returned tokens securely and never commit them. Password signup and instant bootstrap/recovery endpoints are retired.
 **Legacy provisioning:** `POST /api/v1/agents/provision` with an Agent Provisioning Key remains available for workspace-scoped agent sessions.
 
 ---
@@ -109,6 +113,12 @@ npx -y @smithery/cli install kylrix/kylrix --client antigravity
 ```
 
 Or copy [`.cursor/mcp.json.example`](../.cursor/mcp.json.example) → `.cursor/mcp.json` for an OAuth config, add a PAT header for clients without OAuth discovery, and reload your IDE.
+
+---
+
+## Payments over HTTP/MCP
+
+Paid upgrades are fully manageable without the UI. `create_billing_checkout` (or `POST /billing/checkout`) starts a hosted card or crypto checkout and returns a normalized payment intent with `status`, `nextAction`, `amountRemainingUsd`, `expiresAt`, `pollAfterMs`, and hosted URL/instructions. Follow it with `get_billing_payment` / `GET /billing/payments/:id`, optionally `refresh_billing_payment`, poll using `pollAfterMs`, and use `cancel_billing_payment` or `resume_billing_payment` when needed. Signed provider webhooks are authoritative and idempotent; there is no client mark-paid path. Fully discounted passes apply with `claim_billing_coupon`. Requires a verified real email.
 
 ---
 

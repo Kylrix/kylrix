@@ -111,12 +111,14 @@ function RemoteMcpPage() {
               <code className="rounded bg-black px-1.5 py-0.5 font-mono text-[12px] text-white">
                 https://kylrix.tech/mcp
               </code>
-              . OAuth-aware clients can sign in directly; API clients can create a personal access
-              token in Settings or let an actor bootstrap itself with{' '}
+              . OAuth-aware clients can sign in with human approval; devices can use owner-approved
+              pairing; or call public auth discovery with MCP{' '}
               <code className="rounded bg-black px-1.5 py-0.5 font-mono text-[12px] text-white">
-                bootstrap_actor
-              </code>
-              .
+                actor_auth_status
+              </code>{' '}
+              (or <code className="font-mono text-[12px]">GET /api/v1/auth/status</code>) and choose
+              email OTP signup/signin or Telegram OTP for an existing connected account. There is no
+              password signup or instant bootstrap actor.
             </p>
             <pre className="mt-2 overflow-x-auto rounded-xl border border-[var(--ob-border)] bg-black p-3 text-xs leading-5 text-white">
               <code>{CONFIG_EXAMPLE}</code>

@@ -7,16 +7,33 @@ Base: `https://kylrix.tech/api/v1` · MCP: `https://kylrix.tech/mcp` · Self-hos
 `/workspaces` and `/projects` are aliases. Nested **projects** live under a workspace: `/workspaces/:workspaceId/projects`.
 
 ## Actor auth
+| Method | Path | Auth |
+|--------|------|------|
+| GET | `/auth/status` (optional `email=`) | public; discover methods/Telegram availability |
+| POST | `/auth/otp/send`, `/auth/otp/verify` | public; email OTP signup/signin (unknown emails create verified accounts) |
+| POST | `/auth/telegram/send`, `/auth/telegram/verify` | public; Telegram OTP sign-in for existing verified Telegram connections only |
+| POST | `/auth/signin` (alias `/auth/login`) | public; existing email/password accounts only when status reports `emailPasswordSignin: true` |
+| POST | `/auth/email/send` (alias `/auth/email/verification`) | bearer; existing account email verification |
+| POST | `/auth/email/verify` | bearer |
+| POST | `/auth/username` | bearer |
+| POST | `/auth/keys/password` | bearer; keychain master passphrase (not a login password) |
+
+Retired endpoints return `410` with guidance: `/auth/bootstrap`, `/auth/recover`, `/auth/signup`, `/auth/account/password`. There is no password signup at any point. Recovery uses email OTP, an existing session, or owner-approved pairing/OAuth.
+
+## Billing & payments
 | Method | Path |
 |--------|------|
-| POST | `/auth/bootstrap` (public, IP-throttled) |
-| POST | `/auth/recover` (public, accountId + masterPass) |
-| POST | `/auth/email/send` (alias `/auth/email/verification`) |
-| POST | `/auth/email/verify` |
-| POST | `/auth/username` (verified only) |
-| POST | `/auth/keys/password` |
+| GET | `/billing/status` |
+| POST | `/billing/checkout` |
+| GET | `/billing/payments` |
+| GET | `/billing/payments/:id` |
+| POST | `/billing/payments/:id/refresh` |
+| POST | `/billing/payments/:id/cancel` |
+| POST | `/billing/payments/:id/resume` |
+| GET | `/billing/coins` |
+| POST | `/billing/claim` |
 
-Unverified actors: 8 req/min, 125/day, wiped after 6 months inactivity, no username until email verification.
+Payment statuses: `awaiting_payment`, `confirming`, `completed`, `underpaid`, `expired`, `failed`, `cancelled`. Signed provider webhooks are authoritative/idempotent; no client mark-paid path.
 
 ## Self-service
 | Method | Path |

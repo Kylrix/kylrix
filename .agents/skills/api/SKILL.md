@@ -7,7 +7,8 @@ description: Kylrix HTTP API (/api/v1), Personal Access Tokens (PATs), rate limi
 
 ## Authentication & scopes
 
-- Instant actor bootstrap: `POST /api/v1/auth/bootstrap` (no auth) returns `accountId`, a one-time full-scope PAT, a personal workspace, and managed key material. Optional `masterPass` adds a personal password keychain while keeping managed unlock enabled unless `disableManaged`/`selfCustodialOnly` is set. Unverified actors get 8 req/min + 125/day and are wiped after 6 months inactivity; no username until email verification (`POST /auth/email/send` → `/auth/email/verify` → `/auth/username`). Recovery: `POST /auth/recover` with `accountId` + `masterPass`. Verified email also enables Google/GitHub web sign-in to the same account.
+- Auth discovery: call `GET /api/v1/auth/status?email=...` (or MCP `actor_auth_status`) first. It reports available signup/signin methods, whether an account exists, whether Telegram sign-in is connected, the recommended method, and recovery options. Authentication mirrors the web app: **no password signup, no instant bootstrap actor, and no public masterPass recovery**; retired `/auth/bootstrap`, `/auth/recover`, `/auth/signup`, and `/auth/account/password` return `410`.
+- Email OTP signup/signin: `POST /api/v1/auth/otp/send` → `/auth/otp/verify` (MCP `send_email_otp` → `verify_email_otp`). Unknown emails create a verified account with personal workspace, managed vault, username, and a one-time full-scope PAT; existing emails sign in. Telegram OTP sign-in for existing accounts with a verified Telegram chat: `POST /auth/telegram/send` → `/auth/telegram/verify` (MCP `send_telegram_otp` → `verify_telegram_otp`). Existing email/password sign-in (`POST /auth/signin` / `sign_in_actor`) works only when status reports `emailPasswordSignin: true`. Recovery uses email OTP, an existing session, or owner-approved pairing/OAuth.
 - All authenticated programmatic requests use Personal Access Tokens (PATs) via Bearer auth: `Authorization: Bearer kyl_pat_...`.
 - Scopes are enforced per endpoint (`notes:read`, `notes:write`, `goals:read`, `workspaces:read`, `vault:read`, etc.).
 - Agent keys, workspace keys, and collaborator keys authenticate the same way. Agent keys are not subject to per-tier key-count limits.
@@ -20,7 +21,8 @@ description: Kylrix HTTP API (/api/v1), Personal Access Tokens (PATs), rate limi
 
 ## Endpoints & resource coverage
 
-- REST coverage for ideas/notes, goals, workspaces, events, forms, flows, feed, articles, threads, chats, objects, collaborators, pairing, and tokens.
+- REST coverage for ideas/notes, goals, workspaces, events, forms, flows, feed, articles, threads, chats, objects, collaborators, pairing, billing/payments, and tokens.
+- Payments over HTTP: `GET /billing/status`, `POST /billing/checkout`, `GET /billing/payments`, `GET /billing/payments/:id`, `POST /billing/payments/:id/refresh|cancel|resume`, `GET /billing/coins`, `POST /billing/claim`. Payment intents include `status` (`awaiting_payment`, `confirming`, `completed`, `underpaid`, `expired`, `failed`, `cancelled`), `nextAction`, `amountRemainingUsd`, `expiresAt`, `pollAfterMs`, provider/method, and hosted URL or instructions. Signed provider webhooks are authoritative and idempotent; there is no client mark-paid path.
 - Chat replies: `GET /chats/:id/messages` returns `replyTo` when a message replies to another; `POST /chats/:id/messages` (and `POST /chats` with `conversationId`) accepts `replyToMessageId` (aliases `replyToId`, `replyTo`, `reply_to`) to link the reply and keep it in the source channel.
 - `GET /objects` returns the unified object graph of workspace-linked objects visible to the caller.
 

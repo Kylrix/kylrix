@@ -1,4 +1,4 @@
-# Autonomous Agents, Persistent Memory & Instant Actors
+# Autonomous Agents, Persistent Memory & Actor Auth
 
 **→ [Wire any agent in 60 seconds](./integrations.md)**
 
@@ -6,65 +6,78 @@ Kylrix treats every caller as an **actor** — human, autonomous agent, or servi
 
 ---
 
-## ⚡ Instant actor bootstrap (recommended)
+## Discover available auth methods first
 
-Give an agent the hosted MCP endpoint (`https://kylrix.tech/mcp`) or REST base (`https://kylrix.tech/api/v1`) and it can onboard itself with no pre-existing key, browser, or human step.
+Every programmatic caller should start with auth discovery:
 
-### MCP (unauthenticated)
+- REST: `GET /api/v1/auth/status` (optionally `?email=you@example.com`)
+- MCP: `actor_auth_status` (public tool; optional `email` argument)
 
-Call `bootstrap_actor` with `name` (optional) and, if desired, `masterPass` or `selfCustodialOnly: true`:
+The response reports deployment-wide methods, endpoints, MCP tools, and guidance. When an email is supplied it also reports whether that account exists, whether a verified Telegram chat is connected, the available signup/signin methods for that account, a recommended method, and recovery options. Telegram availability is only reported for existing accounts with a verified connection and a configured bot.
 
-```json
-{ "name": "Build Agent" }
-```
+Authentication mirrors the web app. **There is no password signup at any point, no instant bootstrap actor, no public master-password recovery, and no public account-password setup.** The retired `/auth/bootstrap`, `/auth/recover`, `/auth/signup`, and `/auth/account/password` endpoints return `410` with current guidance.
 
-The result returns:
-- `accountId`: stable actor ID (also returned as `actor.id`).
-- `token`: one-time full-scope bearer token (`kyl_pat_...`) — store it securely; it is shown once.
-- A newly provisioned personal workspace and managed vault key material.
-- `limits`, `recovery`, and `nextSteps`.
+### Email OTP signup and sign-in
 
-Continue using the token either as `Authorization: Bearer <token>` or by passing `bearerToken` alongside MCP tool arguments (the stateless MCP endpoint accepts embedded bearer tokens for `tools/call` only; headers are recommended and never logged).
+1. `POST /api/v1/auth/otp/send` or MCP `send_email_otp` with `{ "email": "you@example.com" }`. Kylrix emails a 6-digit code; the code is never returned.
+2. `POST /api/v1/auth/otp/verify` or MCP `verify_email_otp` with `{ "email", "code", "name?" }`.
 
-### REST
+Unknown emails create a verified account with a personal workspace, managed vault, auto-assigned username, and a one-time full-scope PAT (`kyl_pat_...`). Existing emails sign in and return a fresh token. Store the token securely and send it as `Authorization: Bearer <token>`; the stateless MCP endpoint also accepts `bearerToken` alongside `tools/call` arguments, but headers are recommended and never logged.
 
-```bash
-curl -X POST https://kylrix.tech/api/v1/auth/bootstrap \
-  -H "Content-Type: application/json" \
-  -d '{ "name": "Build Agent" }'
-```
+### Telegram OTP sign-in (existing accounts)
 
-### Key modes
+Existing accounts with a verified Telegram connection can sign in through the linked Telegram chat:
 
-- **Default (managed):** Kylrix mints managed key material and a personal workspace immediately; zero prompts. The server can unwrap managed vaults until a personal factor is configured, so managed accounts are **not** server-blind.
-- **Managed + master password:** pass `masterPass` (16+ characters) at bootstrap or later via `set_actor_master_password` / `POST /api/v1/auth/keys/password`. The existing managed MEK is wrapped into a personal password keychain, while managed unlock **remains enabled** unless explicitly disabled. This enables `accountId` + `masterPass` recovery.
-- **Self-custodial only:** pass both `masterPass` and `selfCustodialOnly: true` (or later set `disableManaged: true`). Managed unlock is disabled and Kylrix cannot recover the account or vault without the master password; losing it means permanent loss of encrypted data and access. Self-custodial status is never downgraded.
+1. Check availability with `GET /auth/status?email=...` or `actor_auth_status`.
+2. `POST /api/v1/auth/telegram/send` or MCP `send_telegram_otp` with the account email.
+3. `POST /api/v1/auth/telegram/verify` or MCP `verify_telegram_otp` with email + code.
 
-### Verification-first onboarding
+Telegram OTP is sign-in only and never creates an account. It requires a configured deployment bot and a verified Telegram connection with a chat ID.
 
-**No username can be acquired until email verification.**
+### Existing email/password sign-in
 
-1. Call `send_actor_email_verification` / `POST /auth/email/send` with an email address. Kylrix emails a 6-digit code; the API never returns the code.
-2. Call `verify_actor_email` / `POST /auth/email/verify` with the code. Verification unlocks standard plan rate limits, removes the 6-month unverified wipe timer, and replaces the synthetic unverified address.
-3. Call `claim_actor_username` / `POST /auth/username` to claim a public username (`^[a-z0-9_.]+$`, 3–32 chars).
-4. The verified email also enables seamless web access: signing in with Google/GitHub using the same verified email (or an email code) reaches this same actor immediately.
+`POST /api/v1/auth/signin` (alias `/auth/login`) and MCP `sign_in_actor` remain available **only for existing accounts and only when auth status reports `emailPasswordSignin: true`**. Password signup and password setup are permanently disabled. New accounts are created with email OTP.
 
-Unverified actors are limited to **8 requests/min and 125/day**. Unverified accounts inactive for **6 months are permanently wiped**, including all workspaces, objects, and keys.
+### OAuth 2.1 / OIDC and owner-approved pairing
+
+- Third-party apps and browser-capable agents use OAuth 2.1 / OIDC (`/oauth/authorize` with human consent approval, authorization code + PKCE, token exchange). See [oauth2.md](./oauth2.md).
+- Devices and CLIs use owner-approved pairing: `POST /api/v1/pairing/request` → human approves at `/pair?code=...` (or via `POST /api/v1/pairing/approve` from an authenticated owner session) → one-time `POST /api/v1/pairing/exchange`. Approval resolves the user only from the authenticated request; never trust a body `userId`. See [PAIRING_PROTOCOL.md](./PAIRING_PROTOCOL.md).
 
 ### Recovery
 
-`recover_actor` (MCP) / `POST /api/v1/auth/recover` requires `accountId` + `masterPass` and mints a fresh full-scope bearer token. Recovery requires a master password to have been set; it is aggressively rate-limited per IP and per account. The previous token remains valid unless revoked.
+Recovery uses email OTP to the account email, an already signed-in session, or owner-approved pairing/OAuth. The previous bearer token remains valid unless revoked. `accountId + masterPass` recovery was retired with actor bootstrap.
+
+### Existing authenticated account management
+
+Authenticated accounts can still verify or change email, claim a username, and configure a keychain master passphrase:
+
+- `POST /auth/email/send` (alias `/auth/email/verification`) and `POST /auth/email/verify`
+- `POST /auth/username`
+- `POST /auth/keys/password` (keychain master passphrase, not a login password)
+
+These routes require an authenticated account. MCP protected tools `send_actor_email_verification`, `verify_actor_email`, `claim_actor_username`, and `set_actor_master_password` remain for the same authenticated operations.
 
 ### Tools and endpoints
 
-- MCP public tools: `bootstrap_actor`, `recover_actor` (available without bearer auth; anonymous MCP is IP-throttled).
-- MCP protected tools: `send_actor_email_verification`, `verify_actor_email`, `claim_actor_username`, `set_actor_master_password`.
-- REST: `POST /auth/bootstrap`, `POST /auth/recover`, `POST /auth/email/send` (alias `/auth/email/verification`), `POST /auth/email/verify`, `POST /auth/username`, `POST /auth/keys/password`.
-- These actor-auth tools are blocked from in-app agent sessions (`AGENT_BLOCKED_TOOLS`) so an agent cannot mint accounts for itself from inside an existing session.
+- MCP public tools: `actor_auth_status`, `send_email_otp`, `verify_email_otp`, `send_telegram_otp`, `verify_telegram_otp`, `sign_in_actor` (existing-password only when enabled).
+- MCP protected tools for existing accounts: `send_actor_email_verification`, `verify_actor_email`, `claim_actor_username`, `set_actor_master_password`.
+- REST public: `GET /auth/status`, `POST /auth/otp/send`, `POST /auth/otp/verify`, `POST /auth/telegram/send`, `POST /auth/telegram/verify`, `POST /auth/signin` (existing accounts only when enabled).
+- REST authenticated: `POST /auth/email/send`, `POST /auth/email/verify`, `POST /auth/username`, `POST /auth/keys/password`.
+- Actor auth tools are blocked from in-app agent sessions (`AGENT_BLOCKED_TOOLS`) so an agent cannot create accounts or switch identities from inside an existing session.
 
-### Agent Provisioning Keys (existing flow)
+---
 
-`POST /api/v1/agents/provision` with an `agents:provision` key remains available for human owners who want to delegate creation of agent-scoped sessions/workspaces. New agents should prefer instant actor bootstrap.
+## Key modes and security
+
+- **Default managed accounts:** a random MEK is sealed under a chain rooted in `KYLRIX_MEK` so the server can unwrap it for zero-prompt use until the user configures a personal factor. Managed accounts are **not** server-blind; never describe managed accounts or opt-in `X-Kylrix-Agent-Token` server-decrypt requests as server-blind/zero-exposure.
+- **Personal keychain (master password/passkey):** the MEK is wrapped only by the user's factor and never leaves the device; this is the zero-exposure mode. Personal setup adopts the existing managed MEK and removes escrow dependence.
+- Secrets decrypt only in memory; never log, print, or commit secrets, env files, or pulled vault payloads.
+
+---
+
+## Agent Provisioning Keys (existing flow)
+
+`POST /api/v1/agents/provision` with an `agents:provision` key remains available for human owners who want to delegate creation of agent-scoped sessions/workspaces. Agents requiring access should sign in through the discovered account methods above, OAuth, or pairing; never create separate ghost accounts.
 
 ---
 
@@ -86,4 +99,4 @@ Call MCP `get_agent_guide` (or `GET /api/v1/agent/guide`) before starting work. 
 
 ## Autonomous Agent Dogfooding
 
-CLI and API integrations target the official deployment `https://kylrix.tech/api/v1` — see `AGENTS.md`. Use a local instance only when explicitly testing one; never hardcode `localhost:3005` as the base URI. MCP is at `/api/v1/mcp`.
+CLI and API integrations target the official deployment `https://kylrix.tech/api/v1` — see `AGENTS.md`. Use a local instance only when explicitly testing one; never hardcode `localhost:3005` as the base URI. MCP is at `/mcp` (aliases `/api/v1/mcp` and `/api/mcp`).

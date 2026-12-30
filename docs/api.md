@@ -25,80 +25,86 @@ export KYLRIX_API_BASE='https://kylrix.tech/api/v1'
 curl -H "Authorization: Bearer $KYLRIX_PAT" https://kylrix.tech/api/v1/me
 ```
 
-Mint tokens: **Settings → Developers** on [kylrix.tech](https://kylrix.tech).
+Mint personal tokens at **Settings → Developers** on [kylrix.tech](https://kylrix.tech), or connect with OAuth/pairing. Authentication mirrors the web app: **password signup is never allowed**, and there is no instant bootstrap actor or public `accountId + masterPass` recovery. Retired `/auth/bootstrap`, `/auth/recover`, `/auth/signup`, and `/auth/account/password` endpoints return `410` with guidance.
 
-### Instant actor bootstrap (no pre-existing credentials)
-
-Actors are agnostic — a human, autonomous agent, or service uses the same onboarding. Create an actor and receive a personal workspace, managed key material, and a one-time full-scope bearer token:
+### Discover available methods first
 
 ```bash
-curl -X POST https://kylrix.tech/api/v1/auth/bootstrap \
+curl "https://kylrix.tech/api/v1/auth/status?email=you@example.com"
+```
+
+`GET /auth/status` (MCP `actor_auth_status`) reports deployment-wide methods, endpoints, MCP tools, and guidance. With `email` it also reports whether the account exists, Telegram connection readiness, per-account available signup/signin methods, the recommended method, and recovery methods. Agents should call discovery first and choose a method from the response.
+
+### Email OTP signup and sign-in
+
+```bash
+# 1. Send a 6-digit code (never returned by the API)
+curl -X POST https://kylrix.tech/api/v1/auth/otp/send \
   -H "Content-Type: application/json" \
-  -d '{ "name": "My Agent" }'
+  -d '{ "email": "you@example.com" }'
+
+# 2. Verify: unknown emails create a verified account; existing emails sign in
+curl -X POST https://kylrix.tech/api/v1/auth/otp/verify \
+  -H "Content-Type: application/json" \
+  -d '{ "email": "you@example.com", "code": "123456", "name": "My Agent" }'
 ```
 
-Response (abridged):
+Verification returns a one-time full-scope PAT (`kyl_pat_...`) plus profile data. New accounts get a personal workspace, managed vault, and auto-assigned username. Store the token securely; use `Authorization: Bearer <token>` on subsequent requests. MCP equivalents: `send_email_otp` and `verify_email_otp`.
 
-```json
-{
-  "ok": true,
-  "accountId": "01...",
-  "token": "kyl_pat_...",
-  "tokenType": "Bearer",
-  "actor": { "id": "01...", "name": "My Agent", "username": null, "emailVerified": false },
-  "keychain": { "mode": "managed", "managedEnabled": true, "personalKeychain": false },
-  "limits": { "perMinute": 8, "perDay": 125, "unverified": true },
-  "recovery": { "methods": ["bearer token"], "retention": "..." },
-  "nextSteps": ["..."]
-}
-```
+### Telegram OTP sign-in (existing accounts)
 
-- Store `accountId` and `token` immediately; the full token is shown once. Use `Authorization: Bearer <token>` on every subsequent request.
-- **Default:** managed key material is minted and a personal workspace is created; zero user input. Optionally pass `masterPass` (16+ chars) to wrap the existing managed MEK in a personal password keychain. Managed unlock **stays enabled** alongside the personal keychain unless you explicitly disable it.
-- **`selfCustodialOnly: true`** requires `masterPass` and disables managed unlock. Kylrix cannot recover that account or vault without the master password; losing it is permanent data loss.
-- **No username until verification.** Unverified actors have no username and cannot claim one.
-- **Unverified limits:** 8 req/min, 125 req/day. **Unverified accounts inactive for 6 months are permanently wiped** (account, workspaces, objects, keys).
-- Bootstrap and recovery are aggressively rate-limited per IP.
-
-### Verify email, claim username, and upgrade keys
-
-All routes below require `Authorization: Bearer <token>`.
+Accounts with a verified Telegram connection can sign in through the linked Telegram chat. Telegram OTP never creates accounts.
 
 ```bash
-# 1. Send a 6-digit code (code is never returned by the API)
+curl -X POST https://kylrix.tech/api/v1/auth/telegram/send \
+  -H "Content-Type: application/json" \
+  -d '{ "email": "you@example.com" }'
+
+curl -X POST https://kylrix.tech/api/v1/auth/telegram/verify \
+  -H "Content-Type: application/json" \
+  -d '{ "email": "you@example.com", "code": "123456" }'
+```
+
+Use `GET /auth/status?email=...` first to confirm Telegram is available. MCP equivalents: `send_telegram_otp` and `verify_telegram_otp`.
+
+### Existing email/password sign-in
+
+```bash
+curl -X POST https://kylrix.tech/api/v1/auth/signin \
+  -H "Content-Type: application/json" \
+  -d '{ "email": "you@example.com", "password": "your-existing-password" }'
+```
+
+Only existing accounts can sign in and only when auth status reports `emailPasswordSignin: true`. Password signup and password setup are permanently disabled. MCP equivalent: `sign_in_actor`.
+
+### OAuth 2.1 / OIDC and owner-approved pairing
+
+- OAuth 2.1 / OIDC: `/oauth/authorize` with human approval, authorization code + PKCE, token exchange. See [oauth2.md](./oauth2.md).
+- Device pairing: `POST /api/v1/pairing/request` → human approves at `/pair?code=...` or `POST /api/v1/pairing/approve` → one-time `POST /api/v1/pairing/exchange`. Approval resolves the user only from the authenticated request; never trust a body `userId`.
+
+### Recovery and existing-account settings
+
+Recovery uses email OTP to the account email, an already signed-in session, or owner-approved pairing/OAuth. Authenticated accounts can manage email verification, username, and keychain master passphrase with:
+
+```bash
 curl -X POST https://kylrix.tech/api/v1/auth/email/send \
   -H "Authorization: Bearer $KYLRIX_PAT" -H "Content-Type: application/json" \
   -d '{ "email": "you@example.com" }'
 
-# 2. Verify the code: unlocks standard limits, removes the 6-month wipe timer, enables web linking
 curl -X POST https://kylrix.tech/api/v1/auth/email/verify \
   -H "Authorization: Bearer $KYLRIX_PAT" -H "Content-Type: application/json" \
   -d '{ "code": "123456" }'
 
-# 3. Claim a username (only after verification; 3-32 chars, a-z 0-9 . _)
 curl -X POST https://kylrix.tech/api/v1/auth/username \
   -H "Authorization: Bearer $KYLRIX_PAT" -H "Content-Type: application/json" \
   -d '{ "username": "my_actor" }'
 
-# 4. Set or change master password; managed stays enabled unless disableManaged is true
 curl -X POST https://kylrix.tech/api/v1/auth/keys/password \
   -H "Authorization: Bearer $KYLRIX_PAT" -H "Content-Type: application/json" \
   -d '{ "masterPass": "a-long-unique-master-passphrase" }'
 ```
 
-Once an email is verified, signing in on the web with Google/GitHub using that same email (or with an email code) reaches this same actor automatically. `GET /me` returns `accountId`, `emailVerified`, `username`, `limits`, and keychain mode.
-
-### Recovery (accountId + masterPass)
-
-```bash
-curl -X POST https://kylrix.tech/api/v1/auth/recover \
-  -H "Content-Type: application/json" \
-  -d '{ "accountId": "01...", "masterPass": "your-master-passphrase" }'
-```
-
-Recovery requires a master password previously set during bootstrap or via `/auth/keys/password`. It mints a fresh full-scope bearer token; the previous token remains valid unless revoked. Recovery is aggressively rate-limited per IP and per account, and failures are generic.
-
----
+`/auth/keys/password` configures the keychain master passphrase (not a login password); managed unlock stays enabled unless `disableManaged` is true. `GET /me` returns `accountId`, `emailVerified`, `username`, `limits`, and keychain mode.
 
 ## Scopes
 
@@ -126,10 +132,11 @@ Recovery requires a master password previously set during bootstrap or via `/aut
 
 ## Endpoints (summary)
 
-### Actor auth (public + bearer)
-- `POST /auth/bootstrap` (public) · `POST /auth/recover` (public)
-- `POST /auth/email/send` (or `/auth/email/verification`) · `POST /auth/email/verify`
-- `POST /auth/username` · `POST /auth/keys/password`
+### Actor auth
+- Public: `GET /auth/status` · `POST /auth/otp/send` · `POST /auth/otp/verify` · `POST /auth/telegram/send` · `POST /auth/telegram/verify` · `POST /auth/signin` (existing accounts only when enabled)
+- Authenticated: `POST /auth/email/send` (alias `/auth/email/verification`) · `POST /auth/email/verify` · `POST /auth/username` · `POST /auth/keys/password`
+- OAuth/pairing: `/oauth/authorize` · `/api/v1/pairing/request|verify|approve|exchange`
+- Retired (`410`): `/auth/bootstrap`, `/auth/recover`, `/auth/signup`, `/auth/account/password`
 
 ### Token & PAT self-service
 - `GET /token` · `GET|PATCH /token/scopes` · `POST /token/scopes` (`mode: grant`)
@@ -160,6 +167,12 @@ Recovery requires a master password previously set during bootstrap or via `/aut
 - `POST /flows/:id/run` · `POST|DELETE /flows/:id/installations` · `GET /flows/:id/runs`
 
 Steps are executable objects: `{ "actionId": "notify.user", "params": { "title": "…" }, "condition"?: "object.status == 'done'", "continueOnError"?: true }`, or `{ "flowId": "…" }` to chain another flow. Triggers are `{ "type": "object.created", "entityKinds"?: ["note"], "tags"?: ["urgent"], "condition"?: "…" }`. Legacy prose-only steps remain readable in the UI but do not execute. Use `GET /flows/primitives` or `GET /flows/templates` for the allowlisted catalog.
+
+### Billing and payments
+- `GET /billing/status` · `POST /billing/checkout` · `GET /billing/payments` · `GET /billing/payments/:id`
+- `POST /billing/payments/:id/refresh` · `POST /billing/payments/:id/cancel` · `POST /billing/payments/:id/resume`
+- `GET /billing/coins` · `POST /billing/claim`
+- Signed provider webhooks are authoritative and idempotent; no client mark-paid path exists. See [billing.md](./billing.md).
 
 ### Admin
 Every endpoint below requires the authenticated account's email in `ADMINS`, a personal user PAT or OAuth token (workspace-scoped, collaborator, delegated, and agent tokens are rejected), and `security:write`. Calls are audited.

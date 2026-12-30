@@ -67,7 +67,7 @@ Hosted endpoint — no install required:
 https://kylrix.tech/mcp
 ```
 
-Add it as a Streamable HTTP MCP server in Claude Code, Codex, Cursor, VS Code, or any MCP client. OAuth opens in your browser on first connect; no CLI or token is required. Agents with no credentials can also call `bootstrap_actor` over MCP (or `POST /api/v1/auth/bootstrap`) to instantly create an actor with a personal workspace, managed keys, and a one-time bearer token — then verify an email to unlock standard limits and claim a username.
+Add it as a Streamable HTTP MCP server in Claude Code, Codex, Cursor, VS Code, or any MCP client. OAuth opens in your browser on first connect; no CLI or token is required. Without a token, agents can call public `actor_auth_status` (or `GET /api/v1/auth/status`) to discover available signup/signin methods, then use email OTP signup/signin (`send_email_otp` → `verify_email_otp`), Telegram OTP for an existing connected account, or owner-approved pairing. Password signup, instant bootstrap actors, and public master-password recovery are not available.
 
 Claude Code:
 

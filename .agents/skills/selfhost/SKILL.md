@@ -24,7 +24,7 @@ kylrix selfhost
 
 ## Auth & URLs
 
-- Self-host defaults: email/password signup enabled, passkey signup disabled, passwordless mode disabled, pricing tiers disabled. Explicit env vars always win. The first account signs up with email/password in the browser.
+- Self-host defaults: email/password signup is disabled everywhere (accounts are created with passwordless email OTP), passkey signup disabled, passwordless mode disabled, pricing tiers disabled. Explicit env vars always win. `AUTH_EMAIL_PASSWORD_SIGNUP` is forced false by `kylrix selfhost`; create the first account with email OTP in the browser.
 - `APP_URL` and `BETTER_AUTH_URL` must match the URL users open, or trusted-origin checks fail.
 - HTTPS: `docker-compose.proxy.yml` + `selfhost/Caddyfile` (or `./selfhost.sh --proxy --domain <domain>`) runs Caddy with automatic TLS, sets `APP_URL`/`BETTER_AUTH_URL` to `https://<domain>`, and binds the app port to `127.0.0.1` by default.
 

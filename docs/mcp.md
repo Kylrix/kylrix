@@ -86,8 +86,9 @@ npx -y @smithery/cli install kylrix/kylrix --client antigravity
 
 | Category | Tools |
 |---|---|
-| **Actor Auth (public)** | `bootstrap_actor`, `recover_actor` — callable without a token; IP-throttled |
-| **Actor Auth (protected)** | `send_actor_email_verification`, `verify_actor_email`, `claim_actor_username`, `set_actor_master_password` |
+| **Actor Auth (public)** | `actor_auth_status`, `send_email_otp`, `verify_email_otp`, `send_telegram_otp`, `verify_telegram_otp`, `sign_in_actor` — callable without a token; IP-throttled |
+| **Actor Auth (protected)** | `send_actor_email_verification`, `verify_actor_email`, `claim_actor_username`, `set_actor_master_password` (existing authenticated accounts only) |
+| **Billing & Payments** | `get_billing_status`, `create_billing_checkout`, `claim_billing_coupon`, `list_billing_payments`, `get_billing_payment`, `refresh_billing_payment`, `cancel_billing_payment`, `resume_billing_payment` |
 | **Identity & Scopes** | `get_agent_guide`, `get_my_profile`, `get_token_info`, `list_available_scopes`, `refresh_token_scopes` |
 | **Workspaces** | `list_workspaces`, `get_workspace`, `create_workspace`, `update_workspace`, `delete_workspace`, `list_workspace_collaborators`, `add_workspace_collaborator`, `update_workspace_collaborator`, `list_workspace_invites`, `create_workspace_invite`, `update_workspace_invite`, `revoke_workspace_invite` |
 | **Ideas** | `list_ideas`, `get_idea`, `create_idea`, `update_idea`, `delete_idea` |
@@ -113,9 +114,11 @@ Flow tools use the same executable step and trigger catalog as the web builder a
 
 ## Authentication
 
-### Instant actor bootstrap (no token required)
+Authentication mirrors the web app. There is **no password signup, no instant bootstrap actor, and no public masterPass recovery**. Retired tools such as `bootstrap_actor` and `recover_actor` are gone; HTTP equivalents return `410`.
 
-Unauthenticated `tools/call` requests can create a new actor with `bootstrap_actor`:
+### Discover methods first (public)
+
+Call `actor_auth_status` before choosing a method. Pass `email` to learn whether the account exists, whether Telegram sign-in is connected, available signup/signin methods, the recommended method, and recovery options. A known account with a verified Telegram connection reports `telegram_otp` availability; deployments without a bot report it unavailable.
 
 ```json
 {
@@ -123,20 +126,35 @@ Unauthenticated `tools/call` requests can create a new actor with `bootstrap_act
   "id": 1,
   "method": "tools/call",
   "params": {
-    "name": "bootstrap_actor",
-    "arguments": { "name": "My Agent" }
+    "name": "actor_auth_status",
+    "arguments": { "email": "you@example.com" }
   }
 }
 ```
 
-It returns `accountId`, a one-time full-scope `token`, a personal workspace, managed key material, `limits`, `recovery`, and `nextSteps`.
+### Email OTP signup / sign-in (public)
 
-- Default onboarding mints managed key material with zero prompts. Optional `masterPass` (16+ chars) wraps the managed MEK in a personal password keychain while **keeping managed unlock enabled** unless `disableManaged` / `selfCustodialOnly` is explicitly set. Self-custodial-only disables managed unlock and has no Kylrix recovery if the master password is lost.
-- **No username until email verification:** call `send_actor_email_verification`, then `verify_actor_email`, then `claim_actor_username`. Before verification the actor is limited to 8 req/min and 125/day and is permanently wiped after 6 months of inactivity.
-- Use the returned token via `Authorization: Bearer <token>` (recommended) or pass `bearerToken` as a tool argument on subsequent stateless `tools/call` requests.
-- `recover_actor` (also unauthenticated) takes `accountId` + `masterPass` and returns a fresh full-scope token. Bootstrap and recovery are aggressively rate-limited per IP.
-- Verifying an email lets the actor sign in on the web with Google/GitHub using that same email and reach the same account instantly.
-- Anonymous MCP requests are throttled per IP; protected tools return `401` with OAuth discovery metadata when no credential is supplied.
+1. `send_email_otp` with `{ "email": "you@example.com" }` emails a 6-digit code; the code is never returned.
+2. `verify_email_otp` with `{ "email", "code", "name?" }`.
+
+Unknown emails create a verified account with a personal workspace, managed vault, auto-assigned username, and a one-time full-scope bearer token (`kyl_pat_...`). Existing emails sign in and return a fresh token. Use the token via `Authorization: Bearer <token>` (recommended) or pass `bearerToken` alongside subsequent stateless `tools/call` arguments.
+
+### Telegram OTP sign-in (public, existing accounts)
+
+For existing accounts with a verified Telegram connection:
+
+1. `send_telegram_otp` with `{ "email": "you@example.com" }`.
+2. `verify_telegram_otp` with `{ "email", "code" }`.
+
+Telegram OTP is sign-in only and never creates accounts. It requires the deployment bot and a verified Telegram chat. For recovery, prefer email OTP or owner-approved pairing/OAuth.
+
+### Existing email/password sign-in
+
+`sign_in_actor` accepts `{ "email", "password" }` **only for existing accounts and only when `actor_auth_status` reports `emailPasswordSignin: true`**. Password signup and password setup are permanently disabled.
+
+### Existing authenticated accounts
+
+Protected tools `send_actor_email_verification`, `verify_actor_email`, `claim_actor_username`, and `set_actor_master_password` remain for verified-email management, username claims, and keychain master passphrase setup on existing accounts.
 
 ### OAuth (no PAT required)
 
@@ -146,13 +164,18 @@ MCP clients that implement the MCP authorization spec can connect with just the 
 - Authorization server metadata: `https://kylrix.tech/.well-known/oauth-authorization-server`
 - Dynamic client registration: `POST https://kylrix.tech/api/auth/oauth2/register` (PKCE required)
 
-On first connect the client opens the Kylrix consent screen and receives a short-lived access token plus a refresh token. The MCP endpoint accepts both OAuth access tokens and PATs, and unauthenticated requests return `401` with a `WWW-Authenticate: Bearer resource_metadata="…"` challenge so clients can start the flow automatically.
+On first connect the client opens the Kylrix consent screen for human approval and receives a short-lived access token plus a refresh token. The MCP endpoint accepts both OAuth access tokens and PATs, and unauthenticated protected calls return `401` with a `WWW-Authenticate: Bearer resource_metadata="…"` challenge so clients can start the flow automatically.
 
-Claude Code, Cursor, Gemini CLI, and VS Code support this discovery path. Clients without OAuth discovery can keep using a PAT.
+Claude Code, Cursor, Gemini CLI, and VS Code support this discovery path. Clients without OAuth discovery can use a PAT, owner-approved device pairing, or public auth discovery/OTP tools. Anonymous MCP requests are throttled per IP.
 
-- **PATs**: **Settings → Developers** (`kyl_pat_…`)
+### Billing and payments over MCP
+
+`get_billing_status` and `create_billing_checkout` return normalized payment intents with `status`, `nextAction` (message, instructions, URLs), `amountRemainingUsd`, `expiresAt`, `pollAfterMs`, provider/method, and hosted URL or instructions. Follow a checkout with `list_billing_payments`, `get_billing_payment`, `refresh_billing_payment`, `cancel_billing_payment`, and `resume_billing_payment`. Signed provider webhooks are authoritative and idempotent; there is no client mark-paid path. Fully discounted passes can be applied with `claim_billing_coupon`.
+
+- **PATs**: **Settings → Developers** (`kyl_pat_...`)
 - **OAuth 2.1**: See [oauth2.md](./oauth2.md)
 - **Agents**: See [agents.md](./agents.md)
+- **Payments**: See [billing.md](./billing.md)
 
 ## Unified with REST
 

@@ -14,7 +14,7 @@ Documentation for terminal developers, integrators, and autonomous agents workin
 | **Database & Persistence** | Turso SQLite schema, Drizzle ORM, `resolveAllUserIds`, repository pattern | [database.md](./database.md) |
 | **Security & Vault Modes** | Client-side encryption modes (personal-key zero-knowledge vs default managed unlock; zero-exposure scoped to agent/prompt isolation), MasterPass Argon2id, AET, 2FA/Passkeys, disclosure policy ([SECURITY.md](../SECURITY.md)) | [security-and-vault.md](./security-and-vault.md) |
 | **Sync Engine & Realtime** | `autonomicSyncEngine`, queue flushes, PartyKit WebSockets, tombstones | [sync-and-realtime.md](./sync-and-realtime.md) |
-| **Billing & Subscriptions** | BlockBee crypto infrastructure, `CONTRIBUTOR` tier, coupons, entitlements | [billing.md](./billing.md) |
+| **Billing & Subscriptions** | Normalized HTTP/MCP payment lifecycle, BlockBee/Bachs/Kelviq/stub providers, signed webhooks, coupons, entitlements | [billing.md](./billing.md) |
 | **Packages & TypeScript SDK** | `@kylrix/cli` terminal tool, VS Code extension, `@kylrix/sdk` contracts | [packages-and-sdk.md](./packages-and-sdk.md) |
 | **Frontend UI & Design System** | OpenBricks design, desktop drawer suppression rules, guest local fallbacks | [frontend-ui.md](./frontend-ui.md) |
 
@@ -31,7 +31,7 @@ Documentation for terminal developers, integrators, and autonomous agents workin
 | **WebMCP (W3C Standard)** | Browser-native tool exposition via `navigator.modelContext` | [webmcp.md](./webmcp.md) |
 | **CLI & Stdio MCP Bridge** | Local-first SQLite store, 1-click pairing, `kylrix exec` RAM zeroing | [cli.md](./cli.md) |
 | **Sign in with Kylrix (OAuth 2.1)** | OIDC, PKCE flow, token endpoints | [oauth2.md](./oauth2.md) |
-| **Autonomous Agents** | Instant actor bootstrap, verification-first onboarding, recovery, key modes, authorization keys | [agents.md](./agents.md) |
+| **Autonomous Agents** | Auth discovery, email/Telegram OTP, OAuth/pairing, recovery, key modes, authorization keys, HTTP/MCP payments | [agents.md](./agents.md) |
 | **Markdown Pipeline** | Marked custom extensions, KaTeX math, charts, quote cards | [markdown.md](./markdown.md) |
 | **Pairing Protocol** | Device authentication, cryptographically secure pairing codes | [PAIRING_PROTOCOL.md](./PAIRING_PROTOCOL.md) |
 | **Self-Hosting** | Docker deployment, custom base URIs, environment setup | [SELFHOST.md](../SELFHOST.md) |
