@@ -17,6 +17,7 @@ import {
 import { PAT_SCOPES, createTokenForUser } from './pats.server'
 import { appUrl, sendLoopsEmail } from './email'
 import { invalidateUserPlanContext, resolveUserPlanContext } from './billing/entitlements'
+import { isUserLocked } from './account-lock-store'
 import { UNVERIFIED_RATE_LIMITS, rateLimitsForTier } from './rate-limits'
 import type { RateLimitWindow } from './rate-limits'
 import { ensurePersonalWorkspace } from './workspaces.server'
@@ -546,6 +547,313 @@ export async function verifyActorEmail(
       'Claim your public username with claim_actor_username / POST /api/v1/auth/username.',
       'On the web, sign in with Google/GitHub using this same verified email (or with an email code) to reach this actor automatically.',
       'The 6-month unverified inactivity wipe no longer applies.',
+    ],
+  }
+}
+
+const EMAIL_OTP_PREFIX = 'actor_email_otp:'
+const EMAIL_OTP_TTL_MS = 10 * 60_000
+const EMAIL_OTP_MAX_ATTEMPTS = 5
+
+function sha256Hex(value: string): string {
+  return crypto.createHash('sha256').update(value).digest('hex')
+}
+
+function emailOtpIdentifier(email: string): string {
+  return `${EMAIL_OTP_PREFIX}${sha256Hex(email)}`
+}
+
+function emailOtpHash(email: string, code: string): string {
+  return sha256Hex(`${email}:${code}`)
+}
+
+export async function sendActorEmailOtp(
+  input: Record<string, unknown>,
+  opts: { clientKey?: string | null } = {},
+): Promise<Record<string, unknown>> {
+  const clientIp = String(opts.clientKey || 'unknown').slice(0, 128)
+  enforceThrottle(`actor:otp-send:ip:min:${clientIp}`, 5, 60_000, 'Too many email code requests from this IP.')
+  enforceThrottle(`actor:otp-send:ip:day:${clientIp}`, 50, 24 * 60 * 60_000, 'Daily email code limit reached for this IP.')
+
+  const email = readString(input.email).trim().toLowerCase()
+  if (!isValidEmail(email)) {
+    throw new ActorAuthError('A valid email address is required.', 400, 'invalid_email')
+  }
+  enforceThrottle(`actor:otp-send:email:10m:${email}`, 3, 10 * 60_000, 'Too many email code requests for this address.')
+  enforceThrottle(`actor:otp-send:email:day:${email}`, 10, 24 * 60 * 60_000, 'Daily email code limit reached.')
+
+  const existing = (
+    await db
+      .select({ id: user.id, name: user.name })
+      .from(user)
+      .where(sql`lower(${user.email}) = ${email}`)
+      .limit(1)
+  ).at(0)
+
+  const code = String(crypto.randomInt(0, 1_000_000)).padStart(6, '0')
+  const identifier = emailOtpIdentifier(email)
+  const recordId = ulid()
+  const now = new Date()
+  await db.delete(verification).where(eq(verification.identifier, identifier))
+  await db.insert(verification).values({
+    id: recordId,
+    identifier,
+    value: JSON.stringify({
+      email,
+      hash: emailOtpHash(email, code),
+      attempts: 0,
+    }),
+    expiresAt: new Date(now.getTime() + EMAIL_OTP_TTL_MS),
+    createdAt: now,
+    updatedAt: now,
+  })
+
+  let delivered = false
+  try {
+    const result = await sendLoopsEmail({
+      to: email,
+      template: 'loginCode',
+      subject: 'Your Kylrix sign-in code',
+      eyebrow: 'KYLRIX · EMAIL CODE',
+      title: 'Sign in or create your account',
+      previewText: 'Use this one-time code to sign in or create your Kylrix account.',
+      body: 'Enter this one-time code to sign in to your Kylrix account, or create one with this email if none exists yet.',
+      code,
+      codeLabel: 'SIGN-IN CODE',
+      expiryNote: 'This code expires in 10 minutes. If you did not request it, ignore this message.',
+      ctaText: 'Open Kylrix',
+      ctaUrl: appUrl('/login'),
+      footerLabel: 'Kylrix will never ask you for this code. If you did not request it, you can safely ignore this message.',
+      recipientName: existing?.name || undefined,
+    })
+    delivered = result.success
+    if (!delivered) {
+      console.warn('[actor-auth] email OTP delivery failed:', result.error)
+    }
+  } catch (error) {
+    console.warn(
+      '[actor-auth] email OTP delivery error:',
+      error instanceof Error ? error.message : String(error),
+    )
+  }
+  if (!delivered) {
+    await db
+      .delete(verification)
+      .where(and(eq(verification.id, recordId), eq(verification.identifier, identifier)))
+      .catch(() => undefined)
+    throw new ActorAuthError('Email delivery is unavailable right now. Try again later.', 503, 'email_delivery_unavailable')
+  }
+
+  return {
+    ok: true,
+    sent: true,
+    to: maskEmail(email),
+    expiresInSeconds: Math.floor(EMAIL_OTP_TTL_MS / 1000),
+    hint: 'Call verify_email_otp (or POST /api/v1/auth/otp/verify) with the email and 6-digit code from your inbox. The code is never returned by the API.',
+  }
+}
+
+export async function verifyActorEmailOtp(
+  input: Record<string, unknown>,
+  opts: { clientKey?: string | null; source?: 'api' | 'mcp' | 'internal' } = {},
+): Promise<Record<string, unknown>> {
+  const clientIp = String(opts.clientKey || 'unknown').slice(0, 128)
+  enforceThrottle(`actor:otp-verify:ip:min:${clientIp}`, 10, 60_000, 'Too many verification attempts from this IP.')
+
+  const email = readString(input.email).trim().toLowerCase()
+  if (!isValidEmail(email)) {
+    throw new ActorAuthError('A valid email address is required.', 400, 'invalid_email')
+  }
+  enforceThrottle(`actor:otp-verify:email:10m:${email}`, 10, 10 * 60_000, 'Too many verification attempts.')
+  const code = readString(input.code).trim()
+  if (!/^\d{6}$/.test(code)) {
+    throw new ActorAuthError('A 6-digit verification code is required.', 400, 'invalid_code')
+  }
+  const identifier = emailOtpIdentifier(email)
+  const row = (
+    await db
+      .select()
+      .from(verification)
+      .where(eq(verification.identifier, identifier))
+      .limit(1)
+  ).at(0)
+  if (!row) throw new ActorAuthError('Invalid or expired verification code.', 400, 'invalid_code')
+  const expiresMs = row.expiresAt instanceof Date ? row.expiresAt.getTime() : new Date(row.expiresAt).getTime()
+  if (!Number.isFinite(expiresMs) || expiresMs <= Date.now()) {
+    await db.delete(verification).where(eq(verification.id, row.id))
+    throw new ActorAuthError('Invalid or expired verification code.', 400, 'invalid_code')
+  }
+  let record: { email?: unknown; hash?: unknown; attempts?: unknown } = {}
+  try {
+    record = JSON.parse(row.value) as typeof record
+  } catch {
+    record = {}
+  }
+  const storedEmail = typeof record.email === 'string' ? record.email.trim().toLowerCase() : ''
+  const expectedHash = typeof record.hash === 'string' ? record.hash : ''
+  const attempts = Number.isFinite(Number(record.attempts)) ? Number(record.attempts) : 0
+  if (!storedEmail || !expectedHash || storedEmail !== email) {
+    await db.delete(verification).where(eq(verification.id, row.id))
+    throw new ActorAuthError('Invalid or expired verification code.', 400, 'invalid_code')
+  }
+  const actualHash = emailOtpHash(email, code)
+  if (!safeHashEqual(actualHash, expectedHash)) {
+    const nextAttempts = attempts + 1
+    if (nextAttempts >= EMAIL_OTP_MAX_ATTEMPTS) {
+      await db.delete(verification).where(eq(verification.id, row.id))
+    } else {
+      await db
+        .update(verification)
+        .set({
+          value: JSON.stringify({ email, hash: expectedHash, attempts: nextAttempts }),
+          updatedAt: new Date(),
+        })
+        .where(eq(verification.id, row.id))
+    }
+    throw new ActorAuthError('Invalid or expired verification code.', 400, 'invalid_code')
+  }
+
+  const existing = (
+    await db
+      .select({
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        emailVerified: user.emailVerified,
+        username: user.username,
+      })
+      .from(user)
+      .where(sql`lower(${user.email}) = ${email}`)
+      .limit(1)
+  ).at(0)
+
+  let userId = existing?.id ?? ''
+  let name = existing?.name?.trim() || readString(input.name).trim().slice(0, 120) || email.split('@')[0] || 'Actor'
+  let created = false
+
+  if (!userId) {
+    userId = ulid()
+    const now = new Date()
+    try {
+      await db.insert(user).values({
+        id: userId,
+        name,
+        email,
+        emailVerified: true,
+        username: null,
+        displayUsername: null,
+        createdAt: now,
+        updatedAt: now,
+      })
+    } catch (error) {
+      await db.delete(verification).where(eq(verification.identifier, identifier)).catch(() => undefined)
+      if (/unique|sqlite_constraint/i.test(error instanceof Error ? error.message : String(error))) {
+        throw new ActorAuthError('That email is already in use.', 409, 'email_in_use')
+      }
+      console.error('[actor-auth] email OTP signup insert failed', {
+        message: error instanceof Error ? error.message : String(error),
+      })
+      throw new ActorAuthError('Could not create actor right now. Try again.', 500, 'otp_signup_failed')
+    }
+    created = true
+    let mek: Buffer | null = null
+    try {
+      await ensurePersonalWorkspace(userId).catch((error) => {
+        console.warn('[actor-auth] personal workspace setup failed', {
+          userId,
+          message: error instanceof Error ? error.message : String(error),
+        })
+      })
+      const provisioned = await provisionManagedVaultForUser(userId)
+      if (provisioned?.mek) mek = provisioned.mek
+    } catch (error) {
+      if (mek) mek.fill(0)
+      await purgeAccountById(userId, email).catch(() => undefined)
+      await db.delete(verification).where(eq(verification.identifier, identifier)).catch(() => undefined)
+      console.error('[actor-auth] email OTP actor provisioning failed', {
+        userId,
+        message: error instanceof Error ? error.message : String(error),
+      })
+      throw new ActorAuthError('Could not finish actor setup right now. Try again.', 500, 'otp_signup_failed')
+    } finally {
+      if (mek) mek.fill(0)
+    }
+  } else {
+    if (await isUserLocked(userId)) {
+      await db.delete(verification).where(eq(verification.identifier, identifier)).catch(() => undefined)
+      throw new ActorAuthError(
+        'This account is locked. Unlock it from the app before signing in.',
+        423,
+        'account_locked',
+      )
+    }
+    if (!existing?.emailVerified) {
+      try {
+        await db
+          .update(user)
+          .set({ emailVerified: true, updatedAt: new Date() })
+          .where(eq(user.id, userId))
+      } catch (error) {
+        if (/unique|sqlite_constraint/i.test(error instanceof Error ? error.message : String(error))) {
+          await db.delete(verification).where(eq(verification.identifier, identifier)).catch(() => undefined)
+          throw new ActorAuthError('That email is already in use.', 409, 'email_in_use')
+        }
+        throw error
+      }
+    }
+    invalidateUserPlanContext(userId)
+  }
+
+  await db.delete(verification).where(eq(verification.identifier, identifier)).catch(() => undefined)
+  invalidateUserPlanContext(userId)
+  let username: string | null = null
+  let pat: Awaited<ReturnType<typeof createTokenForUser>>
+  try {
+    await ensureUsernameSchema()
+    username = await ensureUsernameForUser({ id: userId, email, name })
+    pat = await createTokenForUser(userId, {
+      name: opts.source === 'mcp' ? 'Actor MCP Key' : created ? 'Actor API Key' : 'CLI Session',
+      scopes: [...PAT_SCOPES],
+      expiresInDays: 0,
+    })
+  } catch (error) {
+    if (created) await purgeAccountById(userId, email).catch(() => undefined)
+    console.error('[actor-auth] email OTP sign in finalization failed', {
+      userId,
+      message: error instanceof Error ? error.message : String(error),
+    })
+    throw new ActorAuthError('Could not finish sign in right now. Try again.', 500, 'otp_signin_failed')
+  }
+
+  const limits = await actorLimitsForUser(userId)
+  const actor = {
+    id: userId,
+    accountId: userId,
+    name,
+    email,
+    emailVerified: true,
+    username,
+  }
+  return {
+    ok: true,
+    accountId: userId,
+    actor,
+    user: actor,
+    created,
+    isNewAccount: created,
+    token: pat.token,
+    tokenType: 'Bearer',
+    pat,
+    email,
+    emailVerified: true,
+    username,
+    limits,
+    hint: 'Store the bearer token securely (shown only once). Use Authorization: Bearer <token> for subsequent MCP/API calls.',
+    nextSteps: [
+      'Use Authorization: Bearer <token> for MCP/API calls. Your account has a personal workspace and managed vault.',
+      'Claim or change a username with claim_actor_username / POST /api/v1/auth/username.',
+      'Optionally set an account password for password sign-in with set_actor_account_password / POST /api/v1/auth/account/password.',
+      'Upgrade plans via get_billing_status and create_billing_checkout (hosted payment page) or claim_billing_coupon.',
     ],
   }
 }

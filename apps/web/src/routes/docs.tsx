@@ -74,7 +74,10 @@ function DocsPage() {
             personal workspace, and managed keys. Unverified actors can&apos;t claim a username and
             are limited to 8 req/min + 125/day; unverified accounts inactive for 6 months are wiped.
             Verify an email to unlock standard limits, claim a username, and link Google/GitHub web
-            sign-in to the same account. Recovery uses accountId + master password via
+            sign-in to the same account. Agents and people can also sign up or sign in passwordlessly
+            with POST /auth/otp/send then /auth/otp/verify (or MCP send_email_otp then
+            verify_email_otp), and verified actors can set an account password via
+            POST /auth/account/password. Recovery uses accountId + master password via
             POST /auth/recover.
           </p>
         </div>
@@ -95,7 +98,8 @@ function DocsPage() {
             <p>Base path is /api/v1. Supported resources today:</p>
             <ul className="list-inside list-disc">
               <li>POST /auth/bootstrap · POST /auth/recover (public, IP-throttled)</li>
-              <li>POST /auth/email/send · POST /auth/email/verify · POST /auth/username · POST /auth/keys/password</li>
+              <li>POST /auth/otp/send · POST /auth/otp/verify (public passwordless signup + signin)</li>
+              <li>POST /auth/email/send · POST /auth/email/verify · POST /auth/username · POST /auth/keys/password · POST /auth/account/password</li>
               <li>POST /auth/signin · POST /auth/signup · GET /auth/status</li>
               <li>GET /me</li>
               <li>GET /workspaces · POST /workspaces</li>
@@ -123,7 +127,7 @@ function DocsPage() {
               <li>GET/POST /pats · DELETE /pats/:id</li>
               <li>POST /feedback (bug reports and feature requests)</li>
               <li>GET /objects · GET /identities · GET /sync/handshake · POST /sync/account</li>
-              <li>GET /billing/status</li>
+              <li>GET /billing/status · GET /billing/coins · POST /billing/checkout · POST /billing/claim</li>
               <li>GET/POST/PATCH/DELETE /collaborators (union sharing)</li>
               <li>GET/POST /collaborators/tokens · GET/DELETE /collaborators/tokens/:id</li>
               <li>GET /security · POST /security/scan</li>
@@ -190,6 +194,29 @@ function DocsPage() {
             <p className="font-mono text-xs text-white">
               MCP tools: get_security_manager, scan_key_activity, report_leaked_key,
               restrict_key_scopes, revoke_key_remotely
+            </p>
+          </Section>
+
+          <Section icon={<KeyRound size={15} />} title="Accounts and upgrades without the UI">
+            <p>
+              Three signup/sign-in paths work entirely over HTTP or MCP: instant actor bootstrap
+              (POST /auth/bootstrap or bootstrap_actor; no email), passwordless email OTP
+              (POST /auth/otp/send then /auth/otp/verify, or send_email_otp then verify_email_otp;
+              unknown emails create a verified account, existing emails sign in), and email/password
+              where enabled (POST /auth/signup and /auth/signin, or sign_up_actor and sign_in_actor).
+              Verified actors can add a login password with POST /auth/account/password or
+              set_actor_account_password. GET /auth/status or actor_auth_status reports which methods
+              the deployment enables.
+            </p>
+            <p>
+              Plan changes also work through the API/MCP: get_billing_status or GET /billing/status
+              shows the current tier and transaction states, and claim_billing_coupon or
+              POST /billing/claim applies fully discounted passes immediately. For paid Pro/Teams
+              upgrades, create_billing_checkout or POST /billing/checkout returns a provider-hosted
+              card or crypto payment URL (with planId, method, optional seats/months); payment
+              completion happens on that provider page and the signed webhook activates the plan.
+              Verify a real email before paid checkout—unverified bootstrap actors have a placeholder
+              address.
             </p>
           </Section>
 

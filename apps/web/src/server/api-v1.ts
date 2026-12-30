@@ -39,6 +39,13 @@ import { ensureUsernameForUser, ensureUsernameSchema } from './usernames'
 import { decryptAtRestValue } from './at-rest'
 import { actorLimitsForUser } from './actor-auth'
 import {
+  ACCOUNT_PASSWORD_MIN_LENGTH,
+  getAuthMethodPolicy,
+  isAuthPasswordlessModeEnabled,
+  isEmailPasswordSigninEnabled,
+  isEmailPasswordSignupEnabled,
+} from './auth-policy'
+import {
   getUserDailyUsage,
   rateLimitsForTier,
   UNVERIFIED_RATE_LIMITS,
@@ -543,9 +550,33 @@ function authThrottle(key: string, max: number, windowMs: number): number {
 }
 
 export async function apiAuthStatus(email?: string | null, clientKey?: string | null) {
-  if (!email) {
-    return { signupEnabled: true, authMethods: ['pat', 'oauth2', 'email_password'] }
+  const policy = getAuthMethodPolicy()
+  const authMethods = ['pat', 'oauth2', 'actor_bootstrap', 'email_otp']
+  if (policy.emailPasswordSignin) authMethods.push('email_password')
+  const base = {
+    signupEnabled: true,
+    authMethods,
+    methods: {
+      actorBootstrap: true,
+      emailOtpSignup: true,
+      emailOtpSignin: true,
+      emailPasswordSignup: policy.emailPasswordSignup,
+      emailPasswordSignin: policy.emailPasswordSignin,
+      passkeySignup: policy.passkeySignup,
+      passwordless: policy.passwordless,
+    },
+    signup: {
+      actorBootstrap: true,
+      emailOtp: true,
+      emailPassword: policy.emailPasswordSignup,
+    },
+    signin: {
+      emailOtp: true,
+      emailPassword: policy.emailPasswordSignin,
+    },
+    passwordMinLength: ACCOUNT_PASSWORD_MIN_LENGTH,
   }
+  if (!email) return base
   const normalized = email.trim().toLowerCase()
   // Both dimensions are bounded: an attacker cannot rotate either the address
   // or the source to enumerate accounts without hitting a wall.
@@ -559,7 +590,7 @@ export async function apiAuthStatus(email?: string | null, clientKey?: string | 
     .from(user)
     .where(eq(user.email, normalized))
     .limit(1)
-  return { exists: rows.length > 0, signupEnabled: true }
+  return { ...base, exists: rows.length > 0 }
 }
 
 const DEFAULT_FEEDBACK_FORM_ID = '6aae3dab003a7247b90a'
@@ -825,6 +856,7 @@ export async function apiBillingStatus(userId: string) {
     active: context.proAccess,
     isPro: context.proAccess,
     tier,
+    emailVerified: context.emailVerified,
     seats: context.teamsAccess ? context.seats : null,
     expiresAt: tier === 'LIFETIME' ? null : expiresAt,
     source: tier === 'FREE' ? 'none' : 'subscription_row',
@@ -842,12 +874,23 @@ export async function apiBillingStatus(userId: string) {
     },
     transactions: transactions.map((tx) => ({
       id: tx.id,
+      paymentId: tx.paymentId,
       plan: tx.plan || 'pro',
       amountUsd: tx.amountUsd,
       status: tx.status || 'completed',
       provider: tx.provider || 'crypto',
       createdAt: tx.createdAt,
     })),
+    upgrade: {
+      canCheckout: context.emailVerified,
+      plans: ['PRO_MONTH', 'PRO_YEAR', 'TEAMS_MONTH', 'TEAMS_YEAR'],
+      methods: ['CARD', 'CRYPTO'],
+      checkout: 'POST /api/v1/billing/checkout (MCP create_billing_checkout) returns a provider-hosted payment URL and pending paymentId; the plan activates when the provider confirms payment via signed webhook.',
+      coupon: 'POST /api/v1/billing/claim (MCP claim_billing_coupon) applies fully discounted passes immediately.',
+      note: context.emailVerified
+        ? 'Poll GET /api/v1/billing/status (MCP get_billing_status) and match the pending transaction paymentId until it becomes completed.'
+        : 'Verify a real email first (POST /api/v1/auth/otp/send + /auth/otp/verify or /auth/email/send + /auth/email/verify); unverified placeholder accounts cannot complete paid checkout or unlock standard limits.',
+    },
   }
 }
 
@@ -1099,13 +1142,22 @@ export async function apiRemoveCollaborator(userId: string, body: Record<string,
 }
 
 export async function apiSignUp(body: Record<string, unknown>) {
+  if (isAuthPasswordlessModeEnabled() || !isEmailPasswordSignupEnabled()) {
+    throw new ApiError(
+      403,
+      'Email/password signup is disabled on this deployment. Use POST /api/v1/auth/otp/send then /auth/otp/verify, or POST /api/v1/auth/bootstrap.',
+      'email_password_signup_disabled',
+    )
+  }
   const email = str(body.email, 320).trim().toLowerCase()
   const password = str(body.password, 200)
   const name = str(body.name, 120).trim() || email.split('@')[0]
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     throw new ApiError(400, 'Valid email address is required.')
   }
-  if (password.length < 8) throw new ApiError(400, 'Password must be at least 8 characters.')
+  if (password.length < ACCOUNT_PASSWORD_MIN_LENGTH) {
+    throw new ApiError(400, `Password must be at least ${ACCOUNT_PASSWORD_MIN_LENGTH} characters.`)
+  }
   const retry = authThrottle(`signup:${email}`, 5, 60 * 60_000)
   if (retry > 0) throw new ApiError(429, 'Too many attempts. Wait a few minutes and try again.')
 
@@ -1153,6 +1205,13 @@ export async function apiSignUp(body: Record<string, unknown>) {
 }
 
 export async function apiSignIn(body: Record<string, unknown>) {
+  if (isAuthPasswordlessModeEnabled() || !isEmailPasswordSigninEnabled()) {
+    throw new ApiError(
+      403,
+      'Email/password sign-in is disabled on this deployment. Use POST /api/v1/auth/otp/send then /auth/otp/verify.',
+      'email_password_signin_disabled',
+    )
+  }
   const email = str(body.email, 320).trim().toLowerCase()
   const password = str(body.password, 200)
   if (!email || !password) throw new ApiError(400, 'Email and password are required.')

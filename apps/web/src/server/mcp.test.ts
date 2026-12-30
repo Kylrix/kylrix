@@ -303,9 +303,15 @@ vi.mock('./actor-auth', () => ({
   bootstrapActor: h.actorFn,
   claimActorUsername: h.actorFn,
   recoverActor: h.actorFn,
+  sendActorEmailOtp: h.actorFn,
   sendActorEmailVerification: h.actorFn,
   setActorMasterPassword: h.actorFn,
   verifyActorEmail: h.actorFn,
+  verifyActorEmailOtp: h.actorFn,
+}))
+
+vi.mock('./account-password.server', () => ({
+  setActorAccountPassword: h.actorFn,
 }))
 
 vi.mock('./client-ip', () => ({

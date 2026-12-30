@@ -292,10 +292,13 @@ import {
   bootstrapActor,
   claimActorUsername,
   recoverActor,
+  sendActorEmailOtp,
   sendActorEmailVerification,
   setActorMasterPassword,
   verifyActorEmail,
+  verifyActorEmailOtp,
 } from '../../../server/actor-auth'
+import { setActorAccountPassword } from '../../../server/account-password.server'
 
 function json(
   body: unknown,
@@ -550,10 +553,13 @@ async function handle(request: Request, method: string, splat: string): Promise<
         '/auth/signup',
         '/auth/bootstrap',
         '/auth/recover',
+        '/auth/otp/send',
+        '/auth/otp/verify',
         '/auth/email/send',
         '/auth/email/verify',
         '/auth/username',
         '/auth/keys/password',
+        '/auth/account/password',
         '/auth/status',
         '/me',
         '/preferences',
@@ -740,12 +746,53 @@ async function handle(request: Request, method: string, splat: string): Promise<
         })
       }
     }
+    if (method === 'POST' && segments[1] === 'otp' && (segments[2] === 'send' || segments[2] === 'request')) {
+      try {
+        const sent = await sendActorEmailOtp(await bodyOf(request), {
+          clientKey: routeClientIp(request),
+        })
+        return await auditPublicApiCall('auth.otp.send', json(sent), {
+          resourceType: 'auth',
+          source: 'api',
+        })
+      } catch (error) {
+        const response = errorResponse(error)
+        return await auditPublicApiCall('auth.otp.send', response, {
+          resourceType: 'auth',
+          source: 'api',
+          error: error instanceof Error ? error.message : 'OTP send failed',
+        })
+      }
+    }
+    if (method === 'POST' && segments[1] === 'otp' && segments[2] === 'verify') {
+      try {
+        const verified = await verifyActorEmailOtp(await bodyOf(request), {
+          clientKey: routeClientIp(request),
+          source: 'api',
+        })
+        return await auditPublicApiCall('auth.otp.verify', json(verified), {
+          accountUserId: String(verified.accountId ?? '') || null,
+          actorEmail: typeof verified.email === 'string' ? verified.email : null,
+          resourceType: 'auth',
+          resourceId: String(verified.accountId ?? '') || null,
+          source: 'api',
+        })
+      } catch (error) {
+        const response = errorResponse(error)
+        return await auditPublicApiCall('auth.otp.verify', response, {
+          resourceType: 'auth',
+          source: 'api',
+          error: error instanceof Error ? error.message : 'OTP verification failed',
+        })
+      }
+    }
     if (
       method === 'POST' &&
       ((segments[1] === 'email' && (segments[2] === 'send' || segments[2] === 'verification')) ||
         (segments[1] === 'email' && segments[2] === 'verify') ||
         segments[1] === 'username' ||
-        (segments[1] === 'keys' && segments[2] === 'password'))
+        (segments[1] === 'keys' && segments[2] === 'password') ||
+        (segments[1] === 'account' && segments[2] === 'password'))
     ) {
       let actorAuth: BearerAuth | null = null
       try {
@@ -768,7 +815,9 @@ async function handle(request: Request, method: string, splat: string): Promise<
             ? 'auth.email.send'
             : segments[1] === 'username'
               ? 'auth.username.claim'
-              : 'auth.keys.password'
+              : segments[1] === 'account'
+                ? 'auth.account.password'
+                : 'auth.keys.password'
       try {
         const result =
           segments[1] === 'email' && segments[2] === 'verify'
@@ -777,7 +826,9 @@ async function handle(request: Request, method: string, splat: string): Promise<
               ? await sendActorEmailVerification(actorAuth.userId, body, { clientKey })
               : segments[1] === 'username'
                 ? await claimActorUsername(actorAuth.userId, body)
-                : await setActorMasterPassword(actorAuth.userId, body)
+                : segments[1] === 'account'
+                  ? await setActorAccountPassword(actorAuth.userId, body)
+                  : await setActorMasterPassword(actorAuth.userId, body)
         return await auditPublicApiCall(action, json(result), {
           accountUserId: actorAuth.userId,
           resourceType: 'auth',
@@ -1666,6 +1717,13 @@ async function handle(request: Request, method: string, splat: string): Promise<
       requireScope(auth, 'billing', 'write')
       const email = await resolveBillingEmail(auth.userId)
       if (!email) throw new ApiError(400, 'Account email missing')
+      if (email.endsWith('@unverified.kylrix.local')) {
+        throw new ApiError(
+          403,
+          'Verify a real email before paid checkout: use POST /api/v1/auth/otp/send then /auth/otp/verify, or /auth/email/send then /auth/email/verify.',
+          'email_verification_required',
+        )
+      }
       const body = await bodyOf(request)
       const text = (key: string) =>
         typeof body[key] === 'string' && body[key].trim() ? String(body[key]).trim() : null

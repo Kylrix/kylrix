@@ -207,6 +207,9 @@ vi.mock('./workspaces.server', () => ({
 vi.mock('./unverified-cleanup', () => ({
   purgeAccountById: (...args: unknown[]) => mocks.purgeAccountById(...args),
 }))
+vi.mock('./account-lock-store', () => ({
+  isUserLocked: vi.fn(async () => false),
+}))
 vi.mock('./usernames', () => ({
   UsernameClaimError: mocks.UsernameClaimError,
   claimUsernameForUser: (...args: unknown[]) =>

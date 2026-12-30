@@ -253,10 +253,13 @@ import {
   bootstrapActor,
   claimActorUsername,
   recoverActor,
+  sendActorEmailOtp,
   sendActorEmailVerification,
   setActorMasterPassword,
   verifyActorEmail,
+  verifyActorEmailOtp,
 } from './actor-auth'
+import { setActorAccountPassword } from './account-password.server'
 import { trustedClientIp } from './client-ip'
 import { mcpResourceMetadataUrl } from './public-origin'
 import { claimCouponForUser } from './billing/coupons.server'
@@ -458,6 +461,22 @@ const TOOLS: ToolDef[] = [
       required: ['masterPass'],
     },
     run: (auth, args) => setActorMasterPassword(auth.userId, args),
+  },
+  {
+    name: 'set_actor_account_password',
+    description:
+      'Set or change the account login password used by sign_in_actor and POST /api/v1/auth/signin. Requires a verified real email (verify one with send_actor_email_verification/verify_actor_email, or use send_email_otp/verify_email_otp). Minimum 16 characters. If a password is already set, pass currentPassword to change it. This is separate from the vault master password (set_actor_master_password). Existing bearer tokens remain valid.',
+    resource: 'profile',
+    field: 'read',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        newPassword: stringProp('New account password (minimum 16 characters)'),
+        currentPassword: stringProp('Current account password (required when a password is already set)'),
+      },
+      required: ['newPassword'],
+    },
+    run: (auth, args) => setActorAccountPassword(auth.userId, args),
   },
   {
     name: 'whoami',
@@ -3179,7 +3198,8 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'get_billing_status',
-    description: 'Show the subscription tier, expiry, and recent payments.',
+    description:
+      'Show the subscription tier, limits, email verification state, recent payments (including pending checkout paymentId values), and HTTP/MCP upgrade guidance. Poll this after create_billing_checkout until the matching paymentId transaction becomes completed.',
     resource: 'billing',
     field: 'read',
     inputSchema: { type: 'object', properties: {} },
@@ -3188,7 +3208,7 @@ const TOOLS: ToolDef[] = [
   {
     name: 'create_billing_checkout',
     description:
-      'Start a Pro ($12/mo, or $126/yr = 10.5 months) or Teams checkout ($60/mo base with 5 seats total including the owner, +$10/mo per extra seat; $630/yr base, $105/yr per extra seat) with card or crypto and return the payment URL to finish paying.',
+      'Start a Pro ($12/mo, or $126/yr = 10.5 months) or Teams checkout ($60/mo base with 5 seats total including the owner, +$10/mo per extra seat; $630/yr base, $105/yr per extra seat) with card or crypto and return { ok, url, id }. Requires a verified real email. The returned url is a provider-hosted payment page: card/crypto payment must be completed there (not fully automatable server-side without provider UI/authorization) and signed webhook fulfillment activates the plan. Poll get_billing_status and match transaction.paymentId to id. For instant API-only upgrades use claim_billing_coupon with a fully discounted pass.',
     resource: 'billing',
     field: 'write',
     inputSchema: {
@@ -3209,6 +3229,11 @@ const TOOLS: ToolDef[] = [
     run: async (auth, args) => {
       const email = await resolveBillingEmail(auth.userId)
       if (!email) throw new Error('Account email missing')
+      if (email.endsWith('@unverified.kylrix.local')) {
+        throw new Error(
+          'Verify a real email before paid checkout: use send_email_otp + verify_email_otp, or send_actor_email_verification + verify_actor_email.',
+        )
+      }
       return startCheckoutForUser(
         { id: auth.userId, email },
         {
@@ -4576,7 +4601,7 @@ const PUBLIC_TOOLS: PublicToolDef[] = [
   },
   {
     name: 'actor_auth_status',
-    description: 'Check whether email/password sign-in is available, and whether an email already has an account. No credentials required; rate limited per IP and email.',
+    description: 'Report available signup/sign-in methods (actor bootstrap, email OTP signup + signin, email/password signup/signin policy, passkeys), password minimum length, and whether an optional email already has an account. No credentials required; rate limited per IP and email.',
     resource: 'profile',
     field: 'read',
     inputSchema: {
@@ -4590,15 +4615,54 @@ const PUBLIC_TOOLS: PublicToolDef[] = [
       ),
   },
   {
+    name: 'send_email_otp',
+    description:
+      'PASSWORDLESS SIGNUP / SIGN-IN STEP 1 (no credentials required). Emails a 6-digit one-time code to the address for sign-in or account creation. Never returns the code. If the email has no account, verifying the code creates a verified account with a personal workspace, managed vault, auto-assigned username, and a one-time full-scope bearer token; if it already exists, verification signs in and returns a fresh token. Rate limited per IP and email. Use verify_email_otp next.',
+    resource: 'profile',
+    field: 'read',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        email: stringProp('Email address to sign in or create an account with'),
+      },
+      required: ['email'],
+    },
+    run: (args, ctx) =>
+      sendActorEmailOtp(args, {
+        clientKey: trustedClientIp(ctx.request),
+      }),
+  },
+  {
+    name: 'verify_email_otp',
+    description:
+      'PASSWORDLESS SIGNUP / SIGN-IN STEP 2 (no credentials required). Verifies the 6-digit code from send_email_otp. Existing accounts are signed in; unknown emails create a verified account with a personal workspace, managed vault, and username. Returns accountId, actor profile, limits, and a one-time full-scope bearer token. Covers both email OTP signup and sign-in over HTTP/MCP.',
+    resource: 'profile',
+    field: 'read',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        email: stringProp('Email address used with send_email_otp'),
+        code: stringProp('6-digit verification code from the email'),
+        name: stringProp('Optional display name used only when creating a new account'),
+      },
+      required: ['email', 'code'],
+    },
+    run: (args, ctx) =>
+      verifyActorEmailOtp(args, {
+        clientKey: trustedClientIp(ctx.request),
+        source: 'mcp',
+      }),
+  },
+  {
     name: 'sign_up_actor',
-    description: 'Create a new email/password account and return a one-time full-scope bearer token. For agents prefer bootstrap_actor (no email required). Rate limited per email.',
+    description: 'Create a new email/password account and return a one-time full-scope bearer token. Password must be at least 16 characters. Email/password signup is disabled on hosted deployments by default; for agents and hosted use bootstrap_actor (no email) or send_email_otp + verify_email_otp. Rate limited per email.',
     resource: 'profile',
     field: 'read',
     inputSchema: {
       type: 'object',
       properties: {
         email: stringProp('Email address'),
-        password: stringProp('Password (minimum 8 characters)'),
+        password: stringProp('Password (minimum 16 characters)'),
         name: stringProp('Optional display name'),
       },
       required: ['email', 'password'],
@@ -4607,7 +4671,7 @@ const PUBLIC_TOOLS: PublicToolDef[] = [
   },
   {
     name: 'sign_in_actor',
-    description: 'Sign in to an existing email/password account and return a one-time full-scope bearer token plus profile data. Use bootstrap_actor or recover_actor for agent-first credentials.',
+    description: 'Sign in to an existing email/password account and return a one-time full-scope bearer token plus profile data. Account must have a password credential (set one on a verified actor with set_actor_account_password). For passwordless sign-in use send_email_otp + verify_email_otp; for agent-first credentials use bootstrap_actor or recover_actor.',
     resource: 'profile',
     field: 'read',
     inputSchema: {
@@ -4703,6 +4767,7 @@ const AGENT_BLOCKED_TOOLS = new Set<string>([
   'verify_actor_email',
   'claim_actor_username',
   'set_actor_master_password',
+  'set_actor_account_password',
 ])
 
 type AgentToolShape = {
@@ -4861,7 +4926,7 @@ export async function handleMcp(request: Request, auth: BearerAuth | null): Prom
       capabilities: { tools: {} },
       serverInfo: { name: 'kylrix', version: '1.0.0' },
       instructions:
-        `${AGENT_GUIDE_SERVER_INSTRUCTIONS} Actors are agnostic (human, agent, or service). Unauthenticated MCP callers can instantly create a new actor with bootstrap_actor (no credentials; returns accountId and a one-time bearer token, with managed key material and a personal workspace) or restore access with recover_actor (accountId + masterPass). No username is set until email verification: call send_actor_email_verification, then verify_actor_email, then claim_actor_username. Until verified, actors are limited to 8 req/min and 125/day and are permanently wiped after 6 months of inactivity. Passing a verified email also enables Google/GitHub web sign-in with that same email to reach the same account. Use set_actor_master_password to add masterPass recovery; managed unlock remains enabled unless disableManaged:true is explicitly passed, while self-custodial-only accounts have no Kylrix recovery. Pass the returned token via Authorization: Bearer or as bearerToken alongside subsequent MCP tool arguments on this stateless endpoint. Kylrix is a local-first workspace for zero-exposure agent secrets (raw values never enter prompts; personal-keychain vaults are zero-knowledge; default managed accounts can be server-unwrapped until personal setup) and persistent memory. Use tools/list to discover available tools for ideas, goals, events, forms, flows, chats, feed/articles, workspaces, tags, vault, and trash. Use workspaceId arguments when working inside a workspace; omit it for personal items. Free plans include personal vault, sync, persistent memory, unlimited share links, and basic MCP/API access (30 req/min, 500/day), plus up to 3 workspaces, 2 people per workspace (owner + 1 member), and 1 active agent key. Pro raises limits (600 req/min, 50k/day), unlocks unlimited workspaces, agent keys, and share links, background flows, scheduled agent/flow jobs, managed AI agents, scoped keys, and up to 3 people per workspace (owner + 2 members). Scoped keys (create_collaborator_token / list_collaborator_tokens / update_collaborator_token / revoke_collaborator_token) access one or more selected objects (for example a note and a goal) with one shared read, write, or admin permission level on Pro and Teams plans, and multiple keys can exist per object. prune_vault_env prunes secret variables absent from a sample env list. Teams plans ($60/mo base with 5 seats total including the owner, +$10/mo per extra seat) unlock 3,000 req/min, roles, shared vaults, audit logs, and Security Manager tools (get_security_manager, scan_key_activity, report_leaked_key, restrict_key_scopes, revoke_key_remotely) for leak detection, automatic scope restriction, and instant remote revocation.`,
+        `${AGENT_GUIDE_SERVER_INSTRUCTIONS} Actors are agnostic (human, agent, or service). Unauthenticated MCP callers can instantly create a new actor with bootstrap_actor (no credentials; returns accountId and a one-time bearer token, with managed key material and a personal workspace), sign up or sign in with email OTP via send_email_otp then verify_email_otp (unknown emails create a verified account; existing emails sign in), or restore access with recover_actor (accountId + masterPass). No username is set until email verification: call send_actor_email_verification, then verify_actor_email, then claim_actor_username. Until verified, actors are limited to 8 req/min and 125/day and are permanently wiped after 6 months of inactivity. Passing a verified email also enables Google/GitHub web sign-in with that same email, and verified actors can set an account password with set_actor_account_password for password sign-in via sign_in_actor. Use set_actor_master_password to add masterPass recovery; managed unlock remains enabled unless disableManaged:true is explicitly passed, while self-custodial-only accounts have no Kylrix recovery. Upgrades: get_billing_status shows tier/transactions; claim_billing_coupon applies fully discounted passes immediately; create_billing_checkout returns a provider-hosted payment URL for Pro/Teams card or crypto (provider payment completion happens on that hosted page, then webhook fulfillment updates billing). Pass the returned token via Authorization: Bearer or as bearerToken alongside subsequent MCP tool arguments on this stateless endpoint. Kylrix is a local-first workspace for zero-exposure agent secrets (raw values never enter prompts; personal-keychain vaults are zero-knowledge; default managed accounts can be server-unwrapped until personal setup) and persistent memory. Use tools/list to discover available tools for ideas, goals, events, forms, flows, chats, feed/articles, workspaces, tags, vault, and trash. Use workspaceId arguments when working inside a workspace; omit it for personal items. Free plans include personal vault, sync, persistent memory, unlimited share links, and basic MCP/API access (30 req/min, 500/day), plus up to 3 workspaces, 2 people per workspace (owner + 1 member), and 1 active agent key. Pro raises limits (600 req/min, 50k/day), unlocks unlimited workspaces, agent keys, and share links, background flows, scheduled agent/flow jobs, managed AI agents, scoped keys, and up to 3 people per workspace (owner + 2 members). Scoped keys (create_collaborator_token / list_collaborator_tokens / update_collaborator_token / revoke_collaborator_token) access one or more selected objects (for example a note and a goal) with one shared read, write, or admin permission level on Pro and Teams plans, and multiple keys can exist per object. prune_vault_env prunes secret variables absent from a sample env list. Teams plans ($60/mo base with 5 seats total including the owner, +$10/mo per extra seat) unlock 3,000 req/min, roles, shared vaults, audit logs, and Security Manager tools (get_security_manager, scan_key_activity, report_leaked_key, restrict_key_scopes, revoke_key_remotely) for leak detection, automatic scope restriction, and instant remote revocation.`,
     }
     const clientInfo = clientInfoFrom(payload.params)
     try {

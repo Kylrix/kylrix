@@ -153,7 +153,9 @@ function isAuthMutation(method: string, path: string): boolean {
     path === '/api/v1/auth/recover' ||
     path === '/api/v1/auth/username' ||
     path === '/api/v1/auth/keys/password' ||
-    path.startsWith('/api/v1/auth/email/')
+    path === '/api/v1/auth/account/password' ||
+    path.startsWith('/api/v1/auth/email/') ||
+    path.startsWith('/api/v1/auth/otp/')
   )
 }
 
