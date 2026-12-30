@@ -23,6 +23,11 @@ import type { RateLimitWindow } from './rate-limits'
 import { ensurePersonalWorkspace } from './workspaces.server'
 import { purgeAccountById } from './unverified-cleanup'
 import {
+  hasVerifiedTelegramConnection,
+  sendTelegramLoginCode,
+  telegramLoginConfigured,
+} from './telegram-login.server'
+import {
   UsernameClaimError,
   claimUsernameForUser,
   ensureUsernameForUser,
@@ -151,8 +156,8 @@ function recoveryGuidance(opts: {
     accountId: opts.accountId,
     hasMasterPass: opts.hasMasterPass,
     methods: opts.hasMasterPass
-      ? ['accountId + masterPass (POST /api/v1/auth/recover or MCP recover_actor)', 'bearer token']
-      : ['bearer token', 'attach + verify an email, then sign in on web or recover via email'],
+      ? ['bearer token', 'email OTP sign-in', 'owner-approved pairing/OAuth', 'master password (vault/sudo only)']
+      : ['bearer token', 'email OTP sign-in', 'owner-approved pairing/OAuth'],
     note: opts.hasMasterPass
       ? 'Store the accountId and master password somewhere safe and offline. Anyone with both can mint a new access token.'
       : 'Set a master password (POST /api/v1/auth/keys/password or MCP set_actor_master_password) to enable accountId + masterPass recovery.',
@@ -728,7 +733,7 @@ export async function verifyActorEmailOtp(
   ).at(0)
 
   let userId = existing?.id ?? ''
-  let name = existing?.name?.trim() || readString(input.name).trim().slice(0, 120) || email.split('@')[0] || 'Actor'
+  const name = existing?.name.trim() || readString(input.name).trim().slice(0, 120) || email.split('@')[0] || 'Actor'
   let created = false
 
   if (!userId) {
@@ -852,8 +857,8 @@ export async function verifyActorEmailOtp(
     nextSteps: [
       'Use Authorization: Bearer <token> for MCP/API calls. Your account has a personal workspace and managed vault.',
       'Claim or change a username with claim_actor_username / POST /api/v1/auth/username.',
-      'Optionally set an account password for password sign-in with set_actor_account_password / POST /api/v1/auth/account/password.',
-      'Upgrade plans via get_billing_status and create_billing_checkout (hosted payment page) or claim_billing_coupon.',
+      'Sign in again later with email OTP (send_email_otp + verify_email_otp) or a connected Telegram chat (send_telegram_otp + verify_telegram_otp). There is no password signup; recovery uses email OTP or owner-approved pairing/OAuth.',
+      'Upgrade plans with create_billing_checkout / POST /api/v1/billing/checkout, then follow nextAction from get_billing_payment / GET /api/v1/billing/payments/:id until completed. claim_billing_coupon applies fully discounted passes instantly.',
     ],
   }
 }
@@ -1081,5 +1086,222 @@ export async function actorProfileForUser(
       managedEnabled: await isManagedKeyEnabled(userId),
       personalKeychain: await hasPersonalKeychain(userId),
     },
+  }
+}
+
+const TELEGRAM_OTP_PREFIX = 'actor_telegram_otp:'
+
+function telegramOtpIdentifier(email: string): string {
+  return `${TELEGRAM_OTP_PREFIX}${sha256Hex(email)}`
+}
+
+export async function sendActorTelegramOtp(
+  input: Record<string, unknown>,
+  opts: { clientKey?: string | null } = {},
+): Promise<Record<string, unknown>> {
+  const clientIp = String(opts.clientKey || 'unknown').slice(0, 128)
+  enforceThrottle(`actor:tg-otp-send:ip:min:${clientIp}`, 5, 60_000, 'Too many Telegram code requests from this IP.')
+  enforceThrottle(`actor:tg-otp-send:ip:day:${clientIp}`, 50, 24 * 60 * 60_000, 'Daily Telegram code limit reached for this IP.')
+
+  const email = readString(input.email).trim().toLowerCase()
+  if (!isValidEmail(email)) {
+    throw new ActorAuthError('A valid email address is required.', 400, 'invalid_email')
+  }
+  enforceThrottle(`actor:tg-otp-send:email:10m:${email}`, 3, 10 * 60_000, 'Too many Telegram code requests for this address.')
+  enforceThrottle(`actor:tg-otp-send:email:day:${email}`, 10, 24 * 60 * 60_000, 'Daily Telegram code limit reached.')
+
+  if (!telegramLoginConfigured()) {
+    throw new ActorAuthError('Telegram sign-in is not configured on this deployment. Use email OTP instead.', 503, 'telegram_unavailable')
+  }
+
+  const existing = (
+    await db
+      .select({ id: user.id, name: user.name })
+      .from(user)
+      .where(sql`lower(${user.email}) = ${email}`)
+      .limit(1)
+  ).at(0)
+  if (!existing) {
+    throw new ActorAuthError(
+      'No account exists for that email yet. Create one with email OTP first; Telegram OTP is sign-in only.',
+      400,
+      'account_not_found',
+    )
+  }
+  if (await isUserLocked(existing.id)) {
+    throw new ActorAuthError('This account is locked. Unlock it from the app before signing in.', 423, 'account_locked')
+  }
+  if (!(await hasVerifiedTelegramConnection(existing.id))) {
+    throw new ActorAuthError(
+      'This account has no verified Telegram connection. Link Telegram in Settings or sign in with email OTP.',
+      400,
+      'telegram_not_connected',
+    )
+  }
+
+  const code = String(crypto.randomInt(0, 1_000_000)).padStart(6, '0')
+  const identifier = telegramOtpIdentifier(email)
+  const recordId = ulid()
+  const now = new Date()
+  await db.delete(verification).where(eq(verification.identifier, identifier))
+  await db.insert(verification).values({
+    id: recordId,
+    identifier,
+    value: JSON.stringify({
+      email,
+      hash: emailOtpHash(email, code),
+      attempts: 0,
+    }),
+    expiresAt: new Date(now.getTime() + EMAIL_OTP_TTL_MS),
+    createdAt: now,
+    updatedAt: now,
+  })
+
+  const delivered = await sendTelegramLoginCode(existing.id, code, 'Kylrix sign-in code')
+  if (!delivered) {
+    await db
+      .delete(verification)
+      .where(and(eq(verification.id, recordId), eq(verification.identifier, identifier)))
+      .catch(() => undefined)
+    throw new ActorAuthError(
+      'Telegram delivery failed. Make sure Telegram is connected and try again, or use email OTP.',
+      503,
+      'telegram_delivery_unavailable',
+    )
+  }
+
+  return {
+    ok: true,
+    sent: true,
+    channel: 'telegram',
+    to: 'linked Telegram chat',
+    expiresInSeconds: Math.floor(EMAIL_OTP_TTL_MS / 1000),
+    hint: 'Call verify_telegram_otp (or POST /api/v1/auth/telegram/verify) with the email and 6-digit code from Telegram. The code is never returned by the API.',
+  }
+}
+
+export async function verifyActorTelegramOtp(
+  input: Record<string, unknown>,
+  opts: { clientKey?: string | null; source?: 'api' | 'mcp' | 'internal' } = {},
+): Promise<Record<string, unknown>> {
+  const clientIp = String(opts.clientKey || 'unknown').slice(0, 128)
+  enforceThrottle(`actor:tg-otp-verify:ip:min:${clientIp}`, 10, 60_000, 'Too many verification attempts from this IP.')
+
+  const email = readString(input.email).trim().toLowerCase()
+  if (!isValidEmail(email)) {
+    throw new ActorAuthError('A valid email address is required.', 400, 'invalid_email')
+  }
+  enforceThrottle(`actor:tg-otp-verify:email:10m:${email}`, 10, 10 * 60_000, 'Too many verification attempts.')
+  const code = readString(input.code).trim()
+  if (!/^\d{6}$/.test(code)) {
+    throw new ActorAuthError('A 6-digit verification code is required.', 400, 'invalid_code')
+  }
+  const identifier = telegramOtpIdentifier(email)
+  const row = (
+    await db
+      .select()
+      .from(verification)
+      .where(eq(verification.identifier, identifier))
+      .limit(1)
+  ).at(0)
+  if (!row) throw new ActorAuthError('Invalid or expired verification code.', 400, 'invalid_code')
+  const expiresMs = row.expiresAt instanceof Date ? row.expiresAt.getTime() : new Date(row.expiresAt).getTime()
+  if (!Number.isFinite(expiresMs) || expiresMs <= Date.now()) {
+    await db.delete(verification).where(eq(verification.id, row.id))
+    throw new ActorAuthError('Invalid or expired verification code.', 400, 'invalid_code')
+  }
+  let record: { email?: unknown; hash?: unknown; attempts?: unknown } = {}
+  try {
+    record = JSON.parse(row.value) as typeof record
+  } catch {
+    record = {}
+  }
+  const storedEmail = typeof record.email === 'string' ? record.email.trim().toLowerCase() : ''
+  const expectedHash = typeof record.hash === 'string' ? record.hash : ''
+  const attempts = Number.isFinite(Number(record.attempts)) ? Number(record.attempts) : 0
+  if (!storedEmail || !expectedHash || storedEmail !== email) {
+    await db.delete(verification).where(eq(verification.id, row.id))
+    throw new ActorAuthError('Invalid or expired verification code.', 400, 'invalid_code')
+  }
+  const actualHash = emailOtpHash(email, code)
+  if (!safeHashEqual(actualHash, expectedHash)) {
+    const nextAttempts = attempts + 1
+    if (nextAttempts >= EMAIL_OTP_MAX_ATTEMPTS) {
+      await db.delete(verification).where(eq(verification.id, row.id))
+    } else {
+      await db
+        .update(verification)
+        .set({
+          value: JSON.stringify({ email, hash: expectedHash, attempts: nextAttempts }),
+          updatedAt: new Date(),
+        })
+        .where(eq(verification.id, row.id))
+    }
+    throw new ActorAuthError('Invalid or expired verification code.', 400, 'invalid_code')
+  }
+
+  const existing = (
+    await db
+      .select({
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        emailVerified: user.emailVerified,
+        username: user.username,
+      })
+      .from(user)
+      .where(sql`lower(${user.email}) = ${email}`)
+      .limit(1)
+  ).at(0)
+  await db.delete(verification).where(eq(verification.identifier, identifier)).catch(() => undefined)
+  if (!existing) throw new ActorAuthError('Invalid or expired verification code.', 400, 'invalid_code')
+  if (await isUserLocked(existing.id)) {
+    throw new ActorAuthError('This account is locked. Unlock it from the app before signing in.', 423, 'account_locked')
+  }
+
+  const userId = existing.id
+  const name = existing.name.trim() || email.split('@')[0] || 'Actor'
+  const emailVerified = Boolean(existing.emailVerified)
+  invalidateUserPlanContext(userId)
+  let username: string | null = existing.username ?? null
+  let pat: Awaited<ReturnType<typeof createTokenForUser>>
+  try {
+    await ensureUsernameSchema()
+    username = await ensureUsernameForUser({ id: userId, email, name })
+    pat = await createTokenForUser(userId, {
+      name: opts.source === 'mcp' ? 'Actor MCP Key' : 'CLI Session',
+      scopes: [...PAT_SCOPES],
+      expiresInDays: 0,
+    })
+  } catch (error) {
+    console.error('[actor-auth] Telegram OTP sign in finalization failed', {
+      userId,
+      message: error instanceof Error ? error.message : String(error),
+    })
+    throw new ActorAuthError('Could not finish sign in right now. Try again.', 500, 'otp_signin_failed')
+  }
+
+  const limits = await actorLimitsForUser(userId)
+  const actor = { id: userId, accountId: userId, name, email, emailVerified, username }
+  return {
+    ok: true,
+    accountId: userId,
+    actor,
+    user: actor,
+    created: false,
+    isNewAccount: false,
+    channel: 'telegram',
+    token: pat.token,
+    tokenType: 'Bearer',
+    pat,
+    email,
+    emailVerified,
+    username,
+    limits,
+    hint: 'Store the bearer token securely (shown only once). Use Authorization: Bearer <token> for subsequent MCP/API calls.',
+    nextSteps: [
+      'Use Authorization: Bearer <token> for MCP/API calls.',
+      'Upgrade plans with create_billing_checkout / POST /api/v1/billing/checkout, then follow nextAction from get_billing_payment / GET /api/v1/billing/payments/:id until completed.',
+    ],
   }
 }

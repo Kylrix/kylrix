@@ -7,6 +7,11 @@ import { calculateStackedSubscriptionCredit, planTierFromPlanId } from './stack'
 import { normalizeTeamSeats } from './pricing-math'
 import { invalidateUserPlanContext } from './entitlements'
 import { normalizePlanMonths } from './period'
+import {
+  buildPaymentStatePatch,
+  mergePaymentMetadata,
+  parsePaymentMetadata,
+} from './payment-state'
 
 const ONE_HOUR_MS = 60 * 60 * 1000
 
@@ -39,18 +44,61 @@ export type ActivationResult =
 async function completeLedgerRow(params: ActivationParams & { subscriptionId: string }): Promise<void> {
   const now = new Date().toISOString()
   const amountUsd = `$${params.amountUsd.toFixed(2)}`
-  const metadata = JSON.stringify({
-    completedAt: now,
-    giftRecipientId: params.giftRecipientId ?? null,
-    giftRecipientName: params.giftRecipientName ?? null,
-    seats: params.seats ?? null,
-    subscriptionId: params.subscriptionId,
-    ...(params.metadata ?? {}),
-  })
 
   try {
     // The checkout flow pre-registers a pending ledger row; upgrade it in
     // place. The `bbp_` registry mirror is finished by markPendingCheckoutConsumed.
+    const existingRows = await db
+      .select({ metadata: schema.billingTransactions.metadata })
+      .from(schema.billingTransactions)
+      .where(
+        and(
+          eq(schema.billingTransactions.paymentId, params.paymentId),
+          notLike(schema.billingTransactions.id, 'bbp_%'),
+        ),
+      )
+      .limit(1)
+    const existingMeta = parsePaymentMetadata(existingRows.at(0)?.metadata)
+    const rawExpected = existingMeta.expectedAmountUsd
+    const parsedExpected =
+      typeof rawExpected === 'number'
+        ? rawExpected
+        : Number.parseFloat(String(rawExpected ?? ''))
+    const expectedAmount = Number.isFinite(parsedExpected) && parsedExpected > 0
+      ? parsedExpected
+      : params.amountUsd
+    const completionState = buildPaymentStatePatch({
+      status: 'completed',
+      paymentId: params.paymentId,
+      hostedUrl:
+        typeof existingMeta.hostedUrl === 'string' ? existingMeta.hostedUrl : undefined,
+      amountUsd: expectedAmount,
+      amountRemainingUsd: 0,
+      paidAmountUsd: params.amountUsd,
+      method: typeof existingMeta.method === 'string' ? existingMeta.method : undefined,
+      provider: params.provider,
+      providerState: 'completed',
+      completedAt: now,
+    })
+    const mergedMeta = mergePaymentMetadata(existingMeta, {
+      planId: params.planId,
+      expectedAmountUsd: expectedAmount,
+      months: params.months,
+      giftRecipientId: params.giftRecipientId ?? null,
+      giftRecipientName: params.giftRecipientName ?? null,
+      seats: params.seats ?? null,
+      subscriptionId: params.subscriptionId,
+      ...(params.metadata ?? {}),
+      ...completionState,
+      paymentStatus: 'completed',
+      amountRemainingUsd: 0,
+      paidAmountUsd: params.amountUsd,
+      pollAfterMs: 0,
+      completedAt: now,
+      updatedAt: now,
+    })
+    const metadata = JSON.stringify(mergedMeta)
+
     const updated = await db
       .update(schema.billingTransactions)
       .set({
@@ -199,7 +247,10 @@ export async function activatePaidSubscription(params: ActivationParams): Promis
   }
 
   await completeLedgerRow({ ...params, subscriptionId })
-  await markPendingCheckoutConsumed(params.paymentId)
+  await markPendingCheckoutConsumed(params.paymentId, {
+    paidAmountUsd: params.amountUsd,
+    providerState: 'completed',
+  })
 
   return {
     ok: true,

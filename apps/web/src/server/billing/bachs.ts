@@ -45,6 +45,49 @@ function readString(record: Record<string, unknown>, key: string): string {
   return typeof value === 'string' ? value.trim() : ''
 }
 
+export type BachsCheckoutState = 'paid' | 'pending' | 'expired' | 'failed' | 'unknown'
+
+/**
+ * Read-only provider state lookup used by payment refresh. A `paid` result is
+ * normalized to confirming only; signed webhooks remain the fulfillment authority.
+ */
+export async function fetchBachsCheckoutState(
+  checkoutId: string,
+): Promise<BachsCheckoutState> {
+  const apiKey = resolveBachsApiKey()
+  if (!apiKey || !checkoutId) return 'unknown'
+  try {
+    const response = await fetch(
+      `${resolveBachsApiBase(apiKey)}/v1/checkout-sessions/${encodeURIComponent(checkoutId)}`,
+      {
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          Accept: 'application/json',
+        },
+        signal: AbortSignal.timeout(10_000),
+      },
+    )
+    if (!response.ok) return 'unknown'
+    const data = asRecord(await response.json())
+    const status = readString(data, 'status').toLowerCase()
+    const paymentStatus = readString(data, 'payment_status').toLowerCase()
+    if (status === 'completed' || paymentStatus === 'paid') return 'paid'
+    if (['expired', 'cancelled', 'canceled'].includes(status)) return 'expired'
+    if (['failed', 'declined'].includes(status) || ['failed', 'declined'].includes(paymentStatus)) {
+      return 'failed'
+    }
+    if (
+      ['pending', 'open', 'created', 'processing', 'requires_payment_method'].includes(status) ||
+      ['pending', 'processing', 'requires_payment_method'].includes(paymentStatus)
+    ) {
+      return 'pending'
+    }
+    return 'unknown'
+  } catch {
+    return 'unknown'
+  }
+}
+
 export class BachsBillingAdapter implements BillingProviderAdapter {
   id = 'bachs'
   method = PaymentMethod.CARD
@@ -122,27 +165,7 @@ export class BachsBillingAdapter implements BillingProviderAdapter {
   }
 
   async verifyTransaction(transactionId: string): Promise<boolean> {
-    const apiKey = resolveBachsApiKey()
-    if (!apiKey) return false
-    try {
-      const response = await fetch(
-        `${resolveBachsApiBase(apiKey)}/v1/checkout-sessions/${encodeURIComponent(transactionId)}`,
-        {
-          headers: {
-            Authorization: `Bearer ${apiKey}`,
-            Accept: 'application/json',
-          },
-          signal: AbortSignal.timeout(10_000),
-        },
-      )
-      if (!response.ok) return false
-      const data = asRecord(await response.json())
-      const status = readString(data, 'status').toLowerCase()
-      const paymentStatus = readString(data, 'payment_status').toLowerCase()
-      return status === 'completed' || paymentStatus === 'paid'
-    } catch {
-      return false
-    }
+    return (await fetchBachsCheckoutState(transactionId)) === 'paid'
   }
 }
 

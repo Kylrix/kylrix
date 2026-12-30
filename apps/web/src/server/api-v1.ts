@@ -38,12 +38,12 @@ import {
 import { ensureUsernameForUser, ensureUsernameSchema } from './usernames'
 import { decryptAtRestValue } from './at-rest'
 import { actorLimitsForUser } from './actor-auth'
+import { buildPaymentIntentsFromRows } from './billing/payment-state'
 import {
   ACCOUNT_PASSWORD_MIN_LENGTH,
   getAuthMethodPolicy,
   isAuthPasswordlessModeEnabled,
   isEmailPasswordSigninEnabled,
-  isEmailPasswordSignupEnabled,
 } from './auth-policy'
 import {
   getUserDailyUsage,
@@ -107,6 +107,7 @@ import {
 } from './pats.server'
 import type { BearerAuth } from './pats'
 import { isUserLocked } from './account-lock-store'
+import { hasVerifiedTelegramConnection, telegramLoginConfigured } from './telegram-login.server'
 import {
   assertCanCreateWorkspace,
   assertProFeature,
@@ -551,30 +552,87 @@ function authThrottle(key: string, max: number, windowMs: number): number {
 
 export async function apiAuthStatus(email?: string | null, clientKey?: string | null) {
   const policy = getAuthMethodPolicy()
-  const authMethods = ['pat', 'oauth2', 'actor_bootstrap', 'email_otp']
-  if (policy.emailPasswordSignin) authMethods.push('email_password')
+  const telegramAvailable = telegramLoginConfigured()
+  const emailPasswordOptional = policy.emailPasswordSignin
+  const authMethods = ['pat', 'oauth2', 'pairing', 'email_otp']
+  if (telegramAvailable) authMethods.push('telegram_otp')
+  if (emailPasswordOptional) authMethods.push('email_password')
+  const signinMethods = ['email_otp', 'oauth', 'pairing', 'pat']
+  if (telegramAvailable) signinMethods.unshift('telegram_otp')
+  if (emailPasswordOptional) signinMethods.push('email_password')
   const base = {
     signupEnabled: true,
     authMethods,
     methods: {
-      actorBootstrap: true,
+      actorBootstrap: false,
       emailOtpSignup: true,
       emailOtpSignin: true,
-      emailPasswordSignup: policy.emailPasswordSignup,
-      emailPasswordSignin: policy.emailPasswordSignin,
+      telegramOtpSignup: false,
+      telegramOtpSignin: telegramAvailable,
+      emailPasswordSignup: false,
+      emailPasswordSignin: emailPasswordOptional,
       passkeySignup: policy.passkeySignup,
+      passkeySignin: true,
+      oauth: true,
+      pairing: true,
       passwordless: policy.passwordless,
     },
     signup: {
-      actorBootstrap: true,
       emailOtp: true,
-      emailPassword: policy.emailPasswordSignup,
+      telegramOtp: false,
+      oauth: true,
+      pairing: true,
+      emailPassword: false,
     },
     signin: {
       emailOtp: true,
-      emailPassword: policy.emailPasswordSignin,
+      telegramOtp: telegramAvailable,
+      emailPassword: emailPasswordOptional,
+      oauth: true,
+      pairing: true,
+      pat: true,
     },
     passwordMinLength: ACCOUNT_PASSWORD_MIN_LENGTH,
+    passwordSignupSupported: false,
+    telegram: {
+      signinAvailable: telegramAvailable,
+      signupSupported: false,
+      requiresExistingAccount: true,
+      requiresVerifiedTelegramConnection: true,
+      connected: false,
+    },
+    endpoints: {
+      status: 'GET /api/v1/auth/status?email=<email>',
+      emailOtpSend: 'POST /api/v1/auth/otp/send',
+      emailOtpVerify: 'POST /api/v1/auth/otp/verify',
+      telegramOtpSend: '/api/v1/auth/telegram/send (alias: /auth/otp/send { channel: "telegram" })',
+      telegramOtpVerify: '/api/v1/auth/telegram/verify (alias: /auth/otp/verify { channel: "telegram" })',
+      emailPasswordSignin: emailPasswordOptional ? 'POST /api/v1/auth/signin' : null,
+      pairingRequest: 'POST /api/v1/pairing/request',
+      pairingApprove: 'POST /api/v1/pairing/approve (human browser session or authorized token)',
+      oauthAuthorize: 'GET /oauth/authorize (authorization code + PKCE, human approval)',
+      pat: 'Create in Settings -> Agent Keys or POST /api/v1/pats',
+    },
+    mcpTools: {
+      discovery: 'actor_auth_status',
+      emailOtp: ['send_email_otp', 'verify_email_otp'],
+      telegramOtp: ['send_telegram_otp', 'verify_telegram_otp'],
+      emailPassword: emailPasswordOptional ? ['sign_in_actor'] : [],
+      pairing: ['pairing_request', 'pairing_exchange'],
+      oauth: 'OAuth 2.1 / OIDC at /oauth/authorize',
+    },
+    instructions: {
+      choose:
+        'Call actor_auth_status (GET /api/v1/auth/status) with the target email first, then choose one method from availableSigninMethods or availableSignupMethods. Method availability is included in the response.',
+      signup:
+        'Signup is email OTP only (email OTP send + verify), or OAuth/pairing with human approval. Unknown emails become verified accounts after email OTP. There is no bootstrap, password signup, or Telegram signup.',
+      signin:
+        'Existing accounts can use email OTP, Telegram OTP when a verified Telegram chat is connected, optional existing email/password when enabled, OAuth, or owner-approved pairing. A successful verification returns a one-time full-scope bearer token.',
+      recovery:
+        'Use email OTP sign-in on the account email, or have the owner approve a pairing/OAuth flow. There is no public bootstrap or masterPass recovery endpoint.',
+      telegram:
+        'Telegram OTP is sign-in only. Send with POST /api/v1/auth/telegram/send or MCP send_telegram_otp; verify with /auth/telegram/verify or verify_telegram_otp. The response never contains the code.',
+    },
   }
   if (!email) return base
   const normalized = email.trim().toLowerCase()
@@ -586,11 +644,41 @@ export async function apiAuthStatus(email?: string | null, clientKey?: string | 
     authThrottle(`status:${normalized}`, 10, 60_000)
   if (retry > 0) throw new ApiError(429, 'Too many attempts. Wait a minute and try again.')
   const rows = await db
-    .select({ id: user.id })
+    .select({ id: user.id, emailVerified: user.emailVerified })
     .from(user)
-    .where(eq(user.email, normalized))
+    .where(sql`lower(${user.email}) = ${normalized}`)
     .limit(1)
-  return { ...base, exists: rows.length > 0 }
+  const existing = rows.at(0)
+  if (!existing) {
+    return {
+      ...base,
+      exists: false,
+      telegramConnected: false,
+      availableSigninMethods: [],
+      availableSignupMethods: ['email_otp', 'oauth', 'pairing'],
+      recommendedMethod: 'email_otp',
+      recoveryMethods: ['email_otp', 'pairing', 'oauth'],
+    }
+  }
+  const telegramConnected = telegramAvailable
+    ? await hasVerifiedTelegramConnection(existing.id)
+    : false
+  const availableSigninMethods = ['email_otp', 'oauth', 'pairing', 'pat']
+  if (telegramConnected) availableSigninMethods.unshift('telegram_otp')
+  if (emailPasswordOptional) availableSigninMethods.push('email_password')
+  return {
+    ...base,
+    exists: true,
+    emailVerified: Boolean(existing.emailVerified),
+    telegramConnected,
+    telegram: { ...base.telegram, connected: telegramConnected },
+    availableSigninMethods,
+    availableSignupMethods: [],
+    recommendedMethod: telegramConnected ? 'telegram_otp' : 'email_otp',
+    recoveryMethods: telegramConnected
+      ? ['email_otp', 'telegram_otp', 'pairing', 'oauth']
+      : ['email_otp', 'pairing', 'oauth'],
+  }
 }
 
 const DEFAULT_FEEDBACK_FORM_ID = '6aae3dab003a7247b90a'
@@ -850,6 +938,7 @@ export async function apiBillingStatus(userId: string) {
     .orderBy(desc(billingTransactions.createdAt))
     .limit(20)
 
+  const payments = buildPaymentIntentsFromRows(transactions)
   return {
     authenticated: true,
     userId,
@@ -872,23 +961,50 @@ export async function apiBillingStatus(userId: string) {
       backgroundFlows: context.proAccess,
       managedAi: context.proAccess,
     },
-    transactions: transactions.map((tx) => ({
-      id: tx.id,
-      paymentId: tx.paymentId,
-      plan: tx.plan || 'pro',
-      amountUsd: tx.amountUsd,
-      status: tx.status || 'completed',
-      provider: tx.provider || 'crypto',
-      createdAt: tx.createdAt,
+    payments,
+    transactions: payments.map((payment) => ({
+      id: payment.ledgerId,
+      paymentId: payment.paymentId,
+      plan: payment.plan,
+      amountUsd: `$${payment.amountUsd.toFixed(2)}`,
+      amount: payment.amountUsd,
+      amountRemainingUsd: payment.amountRemainingUsd,
+      paidAmountUsd: payment.paidAmountUsd,
+      status: payment.status,
+      provider: payment.provider,
+      method: payment.method,
+      createdAt: payment.createdAt,
+      expiresAt: payment.expiresAt,
+      pollAfterMs: payment.pollAfterMs,
+      nextAction: payment.nextAction,
     })),
     upgrade: {
       canCheckout: context.emailVerified,
       plans: ['PRO_MONTH', 'PRO_YEAR', 'TEAMS_MONTH', 'TEAMS_YEAR'],
       methods: ['CARD', 'CRYPTO'],
-      checkout: 'POST /api/v1/billing/checkout (MCP create_billing_checkout) returns a provider-hosted payment URL and pending paymentId; the plan activates when the provider confirms payment via signed webhook.',
-      coupon: 'POST /api/v1/billing/claim (MCP claim_billing_coupon) applies fully discounted passes immediately.',
+      lifecycle: [
+        'awaiting_payment',
+        'confirming',
+        'completed',
+        'underpaid',
+        'expired',
+        'failed',
+        'cancelled',
+      ],
+      checkout:
+        'POST /api/v1/billing/checkout (MCP create_billing_checkout) returns normalized payment state with paymentId, status, nextAction, hosted url/instructions, amountRemainingUsd, expiresAt, pollAfterMs, provider, and method. Signed provider webhooks are authoritative and activate the plan on completion.',
+      payments: {
+        list: 'GET /api/v1/billing/payments (MCP list_billing_payments)',
+        get: 'GET /api/v1/billing/payments/:id (MCP get_billing_payment)',
+        refresh: 'POST /api/v1/billing/payments/:id/refresh (MCP refresh_billing_payment)',
+        cancel: 'POST /api/v1/billing/payments/:id/cancel (MCP cancel_billing_payment)',
+        resume: 'POST /api/v1/billing/payments/:id/resume (MCP resume_billing_payment)',
+        note: 'Follow nextAction and poll using pollAfterMs. No client can mark a payment paid; refresh only reports provider state and waits for the signed webhook.',
+      },
+      coupon:
+        'POST /api/v1/billing/claim (MCP claim_billing_coupon) applies fully discounted passes immediately.',
       note: context.emailVerified
-        ? 'Poll GET /api/v1/billing/status (MCP get_billing_status) and match the pending transaction paymentId until it becomes completed.'
+        ? 'Poll GET /api/v1/billing/payments/:id (MCP get_billing_payment) using pollAfterMs until status is completed, expired, underpaid, failed, or cancelled. Resume expired/cancelled/failed/underpaid payments to start a fresh checkout.'
         : 'Verify a real email first (POST /api/v1/auth/otp/send + /auth/otp/verify or /auth/email/send + /auth/email/verify); unverified placeholder accounts cannot complete paid checkout or unlock standard limits.',
     },
   }
@@ -1141,74 +1257,19 @@ export async function apiRemoveCollaborator(userId: string, body: Record<string,
   return { success: true, removed: rows.length }
 }
 
-export async function apiSignUp(body: Record<string, unknown>) {
-  if (isAuthPasswordlessModeEnabled() || !isEmailPasswordSignupEnabled()) {
-    throw new ApiError(
-      403,
-      'Email/password signup is disabled on this deployment. Use POST /api/v1/auth/otp/send then /auth/otp/verify, or POST /api/v1/auth/bootstrap.',
-      'email_password_signup_disabled',
-    )
-  }
-  const email = str(body.email, 320).trim().toLowerCase()
-  const password = str(body.password, 200)
-  const name = str(body.name, 120).trim() || email.split('@')[0]
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    throw new ApiError(400, 'Valid email address is required.')
-  }
-  if (password.length < ACCOUNT_PASSWORD_MIN_LENGTH) {
-    throw new ApiError(400, `Password must be at least ${ACCOUNT_PASSWORD_MIN_LENGTH} characters.`)
-  }
-  const retry = authThrottle(`signup:${email}`, 5, 60 * 60_000)
-  if (retry > 0) throw new ApiError(429, 'Too many attempts. Wait a few minutes and try again.')
-
-  const existing = await db
-    .select({ id: user.id })
-    .from(user)
-    .where(eq(user.email, email))
-    .limit(1)
-  if (existing.length > 0) {
-    throw new ApiError(409, 'An account with this email already exists. Please sign in.')
-  }
-
-  const created = await auth.api.signUpEmail({ body: { email, password, name } })
-  const userId = created.user.id
-  if (!userId) throw new ApiError(500, 'Account creation did not return a user')
-
-  const stored = (
-    await db
-      .select({ emailVerified: user.emailVerified })
-      .from(user)
-      .where(eq(user.id, userId))
-      .limit(1)
-  ).at(0)
-  const verified = Boolean(stored?.emailVerified)
-  await ensureUsernameSchema()
-  const username = verified
-    ? await ensureUsernameForUser({ id: userId, email, name })
-    : null
-  const pat = await createTokenForUser(userId, {
-    name: 'CLI Key',
-    scopes: [...PAT_SCOPES],
-    expiresInDays: 0,
-  })
-  return {
-    user: { id: userId, accountId: userId, email, emailVerified: verified, name, username },
-    accountId: userId,
-    emailVerified: verified,
-    token: pat.token,
-    pat,
-    limits: await actorLimitsForUser(userId),
-    hint: verified
-      ? 'Use Authorization: Bearer <token> or x-api-key: <token> for subsequent API/MCP calls.'
-      : 'Use Authorization: Bearer <token> for subsequent API/MCP calls. Verify your email to unlock standard limits and claim a username.',
-  }
+export async function apiSignUp(_body: Record<string, unknown>) {
+  throw new ApiError(
+    403,
+    'Password signup is permanently disabled. Create or sign in with passwordless email OTP: POST /api/v1/auth/otp/send then /api/v1/auth/otp/verify (or MCP send_email_otp then verify_email_otp). Recovery uses email OTP or owner-approved pairing/OAuth.',
+    'email_password_signup_disabled',
+  )
 }
 
 export async function apiSignIn(body: Record<string, unknown>) {
   if (isAuthPasswordlessModeEnabled() || !isEmailPasswordSigninEnabled()) {
     throw new ApiError(
       403,
-      'Email/password sign-in is disabled on this deployment. Use POST /api/v1/auth/otp/send then /auth/otp/verify.',
+      'Email/password sign-in is disabled on this deployment. Use POST /api/v1/auth/otp/send then /auth/otp/verify, Telegram OTP for a connected chat, or owner-approved pairing/OAuth.',
       'email_password_signin_disabled',
     )
   }

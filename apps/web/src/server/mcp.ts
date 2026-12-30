@@ -91,7 +91,6 @@ import {
   apiSendThreadMessage,
   apiSearch,
   apiSignIn,
-  apiSignUp,
   apiSubmitFeedback,
   apiUpdateAgentSession,
   apiUpdateEvent,
@@ -250,19 +249,25 @@ import {
 import { db } from './db/client'
 import { resolveBillingEmail, startCheckoutForUser } from './billing/checkout-actions'
 import {
-  bootstrapActor,
   claimActorUsername,
-  recoverActor,
   sendActorEmailOtp,
   sendActorEmailVerification,
+  sendActorTelegramOtp,
   setActorMasterPassword,
   verifyActorEmail,
   verifyActorEmailOtp,
+  verifyActorTelegramOtp,
 } from './actor-auth'
-import { setActorAccountPassword } from './account-password.server'
 import { trustedClientIp } from './client-ip'
 import { mcpResourceMetadataUrl } from './public-origin'
 import { claimCouponForUser } from './billing/coupons.server'
+import {
+  cancelBillingPayment,
+  getBillingPayment,
+  listBillingPayments,
+  refreshBillingPayment,
+  resumeBillingPayment,
+} from './billing/payments.server'
 import { flowRuns, workflows } from './db/schema'
 import { and, desc, eq, inArray } from 'drizzle-orm'
 import {
@@ -397,7 +402,7 @@ const TOOLS: ToolDef[] = [
   {
     name: 'send_actor_email_verification',
     description:
-      'Attach an email address to this actor and send a 6-digit verification code to it. Requires a bearer token (you can pass it as Authorization: Bearer or as bearerToken in tool arguments). Unverified actors are capped at 8 req/min and 125/day and are permanently wiped after 6 months of inactivity; verifying an email removes the wipe timer, unlocks standard plan rate limits, allows claim_actor_username, and lets web sign-in with Google/GitHub using that same verified email reach this account automatically. The code is emailed by Kylrix and never returned by the API. Rate limited per IP and actor.',
+      'Attach an email address to this existing authenticated account and send a 6-digit verification code to it. Requires a bearer token. Verifying an email allows claim_actor_username and enables web sign-in with Google/GitHub using that same verified email to reach this account. The code is emailed by Kylrix and never returned by the API. Rate limited per IP and actor.',
     resource: 'profile',
     field: 'read',
     inputSchema: {
@@ -433,7 +438,7 @@ const TOOLS: ToolDef[] = [
   {
     name: 'claim_actor_username',
     description:
-      'Claim or change the public @username for this actor. Requires a verified email (call send_actor_email_verification then verify_actor_email first); usernames cannot be acquired before verification. Username must be 3-32 chars: lowercase letters, numbers, dots, or underscores. If omitted from bootstrap, call this after verification to pick your preferred handle.',
+      'Claim or change the public @username for this actor. Requires a verified email (call send_actor_email_verification then verify_actor_email first); usernames cannot be acquired before verification. Username must be 3-32 chars: lowercase letters, numbers, dots, or underscores. Email-OTP signup accounts start with an auto-assigned username; call this to pick a preferred handle.',
     resource: 'profile',
     field: 'read',
     inputSchema: {
@@ -448,7 +453,7 @@ const TOOLS: ToolDef[] = [
   {
     name: 'set_actor_master_password',
     description:
-      'Set or change the master password (min 16 chars) for this actor. By default Kylrix wraps the existing vault MEK with your master password while keeping managed unlock enabled alongside it, so managed keychain only turns off when you explicitly pass disableManaged: true (selfCustodialOnly alias). Personal keychain setup adopts the existing managed MEK, removing escrow dependence. On a self-custodial account changing the password requires currentMasterPass. WARNING: disabling managed unlock makes this account unrecoverable without the master password; losing it means permanent loss of encrypted data and access. Use this to enable accountId + masterPass recovery.',
+      'Set or change the master password (min 16 chars) for this actor. By default Kylrix wraps the existing vault MEK with your master password while keeping managed unlock enabled alongside it, so managed keychain only turns off when you explicitly pass disableManaged: true (selfCustodialOnly alias). Personal keychain setup adopts the existing managed MEK, removing escrow dependence. On a self-custodial account changing the password requires currentMasterPass. WARNING: disabling managed unlock makes this vault unrecoverable without the master password; losing it means permanent loss of encrypted data and access. API/MCP access recovery uses email OTP or owner-approved pairing/OAuth, not this passphrase.',
     resource: 'profile',
     field: 'read',
     inputSchema: {
@@ -461,22 +466,6 @@ const TOOLS: ToolDef[] = [
       required: ['masterPass'],
     },
     run: (auth, args) => setActorMasterPassword(auth.userId, args),
-  },
-  {
-    name: 'set_actor_account_password',
-    description:
-      'Set or change the account login password used by sign_in_actor and POST /api/v1/auth/signin. Requires a verified real email (verify one with send_actor_email_verification/verify_actor_email, or use send_email_otp/verify_email_otp). Minimum 16 characters. If a password is already set, pass currentPassword to change it. This is separate from the vault master password (set_actor_master_password). Existing bearer tokens remain valid.',
-    resource: 'profile',
-    field: 'read',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        newPassword: stringProp('New account password (minimum 16 characters)'),
-        currentPassword: stringProp('Current account password (required when a password is already set)'),
-      },
-      required: ['newPassword'],
-    },
-    run: (auth, args) => setActorAccountPassword(auth.userId, args),
   },
   {
     name: 'whoami',
@@ -3199,7 +3188,7 @@ const TOOLS: ToolDef[] = [
   {
     name: 'get_billing_status',
     description:
-      'Show the subscription tier, limits, email verification state, recent payments (including pending checkout paymentId values), and HTTP/MCP upgrade guidance. Poll this after create_billing_checkout until the matching paymentId transaction becomes completed.',
+      'Show the subscription tier, limits, email verification state, normalized payments (status, nextAction, amountRemainingUsd, expiresAt, pollAfterMs, hosted url/instructions), and HTTP/MCP upgrade guidance. Signed provider webhooks are authoritative and activate the plan on completion. Prefer get_billing_payment for following a specific checkout.',
     resource: 'billing',
     field: 'read',
     inputSchema: { type: 'object', properties: {} },
@@ -3208,7 +3197,7 @@ const TOOLS: ToolDef[] = [
   {
     name: 'create_billing_checkout',
     description:
-      'Start a Pro ($12/mo, or $126/yr = 10.5 months) or Teams checkout ($60/mo base with 5 seats total including the owner, +$10/mo per extra seat; $630/yr base, $105/yr per extra seat) with card or crypto and return { ok, url, id }. Requires a verified real email. The returned url is a provider-hosted payment page: card/crypto payment must be completed there (not fully automatable server-side without provider UI/authorization) and signed webhook fulfillment activates the plan. Poll get_billing_status and match transaction.paymentId to id. For instant API-only upgrades use claim_billing_coupon with a fully discounted pass.',
+      'Start a Pro ($12/mo, or $126/yr = 10.5 months) or Teams checkout ($60/mo base with 5 seats total including the owner, +$10/mo per extra seat; $630/yr base, $105/yr per extra seat) with card or crypto. Requires a verified real email. Returns normalized payment state: ok, url, id, paymentId, status (awaiting_payment, confirming, completed, underpaid, expired, failed, cancelled), paymentId, amountUsd, amountRemainingUsd, expiresAt, pollAfterMs, nextAction (with message/instructions/url), and payment. Open the hosted url and complete payment there; follow nextAction and poll get_billing_payment every pollAfterMs. Use refresh_billing_payment for an out-of-band provider check, cancel_billing_payment to cancel locally, resume_billing_payment to reopen or start a fresh checkout, and signed provider webhooks remain authoritative. No client can mark a payment paid. For instant API-only upgrades use claim_billing_coupon with a fully discounted pass.',
     resource: 'billing',
     field: 'write',
     inputSchema: {
@@ -3264,6 +3253,85 @@ const TOOLS: ToolDef[] = [
       required: ['couponId'],
     },
     run: (auth, args) => claimCouponForUser(auth.userId, String(args.couponId ?? '')),
+  },
+  {
+    name: 'list_billing_payments',
+    description:
+      'List recent checkout payments with normalized lifecycle fields (status, nextAction, amountRemainingUsd, expiresAt, pollAfterMs, provider, method, hosted url). Optionally filter by status and bound with limit.',
+    resource: 'billing',
+    field: 'read',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        status: stringProp('Optional status filter: awaiting_payment, confirming, completed, underpaid, expired, failed, or cancelled'),
+        limit: numberProp('Maximum payments to return (default 20, max 100)'),
+      },
+    },
+    run: (auth, args) =>
+      listBillingPayments(auth.userId, {
+        status: typeof args.status === 'string' ? args.status : null,
+        limit: typeof args.limit === 'number' ? args.limit : undefined,
+      }),
+  },
+  {
+    name: 'get_billing_payment',
+    description:
+      'Get one payment by paymentId with normalized status, nextAction instructions, amountRemainingUsd, paidAmountUsd, expiresAt, pollAfterMs, provider, method, hosted url, and lifecycle timestamps. Follow nextAction and poll using pollAfterMs until completed/expired/underpaid/failed/cancelled. No client mark-paid path exists; signed provider webhooks complete fulfillment.',
+    resource: 'billing',
+    field: 'read',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        paymentId: stringProp('Payment/checkout id returned by create_billing_checkout'),
+      },
+      required: ['paymentId'],
+    },
+    run: (auth, args) => getBillingPayment(auth.userId, String(args.paymentId ?? '')),
+  },
+  {
+    name: 'refresh_billing_payment',
+    description:
+      'Ask the payment provider for an out-of-band status update and return the refreshed normalized payment plus refresh metadata. Provider-paid results become confirming only; the signed provider webhook remains authoritative and completes fulfillment. Local expiration rules apply when provider state is unavailable.',
+    resource: 'billing',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        paymentId: stringProp('Payment/checkout id to refresh'),
+      },
+      required: ['paymentId'],
+    },
+    run: (auth, args) => refreshBillingPayment(auth.userId, String(args.paymentId ?? '')),
+  },
+  {
+    name: 'cancel_billing_payment',
+    description:
+      'Cancel a pending or unfinished payment locally (metadata only; no client can mark it paid). Returns the normalized payment with status cancelled and nextAction guidance. A late signed provider webhook remains authoritative and can still complete the payment.',
+    resource: 'billing',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        paymentId: stringProp('Payment/checkout id to cancel'),
+      },
+      required: ['paymentId'],
+    },
+    run: (auth, args) => cancelBillingPayment(auth.userId, String(args.paymentId ?? '')),
+  },
+  {
+    name: 'resume_billing_payment',
+    description:
+      'Resume a payment by paymentId. For awaiting_payment or confirming, reopens the existing hosted checkout and nextAction. For expired, cancelled, failed, or underpaid, starts a fresh provider checkout with the same plan/method/seats/coupon and returns the full create_billing_checkout response plus resumedFrom and previous details.',
+    resource: 'billing',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        paymentId: stringProp('Payment/checkout id to resume'),
+      },
+      required: ['paymentId'],
+    },
+    run: (auth, args) => resumeBillingPayment(auth.userId, String(args.paymentId ?? '')),
   },
   {
     name: 'list_tags',
@@ -4560,53 +4628,14 @@ const TOOLS: ToolDef[] = [
 
 const PUBLIC_TOOLS: PublicToolDef[] = [
   {
-    name: 'bootstrap_actor',
-    description:
-      'INSTANT ACTOR BOOTSTRAP (no credentials required). Creates a brand-new Kylrix actor and returns its accountId, a one-time full-scope bearer token, a personal workspace, managed vault key material, and rate limits. Actors are agnostic: whether you are a human, agent, or service, you get an inbox, workspaces, and objects. By default Kylrix mints managed key material first (zero prompt); optionally pass masterPass (min 16 chars) to wrap the same MEK with a personal master password while keeping managed unlock enabled, or selfCustodialOnly: true (requires masterPass) to mint self-custodial-only keys with managed unlock disabled (Kylrix will NOT be able to recover the account or vault; losing the master pass is permanent loss). No email or username is set yet: unverified actors are capped at 8 req/min and 125/day and are permanently wiped after 6 months of inactivity. Verify an email later via send_actor_email_verification/verify_actor_email to unlock standard limits, claim a username, and enable Google/GitHub web sign-in linking to the same account. Store accountId and the returned token securely; the token is shown only once. To keep using MCP on this stateless endpoint, send the token as Authorization: Bearer or include bearerToken alongside subsequent tool arguments. Recovery later needs accountId + masterPass (set one now or later with set_actor_master_password) via recover_actor. Aggressively rate limited per IP.',
-    resource: 'profile',
-    field: 'read',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        name: stringProp('Optional display name for the actor (default "Actor")'),
-        masterPass: stringProp('Optional master password (min 16 chars) to enable accountId + masterPass recovery while keeping managed unlock enabled'),
-        selfCustodialOnly: booleanProp('Optional; requires masterPass. Disables managed unlock (no Kylrix recovery). Default false.'),
-      },
-    },
-    run: (args, ctx) =>
-      bootstrapActor(args, {
-        source: 'mcp',
-        clientKey: trustedClientIp(ctx.request),
-      }),
-  },
-  {
-    name: 'recover_actor',
-    description:
-      'RECOVER ACTOR ACCESS (no bearer token required). Exchanges accountId + masterPass for a fresh full-scope bearer token on the same actor. Requires an actor that was bootstrapped or upgraded with a masterPass (managed-only actors have no master password to unwrap; set one in advance with set_actor_master_password). Aggressively rate limited per IP and per account (5/min IP, 20/day IP, 5/10min account, 20/day account); generic failures reveal nothing about which part was wrong. Store the new token securely; the previous token remains valid unless revoked. Returns the accountId, whether email/username are verified, limits, and keychain state. If self-custodial-only was enabled, this master password is the only way to recover access and encrypted data.',
-    resource: 'profile',
-    field: 'read',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        accountId: stringProp('Actor accountId returned at bootstrap'),
-        masterPass: stringProp('Master password set at bootstrap or via set_actor_master_password'),
-      },
-      required: ['accountId', 'masterPass'],
-    },
-    run: (args, ctx) =>
-      recoverActor(args, {
-        source: 'mcp',
-        clientKey: trustedClientIp(ctx.request),
-      }),
-  },
-  {
     name: 'actor_auth_status',
-    description: 'Report available signup/sign-in methods (actor bootstrap, email OTP signup + signin, email/password signup/signin policy, passkeys), password minimum length, and whether an optional email already has an account. No credentials required; rate limited per IP and email.',
+    description:
+      'AUTH DISCOVERY (no credentials required). Reports every available signup and sign-in method for this deployment and, when email is supplied, whether that account exists plus availableSigninMethods/availableSignupMethods, Telegram connection readiness, and a recommended method. Call this first, then choose a method: email OTP signup/signin, Telegram OTP sign-in for an existing account with a verified Telegram chat, optional existing email/password sign-in when enabled, OAuth 2.1 authorization, or owner-approved pairing. No bootstrap, password signup, or Telegram signup exists. No code is ever returned.',
     resource: 'profile',
     field: 'read',
     inputSchema: {
       type: 'object',
-      properties: { email: stringProp('Optional email to check') },
+      properties: { email: stringProp('Optional email to check for an existing account and its available methods') },
     },
     run: (args, ctx) =>
       apiAuthStatus(
@@ -4617,25 +4646,21 @@ const PUBLIC_TOOLS: PublicToolDef[] = [
   {
     name: 'send_email_otp',
     description:
-      'PASSWORDLESS SIGNUP / SIGN-IN STEP 1 (no credentials required). Emails a 6-digit one-time code to the address for sign-in or account creation. Never returns the code. If the email has no account, verifying the code creates a verified account with a personal workspace, managed vault, auto-assigned username, and a one-time full-scope bearer token; if it already exists, verification signs in and returns a fresh token. Rate limited per IP and email. Use verify_email_otp next.',
+      'EMAIL OTP SIGNUP / SIGN-IN STEP 1 (no credentials required). Emails a 6-digit one-time code. Never returns the code. If the email has no account, verifying creates a verified account with personal workspace, managed vault, auto-assigned username, and a one-time full-scope bearer token; an existing email signs in and returns a fresh token. Rate limited per IP and email. Use verify_email_otp next.',
     resource: 'profile',
     field: 'read',
     inputSchema: {
       type: 'object',
-      properties: {
-        email: stringProp('Email address to sign in or create an account with'),
-      },
+      properties: { email: stringProp('Email address to sign in or create an account with') },
       required: ['email'],
     },
     run: (args, ctx) =>
-      sendActorEmailOtp(args, {
-        clientKey: trustedClientIp(ctx.request),
-      }),
+      sendActorEmailOtp(args, { clientKey: trustedClientIp(ctx.request) }),
   },
   {
     name: 'verify_email_otp',
     description:
-      'PASSWORDLESS SIGNUP / SIGN-IN STEP 2 (no credentials required). Verifies the 6-digit code from send_email_otp. Existing accounts are signed in; unknown emails create a verified account with a personal workspace, managed vault, and username. Returns accountId, actor profile, limits, and a one-time full-scope bearer token. Covers both email OTP signup and sign-in over HTTP/MCP.',
+      'EMAIL OTP SIGNUP / SIGN-IN STEP 2 (no credentials required). Verifies the 6-digit code from send_email_otp. Existing accounts sign in; unknown emails create a verified account with personal workspace, managed vault, username, and a one-time full-scope bearer token. Use actor_auth_status first if you need to choose a method.',
     resource: 'profile',
     field: 'read',
     inputSchema: {
@@ -4648,37 +4673,50 @@ const PUBLIC_TOOLS: PublicToolDef[] = [
       required: ['email', 'code'],
     },
     run: (args, ctx) =>
-      verifyActorEmailOtp(args, {
-        clientKey: trustedClientIp(ctx.request),
-        source: 'mcp',
-      }),
+      verifyActorEmailOtp(args, { clientKey: trustedClientIp(ctx.request), source: 'mcp' }),
   },
   {
-    name: 'sign_up_actor',
-    description: 'Create a new email/password account and return a one-time full-scope bearer token. Password must be at least 16 characters. Email/password signup is disabled on hosted deployments by default; for agents and hosted use bootstrap_actor (no email) or send_email_otp + verify_email_otp. Rate limited per email.',
+    name: 'send_telegram_otp',
+    description:
+      'TELEGRAM OTP SIGN-IN STEP 1 (no credentials required). Sends a 6-digit one-time code to the verified Telegram chat already linked to an existing account. Sign-in only — never creates accounts. Requires actor_auth_status to report telegram_otp as available (deployment bot configured and account has a verified Telegram connection). Never returns the code. Use verify_telegram_otp next. For recovery prefer email OTP or owner-approved pairing.',
+    resource: 'profile',
+    field: 'read',
+    inputSchema: {
+      type: 'object',
+      properties: { email: stringProp('Email of the existing account with linked Telegram') },
+      required: ['email'],
+    },
+    run: (args, ctx) =>
+      sendActorTelegramOtp(args, { clientKey: trustedClientIp(ctx.request) }),
+  },
+  {
+    name: 'verify_telegram_otp',
+    description:
+      'TELEGRAM OTP SIGN-IN STEP 2 (no credentials required). Verifies the 6-digit code from send_telegram_otp for an existing account and returns a one-time full-scope bearer token plus profile data. Sign-in only; unknown emails are rejected. Use actor_auth_status first to discover whether Telegram sign-in is available for an email.',
     resource: 'profile',
     field: 'read',
     inputSchema: {
       type: 'object',
       properties: {
-        email: stringProp('Email address'),
-        password: stringProp('Password (minimum 16 characters)'),
-        name: stringProp('Optional display name'),
+        email: stringProp('Email of the existing account'),
+        code: stringProp('6-digit verification code from Telegram'),
       },
-      required: ['email', 'password'],
+      required: ['email', 'code'],
     },
-    run: (args) => apiSignUp(args),
+    run: (args, ctx) =>
+      verifyActorTelegramOtp(args, { clientKey: trustedClientIp(ctx.request), source: 'mcp' }),
   },
   {
     name: 'sign_in_actor',
-    description: 'Sign in to an existing email/password account and return a one-time full-scope bearer token plus profile data. Account must have a password credential (set one on a verified actor with set_actor_account_password). For passwordless sign-in use send_email_otp + verify_email_otp; for agent-first credentials use bootstrap_actor or recover_actor.',
+    description:
+      'Optional existing email/password sign-in, only when actor_auth_status reports emailPasswordSignin=true. Returns a one-time full-scope bearer token plus profile. Password signup and password setup are disabled; accounts are created with email OTP, and recovery uses email OTP or owner-approved pairing/OAuth. For passwordless sign-in use send_email_otp + verify_email_otp, or send_telegram_otp + verify_telegram_otp for a connected Telegram chat.',
     resource: 'profile',
     field: 'read',
     inputSchema: {
       type: 'object',
       properties: {
-        email: stringProp('Email address'),
-        password: stringProp('Password'),
+        email: stringProp('Email address of an existing account'),
+        password: stringProp('Existing account password'),
       },
       required: ['email', 'password'],
     },
@@ -4739,6 +4777,9 @@ const AGENT_BLOCKED_TOOLS = new Set<string>([
   'revoke_key_remotely',
   'create_billing_checkout',
   'claim_billing_coupon',
+  'refresh_billing_payment',
+  'cancel_billing_payment',
+  'resume_billing_payment',
   'delete_idea',
   'delete_goal',
   'delete_event',
@@ -4767,7 +4808,6 @@ const AGENT_BLOCKED_TOOLS = new Set<string>([
   'verify_actor_email',
   'claim_actor_username',
   'set_actor_master_password',
-  'set_actor_account_password',
 ])
 
 type AgentToolShape = {
@@ -4926,7 +4966,7 @@ export async function handleMcp(request: Request, auth: BearerAuth | null): Prom
       capabilities: { tools: {} },
       serverInfo: { name: 'kylrix', version: '1.0.0' },
       instructions:
-        `${AGENT_GUIDE_SERVER_INSTRUCTIONS} Actors are agnostic (human, agent, or service). Unauthenticated MCP callers can instantly create a new actor with bootstrap_actor (no credentials; returns accountId and a one-time bearer token, with managed key material and a personal workspace), sign up or sign in with email OTP via send_email_otp then verify_email_otp (unknown emails create a verified account; existing emails sign in), or restore access with recover_actor (accountId + masterPass). No username is set until email verification: call send_actor_email_verification, then verify_actor_email, then claim_actor_username. Until verified, actors are limited to 8 req/min and 125/day and are permanently wiped after 6 months of inactivity. Passing a verified email also enables Google/GitHub web sign-in with that same email, and verified actors can set an account password with set_actor_account_password for password sign-in via sign_in_actor. Use set_actor_master_password to add masterPass recovery; managed unlock remains enabled unless disableManaged:true is explicitly passed, while self-custodial-only accounts have no Kylrix recovery. Upgrades: get_billing_status shows tier/transactions; claim_billing_coupon applies fully discounted passes immediately; create_billing_checkout returns a provider-hosted payment URL for Pro/Teams card or crypto (provider payment completion happens on that hosted page, then webhook fulfillment updates billing). Pass the returned token via Authorization: Bearer or as bearerToken alongside subsequent MCP tool arguments on this stateless endpoint. Kylrix is a local-first workspace for zero-exposure agent secrets (raw values never enter prompts; personal-keychain vaults are zero-knowledge; default managed accounts can be server-unwrapped until personal setup) and persistent memory. Use tools/list to discover available tools for ideas, goals, events, forms, flows, chats, feed/articles, workspaces, tags, vault, and trash. Use workspaceId arguments when working inside a workspace; omit it for personal items. Free plans include personal vault, sync, persistent memory, unlimited share links, and basic MCP/API access (30 req/min, 500/day), plus up to 3 workspaces, 2 people per workspace (owner + 1 member), and 1 active agent key. Pro raises limits (600 req/min, 50k/day), unlocks unlimited workspaces, agent keys, and share links, background flows, scheduled agent/flow jobs, managed AI agents, scoped keys, and up to 3 people per workspace (owner + 2 members). Scoped keys (create_collaborator_token / list_collaborator_tokens / update_collaborator_token / revoke_collaborator_token) access one or more selected objects (for example a note and a goal) with one shared read, write, or admin permission level on Pro and Teams plans, and multiple keys can exist per object. prune_vault_env prunes secret variables absent from a sample env list. Teams plans ($60/mo base with 5 seats total including the owner, +$10/mo per extra seat) unlock 3,000 req/min, roles, shared vaults, audit logs, and Security Manager tools (get_security_manager, scan_key_activity, report_leaked_key, restrict_key_scopes, revoke_key_remotely) for leak detection, automatic scope restriction, and instant remote revocation.`,
+        `${AGENT_GUIDE_SERVER_INSTRUCTIONS} Actors are agnostic (human, agent, or service). Authentication mirrors the web app's closed methods: there is no bootstrap, password signup, or Telegram signup, and no public account-password setup or masterPass recovery. Start by calling actor_auth_status (or GET /api/v1/auth/status?email=...) to discover available signup/signin methods and per-email availability, then choose one. Sign up or sign in with email OTP via send_email_otp then verify_email_otp (unknown emails create a verified account with personal workspace, managed vault, auto username, and token; existing emails sign in). Existing accounts with a verified Telegram connection and a configured bot can sign in with send_telegram_otp then verify_telegram_otp. Existing email/password sign-in is available only when actor_auth_status reports it enabled, and there is no password signup UI or API. OAuth 2.1 / OIDC and owner-approved device pairing provide human-approved signup/signin and recovery. Recovery uses email OTP or owner-approved pairing/OAuth; no public bootstrap/recover endpoint exists. New email-OTP accounts are created verified with an auto-assigned username; existing authenticated accounts can update email verification with send_actor_email_verification then verify_actor_email and set a preferred username with claim_actor_username. Legacy unverified accounts, if any, are limited to 8 req/min and 125/day and wiped after 6 months of inactivity. Billing is fully manageable over HTTP/MCP: get_billing_status shows tier and payments; claim_billing_coupon applies fully discounted passes immediately; create_billing_checkout starts a provider-hosted card/crypto checkout and returns normalized payment state with paymentId, status, nextAction, hosted url/instructions, amountRemainingUsd, expiresAt, and pollAfterMs. The signed provider webhook is authoritative; agents should follow nextAction and poll get_billing_payment (or POST /api/v1/billing/payments/:id/refresh) using pollAfterMs until status is completed/expired/underpaid/failed/cancelled. cancel_billing_payment marks the local intent cancelled, and resume_billing_payment reopens or starts a fresh checkout for expired/cancelled payments. No client can mark a payment paid. Pass the returned token via Authorization: Bearer or as bearerToken alongside subsequent MCP tool arguments on this stateless endpoint. Kylrix is a local-first workspace for zero-exposure agent secrets (raw values never enter prompts; personal-keychain vaults are zero-knowledge; default managed accounts can be server-unwrapped until personal setup) and persistent memory. Use tools/list to discover available tools for ideas, goals, events, forms, flows, chats, feed/articles, workspaces, tags, vault, and trash. Use workspaceId arguments when working inside a workspace; omit it for personal items. Free plans include personal vault, sync, persistent memory, unlimited share links, and basic MCP/API access (30 req/min, 500/day), plus up to 3 workspaces, 2 people per workspace (owner + 1 member), and 1 active agent key. Pro raises limits (600 req/min, 50k/day), unlocks unlimited workspaces, agent keys, and share links, background flows, scheduled agent/flow jobs, managed AI agents, scoped keys, and up to 3 people per workspace (owner + 2 members). Scoped keys (create_collaborator_token / list_collaborator_tokens / update_collaborator_token / revoke_collaborator_token) access one or more selected objects (for example a note and a goal) with one shared read, write, or admin permission level on Pro and Teams plans, and multiple keys can exist per object. prune_vault_env prunes secret variables absent from a sample env list. Teams plans ($60/mo base with 5 seats total including the owner, +$10/mo per extra seat) unlock 3,000 req/min, roles, shared vaults, audit logs, and Security Manager tools (get_security_manager, scan_key_activity, report_leaked_key, restrict_key_scopes, revoke_key_remotely) for leak detection, automatic scope restriction, and instant remote revocation.`,
     }
     const clientInfo = clientInfoFrom(payload.params)
     try {
@@ -5021,7 +5061,7 @@ export async function handleMcp(request: Request, auth: BearerAuth | null): Prom
           rpcError(
             id,
             -32001,
-            'Authentication required for this tool. Pass Authorization: Bearer <token>, include bearerToken alongside tool arguments, or call bootstrap_actor / recover_actor first.',
+            'Authentication required for this tool. Pass Authorization: Bearer <token>, include bearerToken alongside tool arguments, or call actor_auth_status then sign in with send_email_otp + verify_email_otp (or send_telegram_otp + verify_telegram_otp for a connected Telegram chat).',
           ),
         ),
         {

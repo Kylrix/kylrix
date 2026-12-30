@@ -181,7 +181,7 @@ export async function selfhostCommand(opts: SelfhostOptions): Promise<void> {
   values.NEXT_PUBLIC_APP_URL = baseUrl;
   values.NEXT_PUBLIC_APP_URI = baseUrl;
   values.NEXT_PUBLIC_ORIGIN = baseUrl;
-  values.AUTH_EMAIL_PASSWORD_SIGNUP = values.AUTH_EMAIL_PASSWORD_SIGNUP || 'true';
+  values.AUTH_EMAIL_PASSWORD_SIGNUP = 'false';
   values.AUTH_PASSKEY_SIGNUP = values.AUTH_PASSKEY_SIGNUP || 'false';
   values.AUTH_PASSWORDLESS_MODE = values.AUTH_PASSWORDLESS_MODE || 'false';
   values.PRICING_TIERS_ENABLED = 'false';

@@ -1,5 +1,3 @@
-import { isSelfHostedDeployment } from '../lib/deployment-mode'
-
 const TRUTHY = new Set(['true', '1', 'yes', 'on'])
 
 export const ACCOUNT_PASSWORD_MIN_LENGTH = 16
@@ -15,9 +13,8 @@ export function isAuthPasswordlessModeEnabled(): boolean {
 }
 
 export function isEmailPasswordSignupEnabled(): boolean {
-  if (isAuthPasswordlessModeEnabled()) return false
-  // Self-hosted installs need first-account signup without mail infrastructure.
-  return readServerFlag('AUTH_EMAIL_PASSWORD_SIGNUP', isSelfHostedDeployment())
+  // Accounts are never created with a password; email OTP owns signup everywhere.
+  return false
 }
 
 export function isPasskeySignupEnabled(): boolean {

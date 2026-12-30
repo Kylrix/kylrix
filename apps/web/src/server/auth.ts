@@ -191,9 +191,8 @@ async function sendOtpEmail(
 }
 
 async function sendOtpToTelegram(userId: string, otp: string, label: string): Promise<boolean> {
-  const { dispatchTelegramNotification } = await import('./telegram.server')
-  const text = `🔐 <b>${label}</b>\n\nYour one-time code is <code>${otp}</code>\n\nIt expires in 5 minutes. Never share it with anyone.`
-  return dispatchTelegramNotification(userId, text, { notificationType: 'standard', title: label })
+  const { sendTelegramLoginCode } = await import('./telegram-login.server')
+  return sendTelegramLoginCode(userId, otp, label)
 }
 
 function parseJsonObject(value: unknown): Record<string, unknown> {
@@ -439,6 +438,12 @@ function createAuth() {
               kind === 'passwordReset' ? 'Kylrix password reset code' : 'Kylrix login code',
             ).catch(() => false)
             if (telegramDelivered) return
+            if (channel === 'telegram') {
+              throw new APIError(400, {
+                message:
+                  'Telegram sign-in is not connected for this account. Link Telegram in Settings → Notifications or use email.',
+              })
+            }
           }
 
           if (channel === 'telegram' && !userId) {

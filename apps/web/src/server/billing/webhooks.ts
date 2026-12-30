@@ -4,6 +4,8 @@ import {
   getPendingCheckout,
   markPendingCheckoutConsumed,
   releaseCheckoutIpnLock,
+  updatePaymentState,
+  updatePaymentStatusFromProvider,
 } from './pending'
 import {
   fetchBlockBeeCheckoutState,
@@ -102,7 +104,39 @@ export async function handleBlockBeeWebhook(request: Request): Promise<Response>
   const params = parseWebhookParams(rawBody)
   const paymentId = String(params.get('payment_id') ?? '').trim()
   if (!paymentId) return new Response('Missing payment_id', { status: 400 })
-  if (!paymentLooksComplete(params)) return new Response('*ok*', { status: 200 })
+  const webhookAt = new Date().toISOString()
+  if (!paymentLooksComplete(params)) {
+    const rawStatus = String(params.get('status') ?? '').toLowerCase()
+    const expired =
+      rawStatus === 'expired' ||
+      params.get('is_expired') === '1' ||
+      params.get('is_expired') === 'true'
+    const pending =
+      rawStatus === 'pending' ||
+      rawStatus === 'confirming' ||
+      rawStatus === 'confirm' ||
+      rawStatus === 'processing' ||
+      params.get('is_pending') === '1' ||
+      params.get('is_pending') === 'true' ||
+      params.get('is_paid') === '1' ||
+      params.get('confirmed') === '1'
+    if (expired) {
+      await updatePaymentStatusFromProvider({
+        paymentId,
+        status: 'expired',
+        providerState: rawStatus || 'expired',
+        lastWebhookAt: webhookAt,
+      })
+    } else if (pending) {
+      await updatePaymentStatusFromProvider({
+        paymentId,
+        status: 'confirming',
+        providerState: rawStatus || 'pending',
+        lastWebhookAt: webhookAt,
+      })
+    }
+    return new Response('*ok*', { status: 200 })
+  }
 
   const pending = await getPendingCheckout(paymentId)
   if (!pending) {
@@ -114,6 +148,10 @@ export async function handleBlockBeeWebhook(request: Request): Promise<Response>
   const valuePaidUsd = parsePaidUsd(params)
   if (valuePaidUsd <= 0) {
     console.warn('[BlockBee IPN] Missing paid fiat amount')
+    await updatePaymentState(paymentId, {
+      providerState: 'missing_paid_amount',
+      lastWebhookAt: webhookAt,
+    })
     return new Response('*ok*', { status: 200 })
   }
 
@@ -122,6 +160,18 @@ export async function handleBlockBeeWebhook(request: Request): Promise<Response>
     console.warn(
       `[BlockBee IPN] Paid ${valuePaidUsd} below expected floor ${floor} (registered ${meta.expectedAmountUsd})`,
     )
+    await updatePaymentStatusFromProvider({
+      paymentId,
+      status: 'underpaid',
+      providerState: 'underpaid',
+      hostedUrl: meta.hostedUrl ?? undefined,
+      amountUsd: meta.expectedAmountUsd,
+      paidAmountUsd: valuePaidUsd,
+      amountRemainingUsd: Math.max(0, meta.expectedAmountUsd - valuePaidUsd),
+      method: meta.method ?? undefined,
+      provider: meta.providerAdapterId || 'blockbee',
+      lastWebhookAt: webhookAt,
+    })
     return new Response('*ok*', { status: 200 })
   }
 
@@ -133,6 +183,17 @@ export async function handleBlockBeeWebhook(request: Request): Promise<Response>
       payload: rawBody,
       status: 'failed',
       errorMessage: 'Out-of-band checkout state is unpaid',
+    })
+    await updatePaymentStatusFromProvider({
+      paymentId,
+      status: 'awaiting_payment',
+      providerState: 'unpaid',
+      hostedUrl: meta.hostedUrl ?? undefined,
+      amountUsd: meta.expectedAmountUsd,
+      amountRemainingUsd: meta.expectedAmountUsd,
+      method: meta.method ?? undefined,
+      provider: meta.providerAdapterId || 'blockbee',
+      lastWebhookAt: webhookAt,
     })
     return new Response('*ok*', { status: 200 })
   }
@@ -172,7 +233,10 @@ export async function handleBlockBeeWebhook(request: Request): Promise<Response>
         metadata: { blockBeePaymentId: paymentId, paidUsd: valuePaidUsd },
       })
 
-      await markPendingCheckoutConsumed(paymentId)
+      await markPendingCheckoutConsumed(paymentId, {
+        paidAmountUsd: valuePaidUsd,
+        providerState: 'completed',
+      })
       await logBillingWebhook({
         paymentId,
         provider: 'blockbee',
@@ -205,6 +269,18 @@ export async function handleBlockBeeWebhook(request: Request): Promise<Response>
     if (!result.ok) {
       console.warn(`[BlockBee IPN] Payment too small after ratio for ${meta.payerUserId}`)
       await releaseCheckoutIpnLock(paymentId)
+      await updatePaymentStatusFromProvider({
+        paymentId,
+        status: 'underpaid',
+        providerState: 'credit_too_small',
+        hostedUrl: meta.hostedUrl ?? undefined,
+        amountUsd: meta.expectedAmountUsd,
+        paidAmountUsd: valuePaidUsd,
+        amountRemainingUsd: Math.max(0, meta.expectedAmountUsd - valuePaidUsd),
+        method: meta.method ?? undefined,
+        provider: meta.providerAdapterId || 'blockbee',
+        lastWebhookAt: webhookAt,
+      })
       return new Response('*ok*', { status: 200 })
     }
 
@@ -331,6 +407,18 @@ async function fulfillKelviqCheckout(
       status: 'failed',
       errorMessage: 'Underpaid checkout',
     })
+    await updatePaymentStatusFromProvider({
+      paymentId: checkoutId,
+      status: 'underpaid',
+      providerState: 'underpaid',
+      hostedUrl: meta.hostedUrl ?? undefined,
+      amountUsd: expectedAmountUsd,
+      paidAmountUsd: collectedUsd,
+      amountRemainingUsd: Math.max(0, expectedAmountUsd - collectedUsd),
+      method: meta.method ?? undefined,
+      provider: meta.providerAdapterId || 'kelviq',
+      lastWebhookAt: new Date().toISOString(),
+    })
     return Response.json({ received: true, status: 'underpaid' })
   }
 
@@ -361,6 +449,18 @@ async function fulfillKelviqCheckout(
 
     if (!result.ok) {
       await releaseCheckoutIpnLock(checkoutId)
+      await updatePaymentStatusFromProvider({
+        paymentId: checkoutId,
+        status: 'underpaid',
+        providerState: 'credit_too_small',
+        hostedUrl: meta.hostedUrl ?? undefined,
+        amountUsd: expectedAmountUsd,
+        paidAmountUsd: collectedUsd,
+        amountRemainingUsd: Math.max(0, expectedAmountUsd - collectedUsd),
+        method: meta.method ?? undefined,
+        provider: meta.providerAdapterId || 'kelviq',
+        lastWebhookAt: new Date().toISOString(),
+      })
       return Response.json({ received: true, status: 'credit_too_small' })
     }
 
@@ -638,15 +738,23 @@ export async function handleBachsWebhook(request: Request): Promise<Response> {
     return Response.json({ received: true, ignored: true })
   }
 
+  const checkoutId = String(eventData.checkout_id || eventData.reference || '').trim()
   if (
     isCheckoutCompleted &&
     eventData.payment_status !== 'paid' &&
     eventData.payment_status !== 'no_payment_required'
   ) {
+    if (checkoutId) {
+      const paymentStatus = String(eventData.payment_status || 'pending').toLowerCase()
+      await updatePaymentStatusFromProvider({
+        paymentId: checkoutId,
+        status: paymentStatus === 'failed' || paymentStatus === 'declined' ? 'failed' : 'confirming',
+        providerState: paymentStatus,
+        lastWebhookAt: new Date().toISOString(),
+      })
+    }
     return Response.json({ received: true, pending: true })
   }
-
-  const checkoutId = String(eventData.checkout_id || eventData.reference || '').trim()
   if (!checkoutId) {
     return new Response('Missing checkout_id', { status: 400 })
   }
@@ -693,6 +801,18 @@ export async function handleBachsWebhook(request: Request): Promise<Response> {
       status: 'failed',
       errorMessage: 'Underpaid checkout',
     })
+    await updatePaymentStatusFromProvider({
+      paymentId: checkoutId,
+      status: 'underpaid',
+      providerState: 'underpaid',
+      hostedUrl: meta.hostedUrl ?? undefined,
+      amountUsd: expectedAmountUsd,
+      paidAmountUsd: collectedUsd,
+      amountRemainingUsd: Math.max(0, expectedAmountUsd - collectedUsd),
+      method: meta.method ?? undefined,
+      provider: meta.providerAdapterId || 'bachs',
+      lastWebhookAt: new Date().toISOString(),
+    })
     return Response.json({ received: true, status: 'underpaid' })
   }
 
@@ -730,7 +850,10 @@ export async function handleBachsWebhook(request: Request): Promise<Response> {
         },
       })
 
-      await markPendingCheckoutConsumed(checkoutId)
+      await markPendingCheckoutConsumed(checkoutId, {
+        paidAmountUsd: collectedUsd,
+        providerState: 'completed',
+      })
       await logBillingWebhook({
         paymentId: checkoutId,
         provider: 'bachs',
@@ -764,6 +887,18 @@ export async function handleBachsWebhook(request: Request): Promise<Response> {
 
     if (!result.ok) {
       await releaseCheckoutIpnLock(checkoutId)
+      await updatePaymentStatusFromProvider({
+        paymentId: checkoutId,
+        status: 'underpaid',
+        providerState: 'credit_too_small',
+        hostedUrl: meta.hostedUrl ?? undefined,
+        amountUsd: expectedAmountUsd,
+        paidAmountUsd: collectedUsd,
+        amountRemainingUsd: Math.max(0, expectedAmountUsd - collectedUsd),
+        method: meta.method ?? undefined,
+        provider: meta.providerAdapterId || 'kelviq',
+        lastWebhookAt: new Date().toISOString(),
+      })
       return Response.json({ received: true, status: 'credit_too_small' })
     }
 

@@ -24,7 +24,7 @@ afterEach(() => {
 })
 
 describe('auth policy', () => {
-  it('defaults cloud auth methods to passwordless signin, no signup', () => {
+  it('defaults cloud auth methods to signin only, no password signup', () => {
     for (const key of keys) delete process.env[key]
     expect(ACCOUNT_PASSWORD_MIN_LENGTH).toBe(16)
     expect(isAuthPasswordlessModeEnabled()).toBe(false)
@@ -39,25 +39,25 @@ describe('auth policy', () => {
     })
   })
 
-  it('enables email/password signup by default on self-hosted installs', () => {
+  it('never enables email/password signup, including self-hosted installs', () => {
     for (const key of keys) delete process.env[key]
     process.env.SELFHOSTED = 'true'
-    expect(isEmailPasswordSignupEnabled()).toBe(true)
+    expect(isEmailPasswordSignupEnabled()).toBe(false)
     process.env.SELFHOST_MODE = '1'
     delete process.env.SELFHOSTED
-    expect(isEmailPasswordSignupEnabled()).toBe(true)
+    expect(isEmailPasswordSignupEnabled()).toBe(false)
+    process.env.AUTH_EMAIL_PASSWORD_SIGNUP = 'true'
+    expect(isEmailPasswordSignupEnabled()).toBe(false)
   })
 
-  it('ignores falsy flag values and supports explicit truthy values', () => {
+  it('ignores falsy flag values and supports explicit truthy values for passkeys', () => {
     for (const key of keys) delete process.env[key]
-    process.env.AUTH_EMAIL_PASSWORD_SIGNUP = 'off'
-    expect(isEmailPasswordSignupEnabled()).toBe(false)
     for (const value of ['true', '1', 'yes', 'on', ' TRUE ']) {
       process.env.AUTH_PASSKEY_SIGNUP = value
       expect(isPasskeySignupEnabled()).toBe(true)
     }
     process.env.AUTH_EMAIL_PASSWORD_SIGNUP = 'yes'
-    expect(isEmailPasswordSignupEnabled()).toBe(true)
+    expect(isEmailPasswordSignupEnabled()).toBe(false)
   })
 
   it('passwordless mode disables password signup and signin', () => {

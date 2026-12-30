@@ -21,6 +21,12 @@ import {
 import type { ValidatedCoupon } from './coupons.server'
 import { activatePaidSubscription } from './fulfillment'
 import { normalizePlanMonths } from './period'
+import {
+  buildPaymentNextAction,
+  buildPaymentStatePatch,
+  DEFAULT_PAYMENT_TTL_MS,
+} from './payment-state'
+import type { PaymentIntent, PaymentNextAction, PaymentStatus } from './payment-state'
 
 export type StartCheckoutInput = {
   planId: string
@@ -34,9 +40,58 @@ export type StartCheckoutInput = {
   seats: number | null
 }
 
+export type StartCheckoutSuccess = {
+  ok: true
+  url: string
+  id: string
+  paymentId: string | null
+  status: PaymentStatus
+  amountUsd: number
+  amountRemainingUsd: number
+  expiresAt: string | null
+  pollAfterMs: number
+  nextAction: PaymentNextAction
+  payment: PaymentIntent | null
+  requiresHostedPayment: boolean
+}
+
 export type StartCheckoutResult =
-  | { ok: true; url: string; id: string }
+  | StartCheckoutSuccess
   | { ok: false; error: string; authRequired?: boolean }
+
+function completedCouponResult(input: {
+  url: string
+  id: string
+  message: string
+}): StartCheckoutSuccess {
+  const base = buildPaymentNextAction({
+    status: 'completed',
+    paymentId: input.id,
+    provider: 'manual',
+    method: 'COUPON',
+    amountUsd: 0,
+    amountRemainingUsd: 0,
+  })
+  const nextAction: PaymentNextAction = {
+    ...base,
+    message: input.message,
+    instructions: [input.message],
+  }
+  return {
+    ok: true,
+    url: input.url,
+    id: input.id,
+    paymentId: null,
+    status: 'completed',
+    amountUsd: 0,
+    amountRemainingUsd: 0,
+    expiresAt: null,
+    pollAfterMs: 0,
+    nextAction,
+    payment: null,
+    requiresHostedPayment: false,
+  }
+}
 
 function readStringField(input: Record<string, unknown>, key: string): string | null {
   const value = input[key]
@@ -87,7 +142,11 @@ export async function startCheckoutForUser(
     if (coupon.alreadyClaimed) {
       const applied = new URL(resolveBillingSuccessUrl())
       applied.searchParams.set('order_id', user.id)
-      return { ok: true, url: applied.toString(), id: coupon.offer.couponId }
+      return completedCouponResult({
+        url: applied.toString(),
+        id: coupon.offer.couponId,
+        message: 'This coupon has already been claimed and applied to the account. No payment is required.',
+      })
     }
   }
 
@@ -136,7 +195,11 @@ export async function startCheckoutForUser(
   if (coupon) {
     const reservation = await reserveCouponRedemption(coupon.offer.couponId, user.id)
     if (reservation === 'already') {
-      return { ok: true, url: successUrl(), id: coupon.offer.couponId }
+      return completedCouponResult({
+        url: successUrl(),
+        id: coupon.offer.couponId,
+        message: 'This coupon has already been claimed and applied to the account. No payment is required.',
+      })
     }
     if (reservation !== 'reserved') {
       return { ok: false, error: 'Coupon is no longer valid' }
@@ -171,7 +234,11 @@ export async function startCheckoutForUser(
       console.error('[Billing] Failed to finalize coupon redemption', error)
     })
     couponReserved = false
-    return { ok: true, url: successUrl(), id: activation.subscriptionId }
+    return completedCouponResult({
+      url: successUrl(),
+      id: activation.subscriptionId,
+      message: 'Fully discounted pass activated immediately. No payment is required.',
+    })
   }
 
   const notify = new URL(resolveBillingNotifyUrl())
@@ -217,36 +284,53 @@ export async function startCheckoutForUser(
     })
 
     const now = new Date().toISOString()
-    await db
-      .insert(schema.billingTransactions)
-      .values({
-        id: ulid(),
-        paymentId: checkout.id,
-        userId: user.id,
-        plan: plan.planId,
-        amountUsd: `$${amountUsd.toFixed(2)}`,
-        amount: amountUsd,
-        currency: 'USD',
-        status: 'pending',
-        provider: checkout.adapterId,
+    const expiresAt = new Date(Date.now() + DEFAULT_PAYMENT_TTL_MS).toISOString()
+    const ledgerId = ulid()
+    const lifecycle = buildPaymentStatePatch({
+      status: 'awaiting_payment',
+      paymentId: checkout.id,
+      hostedUrl: checkout.url,
+      amountUsd,
+      amountRemainingUsd: amountUsd,
+      paidAmountUsd: 0,
+      method,
+      provider: checkout.adapterId,
+      providerState: 'created',
+      expiresAt,
+    })
+    const nextAction = lifecycle.nextAction as PaymentNextAction
+    await db.insert(schema.billingTransactions).values({
+      id: ledgerId,
+      paymentId: checkout.id,
+      userId: user.id,
+      plan: plan.planId,
+      amountUsd: `$${amountUsd.toFixed(2)}`,
+      amount: amountUsd,
+      currency: 'USD',
+      status: 'pending',
+      provider: checkout.adapterId,
+      couponId: coupon?.offer.couponId ?? null,
+      metadata: JSON.stringify({
+        planId: plan.planId,
+        expectedAmountUsd: amountUsd,
+        months,
+        seats: isTeamsPlan ? teamSeats : null,
+        countryCode: data.countryCode,
         couponId: coupon?.offer.couponId ?? null,
-        metadata: JSON.stringify({
-          months,
-          seats: isTeamsPlan ? teamSeats : null,
-          countryCode: data.countryCode,
-          couponId: coupon?.offer.couponId ?? null,
-          discountPercent: coupon?.offer.discountPercent ?? null,
-          giftRecipientId: data.giftRecipientId,
-          giftRecipientName: data.giftRecipientName,
-          giftMessage: data.giftMessage,
-          createdAt: now,
-        }),
+        discountPercent: coupon?.offer.discountPercent ?? null,
+        giftRecipientId: data.giftRecipientId,
+        giftRecipientName: data.giftRecipientName,
+        giftMessage: data.giftMessage,
+        method,
+        provider: checkout.adapterId,
+        providerAdapterId: checkout.adapterId,
+        hostedUrl: checkout.url,
+        ...lifecycle,
         createdAt: now,
-        updatedAt: now,
-      })
-      .catch((error: unknown) => {
-        console.error('[Billing] Failed to record pending transaction', error)
-      })
+      }),
+      createdAt: now,
+      updatedAt: now,
+    })
 
     if (checkout.adapterId !== 'stub') {
       await registerPendingCheckout({
@@ -262,10 +346,68 @@ export async function startCheckoutForUser(
         giftRecipientName: data.giftRecipientName,
         giftMessage: data.giftMessage,
         couponId: coupon?.offer.couponId ?? null,
+        method,
+        hostedUrl: checkout.url,
+        expiresAt,
+        paymentStatus: 'awaiting_payment',
+        providerState: 'created',
+        pollAfterMs: nextAction.pollAfterMs,
+        amountUsd,
+        amountRemainingUsd: amountUsd,
+        paidAmountUsd: 0,
+        nextAction,
+        instructions: nextAction.instructions,
       })
     }
 
-    return { ok: true, url: checkout.url, id: checkout.id }
+    const payment: PaymentIntent = {
+      id: checkout.id,
+      paymentId: checkout.id,
+      ledgerId,
+      plan: plan.planId,
+      planId: plan.planId,
+      months,
+      seats: isTeamsPlan ? teamSeats : null,
+      amountUsd,
+      amount: amountUsd,
+      currency: 'USD',
+      amountRemainingUsd: amountUsd,
+      paidAmountUsd: 0,
+      status: 'awaiting_payment',
+      provider: checkout.adapterId,
+      providerAdapterId: checkout.adapterId,
+      method,
+      hostedUrl: checkout.url,
+      url: checkout.url,
+      expiresAt,
+      pollAfterMs: nextAction.pollAfterMs,
+      nextAction,
+      instructions: nextAction.instructions,
+      providerState: 'created',
+      couponId: coupon?.offer.couponId ?? null,
+      createdAt: now,
+      updatedAt: now,
+      completedAt: null,
+      cancelledAt: null,
+      resumedByPaymentId: null,
+      resumedFromPaymentId: null,
+      isGift: Boolean(data.giftRecipientId),
+    }
+
+    return {
+      ok: true,
+      url: checkout.url,
+      id: checkout.id,
+      paymentId: checkout.id,
+      status: 'awaiting_payment',
+      amountUsd,
+      amountRemainingUsd: amountUsd,
+      expiresAt,
+      pollAfterMs: nextAction.pollAfterMs,
+      nextAction,
+      payment,
+      requiresHostedPayment: true,
+    }
   } catch (error) {
     if (couponReserved && coupon) {
       await releaseCouponRedemption(coupon.offer.couponId).catch(() => undefined)

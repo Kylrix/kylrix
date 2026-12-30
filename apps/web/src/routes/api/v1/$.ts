@@ -115,7 +115,6 @@ import {
   apiVaultKeychainStatus,
   apiGetAgentGuide,
   apiSignIn,
-  apiSignUp,
   apiSubmitFeedback,
   apiListSharedWithMe,
   apiListResourceCollaborators,
@@ -270,6 +269,14 @@ import {
 } from '../../../server/public-vault-safety'
 import { trustedClientIp } from '../../../server/client-ip'
 import { claimCouponForUser } from '../../../server/billing/coupons.server'
+import {
+  cancelBillingPayment,
+  getBillingPayment,
+  listBillingPayments,
+  refreshBillingPayment,
+  resumeBillingPayment,
+  PaymentServiceError,
+} from '../../../server/billing/payments.server'
 import { exportAccountDataForUser } from '../../../server/data-transfer.server'
 import { readPublicIdea } from '../../../server/public.server'
 import {
@@ -289,16 +296,15 @@ import { listAdminAuditLogsForUser } from '../../../server/admin-audit'
 import { runAdminOperation } from '../../../server/admin.server'
 import {
   ActorAuthError,
-  bootstrapActor,
   claimActorUsername,
-  recoverActor,
   sendActorEmailOtp,
   sendActorEmailVerification,
+  sendActorTelegramOtp,
   setActorMasterPassword,
   verifyActorEmail,
   verifyActorEmailOtp,
+  verifyActorTelegramOtp,
 } from '../../../server/actor-auth'
-import { setActorAccountPassword } from '../../../server/account-password.server'
 
 function json(
   body: unknown,
@@ -336,6 +342,9 @@ function errorResponse(error: unknown): Response {
       error.status,
       error.retryAfter !== null ? { 'retry-after': String(error.retryAfter) } : {},
     )
+  }
+  if (error instanceof PaymentServiceError) {
+    return json({ error: error.message, code: error.code }, error.status)
   }
   if (error instanceof ApiError) {
     return json(
@@ -549,18 +558,19 @@ async function handle(request: Request, method: string, splat: string): Promise<
       name: 'Kylrix API',
       version: 'v1',
       endpoints: [
+        '/auth/status',
+        '/billing/status',
+        '/billing/checkout',
+        '/billing/payments',
         '/auth/signin',
-        '/auth/signup',
-        '/auth/bootstrap',
-        '/auth/recover',
         '/auth/otp/send',
         '/auth/otp/verify',
+        '/auth/telegram/send',
+        '/auth/telegram/verify',
         '/auth/email/send',
         '/auth/email/verify',
         '/auth/username',
         '/auth/keys/password',
-        '/auth/account/password',
-        '/auth/status',
         '/me',
         '/preferences',
         '/notifications',
@@ -681,77 +691,59 @@ async function handle(request: Request, method: string, splat: string): Promise<
         })
       }
     }
-    if (method === 'POST' && (sub === 'signup' || sub === 'register')) {
-      try {
-        const signedUp = await apiSignUp(await bodyOf(request))
-        return await auditPublicApiCall('auth.signup', json(signedUp, 201), {
-          accountUserId: signedUp.user.id,
-          actorEmail: signedUp.user.email,
-          resourceType: 'auth',
-          resourceId: signedUp.user.id,
-          source: 'api',
-        })
-      } catch (error) {
-        const response = errorResponse(error)
-        return await auditPublicApiCall('auth.signup', response, {
-          resourceType: 'auth',
-          source: 'api',
-          error: error instanceof Error ? error.message : 'Sign up failed',
-        })
-      }
-    }
-    if (method === 'POST' && sub === 'bootstrap') {
-      try {
-        const created = await bootstrapActor(await bodyOf(request), {
-          source: 'api',
-          clientKey: routeClientIp(request),
-        })
-        return await auditPublicApiCall(
-          'auth.bootstrap',
-          json(created, 201),
+    if (
+      method === 'POST' &&
+      (sub === 'signup' ||
+        sub === 'register' ||
+        sub === 'bootstrap' ||
+        sub === 'recover' ||
+        (segments[1] === 'account' && segments[2] === 'password'))
+    ) {
+      const message =
+        sub === 'bootstrap' || sub === 'recover'
+          ? 'Actor bootstrap and masterPass recovery are no longer available over HTTP/MCP. Use passwordless email OTP (POST /api/v1/auth/otp/send then /auth/otp/verify), Telegram OTP sign-in for a connected chat, or owner-approved pairing/OAuth.'
+          : 'Password signup and account password setup are disabled. Create or sign in with passwordless email OTP (POST /api/v1/auth/otp/send then /auth/otp/verify). Existing accounts can use email OTP, Telegram OTP, optional existing-password signin when enabled, or owner-approved pairing/OAuth.'
+      return await auditPublicApiCall(
+        'auth.removed_endpoint',
+        json(
           {
-            accountUserId: String(created.accountId ?? '') || null,
-            resourceType: 'auth',
-            resourceId: String(created.accountId ?? '') || null,
-            source: 'api',
+            error: message,
+            code:
+              sub === 'bootstrap' || sub === 'recover'
+                ? 'auth_endpoint_removed'
+                : 'email_password_signup_disabled',
+            endpoints: {
+              status: 'GET /api/v1/auth/status',
+              emailOtp: ['POST /api/v1/auth/otp/send', 'POST /api/v1/auth/otp/verify'],
+              telegramOtp: ['POST /api/v1/auth/telegram/send', 'POST /api/v1/auth/telegram/verify'],
+              pairing: 'POST /api/v1/pairing/request',
+            },
           },
-        )
-      } catch (error) {
-        const response = errorResponse(error)
-        return await auditPublicApiCall('auth.bootstrap', response, {
-          resourceType: 'auth',
-          source: 'public',
-          error: error instanceof Error ? error.message : 'Bootstrap failed',
-        })
-      }
+          410,
+        ),
+        { resourceType: 'auth', source: 'api', error: message },
+      )
     }
-    if (method === 'POST' && sub === 'recover') {
+    const otpAction = segments[2]
+    const isOtpResource = segments[1] === 'otp' || segments[1] === 'telegram'
+    if (method === 'POST' && isOtpResource && (otpAction === 'send' || otpAction === 'request')) {
       try {
-        const recovered = await recoverActor(await bodyOf(request), {
-          source: 'api',
-          clientKey: routeClientIp(request),
-        })
-        return await auditPublicApiCall('auth.recover', json(recovered), {
-          accountUserId: String(recovered.accountId ?? '') || null,
-          resourceType: 'auth',
-          resourceId: String(recovered.accountId ?? '') || null,
-          source: 'api',
-        })
-      } catch (error) {
-        const response = errorResponse(error)
-        return await auditPublicApiCall('auth.recover', response, {
-          resourceType: 'auth',
-          source: 'public',
-          error: error instanceof Error ? error.message : 'Recovery failed',
-        })
-      }
-    }
-    if (method === 'POST' && segments[1] === 'otp' && (segments[2] === 'send' || segments[2] === 'request')) {
-      try {
-        const sent = await sendActorEmailOtp(await bodyOf(request), {
-          clientKey: routeClientIp(request),
-        })
-        return await auditPublicApiCall('auth.otp.send', json(sent), {
+        const body = await bodyOf(request)
+        const rawChannel = String(body.channel ?? '').trim().toLowerCase()
+        if (rawChannel && rawChannel !== 'email' && rawChannel !== 'telegram' && rawChannel !== 'auto') {
+          throw new ActorAuthError('Choose channel "email" or "telegram".', 400, 'invalid_channel')
+        }
+        const channel =
+          segments[1] === 'telegram'
+            ? 'telegram'
+            : rawChannel === 'telegram'
+              ? 'telegram'
+              : 'email'
+        const sent =
+          channel === 'telegram'
+            ? await sendActorTelegramOtp(body, { clientKey: routeClientIp(request) })
+            : await sendActorEmailOtp(body, { clientKey: routeClientIp(request) })
+        return await auditPublicApiCall(`auth.${channel}.otp.send`, json(sent), {
           resourceType: 'auth',
           source: 'api',
         })
@@ -764,13 +756,30 @@ async function handle(request: Request, method: string, splat: string): Promise<
         })
       }
     }
-    if (method === 'POST' && segments[1] === 'otp' && segments[2] === 'verify') {
+    if (method === 'POST' && isOtpResource && otpAction === 'verify') {
       try {
-        const verified = await verifyActorEmailOtp(await bodyOf(request), {
-          clientKey: routeClientIp(request),
-          source: 'api',
-        })
-        return await auditPublicApiCall('auth.otp.verify', json(verified), {
+        const body = await bodyOf(request)
+        const rawChannel = String(body.channel ?? '').trim().toLowerCase()
+        if (rawChannel && rawChannel !== 'email' && rawChannel !== 'telegram' && rawChannel !== 'auto') {
+          throw new ActorAuthError('Choose channel "email" or "telegram".', 400, 'invalid_channel')
+        }
+        const channel =
+          segments[1] === 'telegram'
+            ? 'telegram'
+            : rawChannel === 'telegram'
+              ? 'telegram'
+              : 'email'
+        const verified =
+          channel === 'telegram'
+            ? await verifyActorTelegramOtp(body, {
+                clientKey: routeClientIp(request),
+                source: 'api',
+              })
+            : await verifyActorEmailOtp(body, {
+                clientKey: routeClientIp(request),
+                source: 'api',
+              })
+        return await auditPublicApiCall(`auth.${channel}.otp.verify`, json(verified), {
           accountUserId: String(verified.accountId ?? '') || null,
           actorEmail: typeof verified.email === 'string' ? verified.email : null,
           resourceType: 'auth',
@@ -791,8 +800,7 @@ async function handle(request: Request, method: string, splat: string): Promise<
       ((segments[1] === 'email' && (segments[2] === 'send' || segments[2] === 'verification')) ||
         (segments[1] === 'email' && segments[2] === 'verify') ||
         segments[1] === 'username' ||
-        (segments[1] === 'keys' && segments[2] === 'password') ||
-        (segments[1] === 'account' && segments[2] === 'password'))
+        (segments[1] === 'keys' && segments[2] === 'password'))
     ) {
       let actorAuth: BearerAuth | null = null
       try {
@@ -815,9 +823,7 @@ async function handle(request: Request, method: string, splat: string): Promise<
             ? 'auth.email.send'
             : segments[1] === 'username'
               ? 'auth.username.claim'
-              : segments[1] === 'account'
-                ? 'auth.account.password'
-                : 'auth.keys.password'
+              : 'auth.keys.password'
       try {
         const result =
           segments[1] === 'email' && segments[2] === 'verify'
@@ -826,9 +832,7 @@ async function handle(request: Request, method: string, splat: string): Promise<
               ? await sendActorEmailVerification(actorAuth.userId, body, { clientKey })
               : segments[1] === 'username'
                 ? await claimActorUsername(actorAuth.userId, body)
-                : segments[1] === 'account'
-                  ? await setActorAccountPassword(actorAuth.userId, body)
-                  : await setActorMasterPassword(actorAuth.userId, body)
+                : await setActorMasterPassword(actorAuth.userId, body)
         return await auditPublicApiCall(action, json(result), {
           accountUserId: actorAuth.userId,
           resourceType: 'auth',
@@ -1706,6 +1710,40 @@ async function handle(request: Request, method: string, splat: string): Promise<
     if (resource === 'billing' && id === 'status' && method === 'GET') {
       requireScope(auth, 'billing', 'read')
       return json(await apiBillingStatus(auth.userId))
+    }
+
+    if (resource === 'billing' && id === 'payments') {
+      const paymentId = String(segments[2] ?? '').trim()
+      const paymentAction = String(segments[3] ?? '').toLowerCase()
+      if (!paymentId && method === 'GET') {
+        requireScope(auth, 'billing', 'read')
+        const url = new URL(request.url)
+        const rawLimit = Number.parseInt(url.searchParams.get('limit') ?? '', 10)
+        return json(
+          await listBillingPayments(auth.userId, {
+            status: url.searchParams.get('status'),
+            limit: Number.isFinite(rawLimit) ? rawLimit : undefined,
+          }),
+        )
+      }
+      if (!paymentId) throw new ApiError(400, 'paymentId is required')
+      if (!paymentAction && method === 'GET') {
+        requireScope(auth, 'billing', 'read')
+        return json(await getBillingPayment(auth.userId, paymentId))
+      }
+      if (paymentAction === 'refresh' && method === 'POST') {
+        requireScope(auth, 'billing', 'write')
+        return json(await refreshBillingPayment(auth.userId, paymentId))
+      }
+      if (paymentAction === 'cancel' && method === 'POST') {
+        requireScope(auth, 'billing', 'write')
+        return json(await cancelBillingPayment(auth.userId, paymentId))
+      }
+      if (paymentAction === 'resume' && method === 'POST') {
+        requireScope(auth, 'billing', 'write')
+        return json(await resumeBillingPayment(auth.userId, paymentId))
+      }
+      throw new ApiError(404, 'Payment endpoint not found')
     }
 
     if (resource === 'billing' && id === 'coins' && method === 'GET') {

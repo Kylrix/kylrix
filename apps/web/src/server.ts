@@ -147,15 +147,11 @@ function isAuthMutation(method: string, path: string): boolean {
     path.startsWith('/api/auth/oauth2/consent') ||
     path === '/api/v1/auth/signin' ||
     path === '/api/v1/auth/login' ||
-    path === '/api/v1/auth/signup' ||
-    path === '/api/v1/auth/register' ||
-    path === '/api/v1/auth/bootstrap' ||
-    path === '/api/v1/auth/recover' ||
     path === '/api/v1/auth/username' ||
     path === '/api/v1/auth/keys/password' ||
-    path === '/api/v1/auth/account/password' ||
     path.startsWith('/api/v1/auth/email/') ||
-    path.startsWith('/api/v1/auth/otp/')
+    path.startsWith('/api/v1/auth/otp/') ||
+    path.startsWith('/api/v1/auth/telegram/')
   )
 }
 
