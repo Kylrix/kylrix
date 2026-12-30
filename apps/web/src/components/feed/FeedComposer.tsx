@@ -297,7 +297,6 @@ function FeedComposerContent({
     setFilter('')
     setPanel(null)
     setAiPrompt('')
-    setAiError(null)
     setAiNote(null)
     setAiIssues([])
     setAiReply(null)

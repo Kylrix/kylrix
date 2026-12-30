@@ -38,7 +38,6 @@ export type FeedDraftResult = {
 }
 
 const CATEGORY_OPTIONS = ['update', 'idea', 'progress', 'release', 'announcement'] as const
-const COVER_COLORS = ['#6366F1', '#EC4899', '#10B981', '#F59E0B', '#38BDF8', '#A855F7'] as const
 const HEX_COLOR = /^#[0-9a-f]{6}$/i
 
 const draftBuckets = new Map<string, { count: number; resetAt: number }>()

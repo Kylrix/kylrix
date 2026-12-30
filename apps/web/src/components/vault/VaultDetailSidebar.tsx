@@ -77,7 +77,7 @@ import { useShareSidebar } from '../share/ShareSidebarProvider'
 type VaultView = VaultSecretRow & {
   localOnly?: boolean
   pendingKind?: 'create' | 'update' | 'delete'
-  pendingType?: string | null
+  pendingType?: string
   pendingMetadata?: string | null
 }
 

@@ -23,7 +23,6 @@ import type { DateTimePickerMessage } from '../sidebar/SidebarPickers'
 import { MarkdownEditor } from '../markdown/MarkdownEditor'
 import { UpgradeSidebar } from '../settings/UpgradeSidebar'
 import { FormOptionEditor } from './FormOptionEditor'
-import { FormAnswerControl } from './FormAnswerControl'
 import {
   CHOICE_TYPES,
   FIELD_TYPE_OPTIONS,
