@@ -189,7 +189,8 @@ jobs:
               env[key] = value;
             }
             for (const key of Object.keys(env)) {
-              if (key === "SECRETS_ID" || key === "SECRET_KEY") delete env[key];
+              // Deployment-only; unused by the Worker and pushes past the Workers Free 64-variable limit.
+              if (key === "SECRETS_ID" || key === "SECRET_KEY" || key === "TURSO_API") delete env[key];
             }
             const origin = (originRaw || "https://kylrix.tech").replace(/\/+$/, "");
             for (const key of ["BETTER_AUTH_URL", "NEXT_PUBLIC_APP_URL", "NEXT_PUBLIC_APP_URI", "NEXT_PUBLIC_ORIGIN"]) {
