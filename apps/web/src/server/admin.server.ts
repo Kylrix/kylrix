@@ -433,6 +433,8 @@ async function collectAdminStats(): Promise<AdminStats> {
   const nowSec = Math.floor(Date.now() / 1000)
   const since7d = nowSec - 7 * 86_400
   const since30d = nowSec - 30 * 86_400
+  const since24hIso = new Date(Date.now() - 86_400_000).toISOString()
+  const since7dIso = new Date(Date.now() - 7 * 86_400_000).toISOString()
   const activeSubscriptionRows = await db
     .select({
       userId: schema.subscriptions.userId,
@@ -487,15 +489,9 @@ async function collectAdminStats(): Promise<AdminStats> {
       `SELECT COALESCE(SUM(hour_count), 0) FROM api_user_rate_state WHERE hour_key = strftime('%Y%m%d', 'now')`,
     ),
     scalar(`SELECT COUNT(*) FROM api_keys WHERE COALESCE(enabled, 1) = 1`),
-    scalar(
-      `SELECT COUNT(*) FROM team_audit_logs WHERE datetime(created_at) >= datetime('now', '-1 day')`,
-    ),
-    scalar(
-      `SELECT COUNT(*) FROM security_logs WHERE datetime(created_at) >= datetime('now', '-1 day')`,
-    ),
-    scalar(
-      `SELECT COUNT(*) FROM token_security_events WHERE datetime(created_at) >= datetime('now', '-1 day')`,
-    ),
+    scalar('SELECT COUNT(*) FROM team_audit_logs WHERE created_at >= ?', [since24hIso]),
+    scalar('SELECT COUNT(*) FROM security_logs WHERE created_at >= ?', [since24hIso]),
+    scalar('SELECT COUNT(*) FROM token_security_events WHERE created_at >= ?', [since24hIso]),
     scalar(`SELECT COUNT(*) FROM account_lockdowns`),
     Promise.resolve(proUsersCount),
     scalar(
@@ -538,14 +534,14 @@ async function collectAdminStats(): Promise<AdminStats> {
       `SELECT COUNT(*) FROM subscriptions WHERE LOWER(COALESCE(status, '')) = 'active'`,
     ),
     scalar('SELECT COUNT(*) FROM billing_webhook_logs'),
+    scalar('SELECT COUNT(*) FROM billing_webhook_logs WHERE created_at >= ?', [since24hIso]),
     scalar(
-      `SELECT COUNT(*) FROM billing_webhook_logs WHERE datetime(created_at) >= datetime('now', '-1 day')`,
+      `SELECT COUNT(*) FROM billing_webhook_logs WHERE ${WEBHOOK_FAILED_SQL} AND created_at >= ?`,
+      [since24hIso],
     ),
     scalar(
-      `SELECT COUNT(*) FROM billing_webhook_logs WHERE ${WEBHOOK_FAILED_SQL} AND datetime(created_at) >= datetime('now', '-1 day')`,
-    ),
-    scalar(
-      `SELECT COUNT(*) FROM billing_webhook_logs WHERE ${WEBHOOK_FAILED_SQL} AND datetime(created_at) >= datetime('now', '-7 day')`,
+      `SELECT COUNT(*) FROM billing_webhook_logs WHERE ${WEBHOOK_FAILED_SQL} AND created_at >= ?`,
+      [since7dIso],
     ),
     scalar(
       `SELECT COUNT(*) FROM coupons WHERE LOWER(COALESCE(status, 'active')) = 'active'`,
@@ -555,9 +551,7 @@ async function collectAdminStats(): Promise<AdminStats> {
     ),
     scalar('SELECT COUNT(*) FROM sponsorships'),
     scalar(`SELECT COALESCE(SUM(CAST(NULLIF(amount, '') AS REAL)), 0) FROM sponsorships`),
-    scalar(
-      `SELECT COUNT(*) FROM public_vault_reports WHERE datetime(created_at) >= datetime('now', '-7 day')`,
-    ),
+    scalar('SELECT COUNT(*) FROM public_vault_reports WHERE created_at >= ?', [since7dIso]),
   ])
 
   const [
@@ -3141,6 +3135,8 @@ async function queryBillingSummary(): Promise<AdminBillingSummary> {
   const nowSec = Math.floor(Date.now() / 1000)
   const since7d = nowSec - 7 * 86_400
   const since30d = nowSec - 30 * 86_400
+  const since24hIso = new Date(Date.now() - 86_400_000).toISOString()
+  const since7dIso = new Date(Date.now() - 7 * 86_400_000).toISOString()
   const values = await Promise.all([
     scalar('SELECT COUNT(*) FROM billing_transactions'),
     scalar(`SELECT COUNT(*) FROM billing_transactions WHERE ${COMPLETED_STATUS_SQL}`),
@@ -3160,14 +3156,14 @@ async function queryBillingSummary(): Promise<AdminBillingSummary> {
     scalar(`SELECT COUNT(*) FROM billing_transactions WHERE ${CRYPTO_PROVIDER_SQL}`),
     scalar(`SELECT COUNT(*) FROM subscriptions WHERE LOWER(COALESCE(status, '')) = 'active'`),
     scalar('SELECT COUNT(*) FROM billing_webhook_logs'),
+    scalar('SELECT COUNT(*) FROM billing_webhook_logs WHERE created_at >= ?', [since24hIso]),
     scalar(
-      `SELECT COUNT(*) FROM billing_webhook_logs WHERE datetime(created_at) >= datetime('now', '-1 day')`,
+      `SELECT COUNT(*) FROM billing_webhook_logs WHERE ${WEBHOOK_FAILED_SQL} AND created_at >= ?`,
+      [since24hIso],
     ),
     scalar(
-      `SELECT COUNT(*) FROM billing_webhook_logs WHERE ${WEBHOOK_FAILED_SQL} AND datetime(created_at) >= datetime('now', '-1 day')`,
-    ),
-    scalar(
-      `SELECT COUNT(*) FROM billing_webhook_logs WHERE ${WEBHOOK_FAILED_SQL} AND datetime(created_at) >= datetime('now', '-7 day')`,
+      `SELECT COUNT(*) FROM billing_webhook_logs WHERE ${WEBHOOK_FAILED_SQL} AND created_at >= ?`,
+      [since7dIso],
     ),
   ])
   return {
@@ -3547,7 +3543,7 @@ async function collectExportRows(
   if (kind === 'audit') {
     const rows = await queryRows(
       `SELECT id, workspace_id, user_id, actor_email, actor_user_id, actor_type, actor_id, on_behalf_of_user_id, action, resource_type, resource_id, status, source, method, path, ip, user_agent, metadata, created_at
-       FROM team_audit_logs ORDER BY created_at DESC LIMIT 5000`,
+       FROM team_audit_logs ORDER BY created_at DESC LIMIT 1000`,
     )
     return rows.map((row) => ({
       id: String(row.id || ''),

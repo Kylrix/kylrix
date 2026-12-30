@@ -18,7 +18,7 @@ export type RemoteRealtimeDetail = {
 const DEAD_HOSTS = new Set(['kylrix-party.kylrix.workers.dev'])
 const RECONNECT_MIN_MS = 1_000
 const RECONNECT_MAX_MS = 15_000
-const POLL_INTERVAL_MS = 10_000
+const POLL_INTERVAL_MS = 60_000
 const POLL_FAILURE_MAX_MS = 30_000
 const SEEN_LIMIT = 400
 const SIGNATURE_MAX_AGE_MS = 10 * 60 * 1000
@@ -305,6 +305,11 @@ export function connectRealtime(userId: string | null): () => void {
 
   const isOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false
   const isHidden = () => typeof document !== 'undefined' && document.hidden
+  const isFocused = () =>
+    typeof document === 'undefined' ||
+    typeof document.hasFocus !== 'function' ||
+    document.hasFocus()
+  const isActiveTab = () => !isHidden() && isFocused()
   const socketIsOpen = () =>
     Boolean(socket && typeof WebSocket !== 'undefined' && socket.readyState === WebSocket.OPEN)
 
@@ -313,7 +318,7 @@ export function connectRealtime(userId: string | null): () => void {
       closed ||
       pollTimer !== null ||
       isOffline() ||
-      isHidden() ||
+      !isActiveTab() ||
       socketIsOpen()
     ) {
       return
@@ -325,7 +330,7 @@ export function connectRealtime(userId: string | null): () => void {
   }
 
   const poll = async () => {
-    if (closed || pollInFlight || isOffline()) return
+    if (closed || pollInFlight || isOffline() || !isActiveTab()) return
     pollInFlight = true
     try {
       const result = await pollRealtimeEvents({ data: { cursor } })
@@ -345,7 +350,7 @@ export function connectRealtime(userId: string | null): () => void {
       pollInFlight = false
       if (catchupRequested) {
         catchupRequested = false
-        if (!isOffline() && !isHidden()) void poll()
+        if (!isOffline() && isActiveTab()) void poll()
       }
     }
   }
@@ -396,7 +401,7 @@ export function connectRealtime(userId: string | null): () => void {
         // One catch-up poll closes the gap between the initial REST poll and
         // the socket subscription. After that the live socket is authoritative.
         if (pollInFlight) catchupRequested = true
-        else if (!isHidden()) void poll()
+        else if (isActiveTab()) void poll()
       }
       next.onmessage = (event) => {
         if (typeof event.data !== 'string') return
@@ -431,16 +436,24 @@ export function connectRealtime(userId: string | null): () => void {
     }
   }
 
+  const resume = () => {
+    if (!isActiveTab()) return
+    attempts = 0
+    pollAttempts = 0
+    resetAnnounced()
+    clearPoll()
+    if (!socket || socket.readyState === WebSocket.CLOSED || socket.readyState === WebSocket.CLOSING) {
+      void open()
+    }
+    if (!socketIsOpen()) void poll()
+  }
   const onOnline = () => {
     clearReconnect()
     clearPoll()
     attempts = 0
     pollAttempts = 0
     resetAnnounced()
-    if (!socket || socket.readyState === WebSocket.CLOSED || socket.readyState === WebSocket.CLOSING) {
-      void open()
-    }
-    if (!socketIsOpen()) void poll()
+    resume()
   }
   const onOffline = () => {
     clearReconnect()
@@ -457,21 +470,20 @@ export function connectRealtime(userId: string | null): () => void {
   }
   const onVisible = () => {
     if (typeof document === 'undefined' || document.visibilityState !== 'visible') return
-    attempts = 0
-    pollAttempts = 0
-    resetAnnounced()
-    clearPoll()
-    if (!socket || socket.readyState === WebSocket.CLOSED || socket.readyState === WebSocket.CLOSING) {
-      void open()
-    }
-    if (!socketIsOpen()) void poll()
+    resume()
+  }
+  const onFocus = () => {
+    resume()
   }
 
   window.addEventListener('online', onOnline)
   window.addEventListener('offline', onOffline)
+  window.addEventListener('focus', onFocus)
   document.addEventListener('visibilitychange', onVisible)
-  void open()
-  void poll()
+  if (isActiveTab()) {
+    void open()
+    void poll()
+  }
 
   return () => {
     closed = true
@@ -479,6 +491,7 @@ export function connectRealtime(userId: string | null): () => void {
     clearPoll()
     window.removeEventListener('online', onOnline)
     window.removeEventListener('offline', onOffline)
+    window.removeEventListener('focus', onFocus)
     document.removeEventListener('visibilitychange', onVisible)
     if (socket) {
       try {

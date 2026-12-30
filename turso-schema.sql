@@ -1550,15 +1550,10 @@ CREATE TABLE IF NOT EXISTS team_audit_logs (
 CREATE INDEX IF NOT EXISTS idx_team_audit_workspace ON team_audit_logs (workspace_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_team_audit_user ON team_audit_logs (user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_team_audit_action ON team_audit_logs (action, created_at DESC);
-CREATE INDEX IF NOT EXISTS idx_team_audit_user_cursor ON team_audit_logs (user_id, created_at DESC, id DESC);
-CREATE INDEX IF NOT EXISTS idx_team_audit_workspace_cursor ON team_audit_logs (workspace_id, created_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS idx_team_audit_actor_cursor ON team_audit_logs (actor_user_id, created_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS idx_team_audit_on_behalf_cursor ON team_audit_logs (on_behalf_of_user_id, created_at DESC, id DESC);
-CREATE INDEX IF NOT EXISTS idx_team_audit_user_action_cursor ON team_audit_logs (user_id, action, created_at DESC, id DESC);
-CREATE INDEX IF NOT EXISTS idx_team_audit_workspace_action_cursor ON team_audit_logs (workspace_id, action, created_at DESC, id DESC);
-CREATE INDEX IF NOT EXISTS idx_team_audit_actor_action_cursor ON team_audit_logs (actor_user_id, action, created_at DESC, id DESC);
-CREATE INDEX IF NOT EXISTS idx_team_audit_source_cursor ON team_audit_logs (source, created_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS idx_team_audit_resource_cursor ON team_audit_logs (resource_type, resource_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_team_audit_created ON team_audit_logs (created_at DESC, id DESC);
 
 CREATE TABLE IF NOT EXISTS extensions (
   id TEXT PRIMARY KEY,

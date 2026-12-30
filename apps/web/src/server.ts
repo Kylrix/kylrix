@@ -619,6 +619,41 @@ async function runAtRestBackfill(): Promise<void> {
   }
 }
 
+function shouldRunDailyMaintenance(atMs: number = Date.now()): boolean {
+  const date = new Date(atMs)
+  return date.getUTCHours() === 3 && date.getUTCMinutes() === 0
+}
+
+async function runDailyMaintenance(source: string): Promise<void> {
+  if (isGoArchEnabled()) return
+  await runAtRestBackfill()
+  try {
+    const { purgeExpiredTrash } = await import('./server/trash.server')
+    const purged = await purgeExpiredTrash({ limit: 100, budgetMs: 10_000 })
+    if (purged.total > 0 || !purged.done) {
+      logEvent('info', 'trash.purged', { source, ...purged })
+    }
+  } catch (error) {
+    logEvent('error', 'trash.purge_failed', {
+      source,
+      message: error instanceof Error ? error.message : String(error),
+    })
+  }
+
+  try {
+    const { purgeInactiveUnverifiedAccounts } = await import('./server/unverified-cleanup')
+    const purged = await purgeInactiveUnverifiedAccounts({ limit: 5, budgetMs: 10_000 })
+    if (purged.purged > 0 || purged.failed > 0 || !purged.done) {
+      logEvent('info', 'unverified.purged', { source, ...purged })
+    }
+  } catch (error) {
+    logEvent('error', 'unverified.purge_failed', {
+      source,
+      message: error instanceof Error ? error.message : String(error),
+    })
+  }
+}
+
 async function handleScheduled(controller: ScheduledController, env: WorkerEnv): Promise<void> {
   if (isGoArchEnabled()) return
   const [{ ensureTrashSchema }, { ensureFeedSchema }] = await Promise.all([
@@ -627,7 +662,6 @@ async function handleScheduled(controller: ScheduledController, env: WorkerEnv):
   ])
   await ensureTrashSchema().catch(() => undefined)
   await ensureFeedSchema().catch(() => undefined)
-  await runAtRestBackfill()
   const requestedAt = controller.scheduledTime ?? Date.now()
   const message = { type: JOB_MESSAGE_TYPE, requestedAt }
   let enqueued = false
@@ -653,30 +687,9 @@ async function handleScheduled(controller: ScheduledController, env: WorkerEnv):
         message: error instanceof Error ? error.message : String(error),
       })
     }
-  }
-
-  try {
-    const { purgeExpiredTrash } = await import('./server/trash.server')
-    const purged = await purgeExpiredTrash({ limit: 100, budgetMs: 10_000 })
-    if (purged.total > 0 || !purged.done) {
-      logEvent('info', 'trash.purged', { ...purged })
+    if (shouldRunDailyMaintenance(requestedAt)) {
+      await runDailyMaintenance('cron')
     }
-  } catch (error) {
-    logEvent('error', 'trash.purge_failed', {
-      message: error instanceof Error ? error.message : String(error),
-    })
-  }
-
-  try {
-    const { purgeInactiveUnverifiedAccounts } = await import('./server/unverified-cleanup')
-    const purged = await purgeInactiveUnverifiedAccounts({ limit: 25, budgetMs: 10_000 })
-    if (purged.purged > 0 || purged.failed > 0 || !purged.done) {
-      logEvent('info', 'unverified.purged', { ...purged })
-    }
-  } catch (error) {
-    logEvent('error', 'unverified.purge_failed', {
-      message: error instanceof Error ? error.message : String(error),
-    })
   }
 }
 
@@ -691,11 +704,18 @@ async function handleQueue(batch: QueueBatch, _env: WorkerEnv): Promise<void> {
   ])
   await ensureTrashSchema().catch(() => undefined)
   await ensureFeedSchema().catch(() => undefined)
-  await runAtRestBackfill()
   const jobMessages: QueueMessage[] = []
+  let runDaily = false
   for (const message of batch.messages) {
     if (isJobMessage(message.body)) {
       jobMessages.push(message)
+      if (
+        typeof message.body.requestedAt === 'number' &&
+        Number.isFinite(message.body.requestedAt) &&
+        shouldRunDailyMaintenance(message.body.requestedAt)
+      ) {
+        runDaily = true
+      }
     } else {
       logEvent('warn', 'jobs.unknown_message', { queue: batch.queue })
       message.ack()
@@ -721,30 +741,8 @@ async function handleQueue(batch: QueueBatch, _env: WorkerEnv): Promise<void> {
     for (const message of jobMessages) message.retry({ delaySeconds: 30 })
   }
 
-  try {
-    const { purgeExpiredTrash } = await import('./server/trash.server')
-    const purged = await purgeExpiredTrash({ limit: 100, budgetMs: 10_000 })
-    if (purged.total > 0 || !purged.done) {
-      logEvent('info', 'trash.purged', { queue: batch.queue, ...purged })
-    }
-  } catch (error) {
-    logEvent('error', 'trash.purge_failed', {
-      queue: batch.queue,
-      message: error instanceof Error ? error.message : String(error),
-    })
-  }
-
-  try {
-    const { purgeInactiveUnverifiedAccounts } = await import('./server/unverified-cleanup')
-    const purged = await purgeInactiveUnverifiedAccounts({ limit: 25, budgetMs: 10_000 })
-    if (purged.purged > 0 || purged.failed > 0 || !purged.done) {
-      logEvent('info', 'unverified.purged', { queue: batch.queue, ...purged })
-    }
-  } catch (error) {
-    logEvent('error', 'unverified.purge_failed', {
-      queue: batch.queue,
-      message: error instanceof Error ? error.message : String(error),
-    })
+  if (runDaily) {
+    await runDailyMaintenance('queue')
   }
 }
 

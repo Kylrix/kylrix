@@ -27,7 +27,8 @@ const auditFunctionMiddleware = createMiddleware({ type: 'function' }).server(
           | { name?: string | null; filename?: string | null; id?: string | null }
           | undefined
         const { action, resourceType } = audit.serverFnActionAndResource(meta, options.method)
-        if (!(status === 'success' && audit.isReadOnlyAuditAction(action))) {
+        const readOnly = options.method === 'GET' || audit.isReadOnlyAuditAction(action)
+        if (!(status === 'success' && readOnly)) {
           const request = (options as unknown as { request?: Request }).request
           const headers = request?.headers ?? getRequestHeaders()
           let session:

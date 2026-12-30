@@ -162,11 +162,11 @@ export async function backfillEncryptedAtRestValues(
   options: { budgetMs?: number; batchLimit?: number } = {},
 ): Promise<AtRestBackfillResult> {
   await ensureStateTable()
-  await ensureAtRestKeyReady()
   const state = await stateRow()
   if (state?.completed_at) {
     return { completed: true, scanned: 0, updated: 0, skipped: 0 }
   }
+  await ensureAtRestKeyReady()
 
   const budgetMs = Math.min(30_000, Math.max(500, options.budgetMs ?? 5_000))
   const batchLimit = Math.min(500, Math.max(1, options.batchLimit ?? 100))
@@ -190,7 +190,7 @@ export async function backfillEncryptedAtRestValues(
     let rows: Array<Record<string, unknown>> = []
     try {
       rows = await queryRows(
-        `SELECT ${[spec.key, ...spec.columns].map((column) => `"${column}"`).join(', ')}
+        `SELECT rowid AS "__rowid", ${[spec.key, ...spec.columns].map((column) => `"${column}"`).join(', ')}
          FROM "${spec.table}"
          WHERE ${conditions}
          LIMIT ?`,
@@ -214,8 +214,8 @@ export async function backfillEncryptedAtRestValues(
         const plaintext = isLegacyAtRestEncrypted(value) ? decryptAtRestValue(value) : value
         const encrypted = encryptAtRestValue(plaintext)
         const update = await db.$client.execute({
-          sql: `UPDATE "${spec.table}" SET "${column}" = ? WHERE "${spec.key}" = ? AND "${column}" = ?`,
-          args: [encrypted, row[spec.key], value] as never[],
+          sql: `UPDATE "${spec.table}" SET "${column}" = ? WHERE rowid = ? AND "${column}" = ?`,
+          args: [encrypted, row.__rowid, value] as never[],
         })
         if (Number(update.rowsAffected) > 0) updated += 1
         else skipped += 1

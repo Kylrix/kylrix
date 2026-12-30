@@ -381,6 +381,15 @@ export async function purgeInactiveUnverifiedAccounts(
     if (!userId) continue
     result.scanned += 1
     try {
+      const baseActivity = Math.max(
+        parseTime(row.created_at) ?? 0,
+        parseTime(row.updated_at) ?? 0,
+        parseTime(row.last_login_at) ?? 0,
+      )
+      if (baseActivity > cutoffMs) {
+        result.skipped += 1
+        continue
+      }
       const activity = await lastActivityMs(row)
       if (activity > cutoffMs) {
         result.skipped += 1
