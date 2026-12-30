@@ -283,8 +283,20 @@ function FormDetailPage() {
 
       if (responsesResult.status === 'fulfilled') {
         const nextResponses = responsesResult.value
-        setResponses(nextResponses)
-        void writeCache(`form-responses:${id}`, nextResponses).catch(() => undefined)
+        const remoteResponseCount =
+          detailResult.status === 'fulfilled' && detailResult.value
+            ? detailResult.value.responseCount
+            : null
+        const keepCached =
+          nextResponses.length === 0 &&
+          cachedResponses.length > 0 &&
+          (remoteResponseCount === null || remoteResponseCount > 0)
+        if (!keepCached) {
+          setResponses(nextResponses)
+          void writeCache(`form-responses:${id}`, nextResponses).catch(() => undefined)
+        } else {
+          setResponses((previous) => (previous.length > 0 ? previous : cachedResponses))
+        }
         setResponsesError(null)
         if (nextResponses.length > 0) {
           setForm((previous) =>

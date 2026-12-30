@@ -280,6 +280,34 @@ export async function applyRemoteObjectChange(detail: RemoteRealtimeDetail): Pro
   const payloadUpdatedAt =
     typeof payload?.updatedAt === 'string' && payload.updatedAt ? payload.updatedAt : ''
   if (current && payloadUpdatedAt && rowVersion(current as LocalRow) > payloadUpdatedAt) return
+  const formCreate =
+    kind === 'form' &&
+    payload &&
+    typeof payload.title === 'string' &&
+    typeof payload.createdAt === 'string'
+  const detailKey = DETAIL_CACHE[kind]?.(id)
+  if (kind === 'form' && !current && !formCreate) {
+    if (detailKey) {
+      const detailEntry = await readCacheEntry<Record<string, unknown>>(detailKey).catch(() => null)
+      const detailCurrent = detailEntry?.items.find((row) => row.id === id) ?? null
+      if (detailCurrent) {
+        await writeCache(detailKey, [
+          {
+            ...detailCurrent,
+            ...(payload ?? {}),
+            id,
+            updatedAt:
+              payloadUpdatedAt ||
+              (typeof detailCurrent.updatedAt === 'string' && detailCurrent.updatedAt
+                ? detailCurrent.updatedAt
+                : now),
+          },
+        ])
+      }
+    }
+    await invalidateCacheFreshness(cacheName).catch(() => undefined)
+    return
+  }
   if (payload) await mergeRemoteIntoPendingLocal(kind, id, payload, payloadUpdatedAt, current)
   const merged: Record<string, unknown> = {
     ...base,
@@ -295,16 +323,19 @@ export async function applyRemoteObjectChange(detail: RemoteRealtimeDetail): Pro
   )
   await writeCache(cacheName, next)
 
-  const detailKey = DETAIL_CACHE[kind]?.(id)
   if (detailKey) {
     const detailEntry = await readCacheEntry<Record<string, unknown>>(detailKey).catch(() => null)
     if (detailEntry) {
       const detailCurrent = detailEntry.items.find((row) => row.id === id) ?? null
-      const detailMerged: Record<string, unknown> = {
-        ...(detailCurrent ?? {}),
-        ...merged,
+      if (detailCurrent) {
+        const detailMerged: Record<string, unknown> = {
+          ...detailCurrent,
+          ...(payload ?? {}),
+          id,
+          updatedAt: merged.updatedAt,
+        }
+        await writeCache(detailKey, [detailMerged])
       }
-      await writeCache(detailKey, [detailMerged])
     }
   }
 }
