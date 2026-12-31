@@ -26,7 +26,7 @@ Documentation for terminal developers, integrators, and autonomous agents workin
 |---|---|---|
 | **Workspaces Architecture** | Personal vs Concrete workspaces, `project_objects` join mapping, edge cases | [workspaces.md](./workspaces.md) |
 | **Model Context Protocol (MCP)** | Hosted Streamable HTTP endpoint for Cursor, Claude Code, Codex, and agents | [mcp.md](./mcp.md) |
-| **Agent Integrations** | Copy-paste prompts, MCP + REST setup, verification checklist | [integrations.md](./integrations.md) |
+| **Agent Integrations** | Copy-paste prompts, MCP + REST setup, verification checklist, and the personal "Automate anything mode" browser recipe | [integrations.md](./integrations.md) |
 | **HTTP REST API** | PATs, scopes, REST endpoints summary | [api.md](./api.md) |
 | **WebMCP (W3C Standard)** | Browser-native tool exposition via `navigator.modelContext` | [webmcp.md](./webmcp.md) |
 | **CLI & Stdio MCP Bridge** | Local-first SQLite store, 1-click pairing, `kylrix exec` RAM zeroing | [cli.md](./cli.md) |

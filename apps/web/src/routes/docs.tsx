@@ -52,7 +52,7 @@ const DOC_GROUPS: Array<{ title: string; items: DocLink[] }> = [
       {
         file: 'docs/integrations.md',
         title: 'Agent integrations',
-        blurb: 'Wire an agent in 60 seconds, verify connectivity, CLI setup, and MCP vs REST.',
+        blurb: 'Wire an agent in 60 seconds, verify connectivity, CLI setup, MCP vs REST, and the personal Automate anything mode recipe.',
       },
       {
         file: 'docs/oauth2.md',

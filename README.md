@@ -130,6 +130,17 @@ Open **http://localhost:5003** when it is ready. Podman works the same way. Doma
 
 Prefer the hosted app? Open **[kylrix.tech](https://kylrix.tech)** and sign in with Google, GitHub, a passkey, or a one-time email code.
 
+### Automate anything mode (personal power-user recipe)
+
+This is how the maintainer personally uses Kylrix to automate anything and everything — an informal, local setup for letting an agent act across your browser, not a required onboarding step or a Kylrix-managed feature. It pairs Kylrix MCP (memory, workspace state, goals, vault) with a browser MCP so a coding harness like Claude Code or Cursor can automate real web tasks. It can be a light DIY alternative to hosted browser/computer-use bots and assistant services such as Dots or Grok bot (not affiliated or endorsed).
+
+1. In Chrome, open `chrome://inspect/#remote-debugging` and enable **Allow remote debugging**. Prefer a dedicated Chrome profile for automation rather than your everyday profile.
+2. Add the Chrome DevTools MCP server to your harness as a local stdio server — commonly `npx -y chrome-devtools-mcp@latest --browser-url http://127.0.0.1:9222` (check the MCP server's flags for your client).
+3. Add Kylrix MCP at `https://kylrix.tech/mcp` (OAuth or a scoped PAT).
+4. Prompt the harness to use Kylrix for durable memory/context and Chrome DevTools MCP for browser actions.
+
+**Risks and cautions:** remote debugging exposes the attached Chrome profile — cookies, logged-in sessions, open tabs, and local storage — to the connected harness. Use a dedicated profile, keep the debugging port loopback-only and never exposed to your network, close remote debugging when finished, scope/revoke Kylrix tokens, and supervise actions that spend money, post publicly, or delete data. Third-party MCP servers are not part of Kylrix and run with the access you grant them.
+
 ---
 
 ## Features
