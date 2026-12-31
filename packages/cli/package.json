@@ -9,8 +9,7 @@
     "url": "https://github.com/Kylrix/kylrix"
   },
   "publishConfig": {
-    "access": "public",
-    "git-checks": false
+    "access": "public"
   },
   "type": "module",
   "bin": {
