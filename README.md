@@ -132,7 +132,7 @@ Prefer the hosted app? Open **[kylrix.tech](https://kylrix.tech)** and sign in w
 
 ### Automate anything mode (personal power-user recipe)
 
-This is how the maintainer personally uses Kylrix to automate anything and everything — an informal, local setup for letting an agent act across your browser, not a required onboarding step or a Kylrix-managed feature. It pairs Kylrix MCP (memory, workspace state, goals, vault) with a browser MCP so a coding harness like Claude Code or Cursor can automate real web tasks. It can be a light DIY alternative to hosted browser/computer-use bots and assistant services such as Dots or Grok bot (not affiliated or endorsed).
+This is how a maintainer ([@nathfavour](https://github.com/nathfavour)) personally uses Kylrix to automate anything and everything — an informal, local setup for letting an agent act across your browser, not a required onboarding step or a Kylrix-managed feature. It pairs Kylrix MCP (memory, workspace state, goals, vault) with a browser MCP so a coding harness like Claude Code or Cursor can automate real web tasks. It can be a light DIY alternative to hosted browser/computer-use bots and assistant services such as Dots or Grok bot (not affiliated or endorsed).
 
 1. In Chrome, open `chrome://inspect/#remote-debugging` and enable **Allow remote debugging**. Prefer a dedicated Chrome profile for automation rather than your everyday profile.
 2. Add the Chrome DevTools MCP server to your harness as a local stdio server — commonly `npx -y chrome-devtools-mcp@latest --browser-url http://127.0.0.1:9222` (check the MCP server's flags for your client).
