@@ -4,6 +4,7 @@ import { ulid } from '@kylrix/protocol'
 import * as nodeCrypto from 'node:crypto'
 import { and, count, eq } from 'drizzle-orm'
 import { db } from './db/client'
+import { withSchemaVersion } from './db/schema-version'
 import { publicVaultReports, vaultItems } from './db/schema'
 import { recordAuditEvent } from './audit'
 import { broadcastRealtimeEvent } from './realtime'
@@ -12,8 +13,6 @@ import { trustedClientIp } from './client-ip'
 export const PUBLIC_VAULT_SUSPENSION_THRESHOLD = 3
 
 const REPORT_REASON_MAX_LENGTH = 500
-
-let schemaPromise: Promise<void> | null = null
 
 const VAULT_COLUMN_MIGRATIONS: Record<string, string> = {
   public_suspended: 'INTEGER NOT NULL DEFAULT 0',
@@ -53,12 +52,7 @@ async function migrateSchema(): Promise<void> {
 
 export function ensurePublicVaultSchema(): Promise<void> {
   if (typeof window !== 'undefined') return Promise.resolve()
-  if (!schemaPromise) {
-    schemaPromise = migrateSchema().catch(() => {
-      schemaPromise = null
-    })
-  }
-  return schemaPromise
+  return withSchemaVersion('public_vault', 1, migrateSchema).catch(() => undefined)
 }
 
 export type PublicVaultSuspensionState = {

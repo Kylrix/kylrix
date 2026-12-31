@@ -1,8 +1,5 @@
 import { db } from './client'
-
-const globalForInboxSchema = globalThis as unknown as {
-  __kylrixInboxSchemaReady?: Promise<void>
-}
+import { withSchemaVersion } from './schema-version'
 
 async function existingColumns(): Promise<Map<string, Set<string>>> {
   const info = await db.$client.execute(
@@ -258,12 +255,5 @@ async function applyInboxSchema(): Promise<void> {
 }
 
 export function ensureInboxSchema(): Promise<void> {
-  if (typeof window !== 'undefined') return Promise.resolve()
-  if (!globalForInboxSchema.__kylrixInboxSchemaReady) {
-    globalForInboxSchema.__kylrixInboxSchemaReady = applyInboxSchema().catch((error) => {
-      globalForInboxSchema.__kylrixInboxSchemaReady = undefined
-      throw error
-    })
-  }
-  return globalForInboxSchema.__kylrixInboxSchemaReady
+  return withSchemaVersion('inbox', 1, applyInboxSchema)
 }

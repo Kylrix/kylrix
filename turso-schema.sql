@@ -2090,3 +2090,9 @@ CREATE TABLE IF NOT EXISTS inbox_drafts (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS inbox_drafts_user_conversation_scope_idx ON inbox_drafts(user_id, conversation_id, scope);
 CREATE INDEX IF NOT EXISTS inbox_drafts_conversation_idx ON inbox_drafts(conversation_id);
+
+CREATE TABLE IF NOT EXISTS kylrix_schema_versions (
+  key TEXT PRIMARY KEY,
+  version INTEGER NOT NULL,
+  updated_at TEXT NOT NULL
+);

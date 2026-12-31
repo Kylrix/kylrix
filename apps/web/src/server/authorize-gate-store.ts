@@ -1,5 +1,6 @@
 import { and, eq, gt } from 'drizzle-orm'
 import { db } from './db/client'
+import { withSchemaVersion } from './db/schema-version'
 import { authorizeGateVerifications } from './db/schema'
 
 export type AuthorizeGateMethod =
@@ -33,8 +34,6 @@ const MAX_FAILED_ATTEMPTS = 6
 const ATTEMPT_WINDOW_MS = 5 * 60 * 1000
 const ATTEMPT_COOLDOWN_MS = 2 * 60 * 1000
 
-let schemaPromise: Promise<void> | null = null
-
 async function migrateSchema(): Promise<void> {
   await db.$client.execute(`CREATE TABLE IF NOT EXISTS authorize_gate_verifications (
     id TEXT PRIMARY KEY,
@@ -58,12 +57,7 @@ async function migrateSchema(): Promise<void> {
 
 export function ensureAuthorizeGateSchema(): Promise<void> {
   if (typeof window !== 'undefined') return Promise.resolve()
-  if (!schemaPromise) {
-    schemaPromise = migrateSchema().catch(() => {
-      schemaPromise = null
-    })
-  }
-  return schemaPromise
+  return withSchemaVersion('authorize_gate', 1, migrateSchema).catch(() => undefined)
 }
 
 function gateId(userId: string, sessionId: string): string {

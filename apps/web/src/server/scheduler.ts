@@ -554,28 +554,26 @@ export async function runDueScheduledJobs(
     released = rows.length
   }
 
-  try {
-    const stale = await db
-      .select({ id: scheduledJobs.id })
-      .from(scheduledJobs)
-      .where(
-        and(
-          inArray(scheduledJobs.status, ['succeeded', 'cancelled', 'failed']),
-          lt(scheduledJobs.updatedAt, now - RETENTION_MS),
-        ),
-      )
-      .limit(100)
-    if (stale.length > 0) {
-      await db.delete(scheduledJobs).where(
-        inArray(
-          scheduledJobs.id,
-          stale.map((row) => row.id),
-        ),
-      )
-    }
-  } catch {
-    // retention cleanup is best-effort
-  }
-
   return { leased: leased.length, executed, failed, released }
+}
+
+export async function cleanupExpiredScheduledJobs(limit = 100): Promise<number> {
+  const stale = await db
+    .select({ id: scheduledJobs.id })
+    .from(scheduledJobs)
+    .where(
+      and(
+        inArray(scheduledJobs.status, ['succeeded', 'cancelled', 'failed']),
+        lt(scheduledJobs.updatedAt, Date.now() - RETENTION_MS),
+      ),
+    )
+    .limit(limit)
+  if (stale.length === 0) return 0
+  await db.delete(scheduledJobs).where(
+    inArray(
+      scheduledJobs.id,
+      stale.map((row) => row.id),
+    ),
+  )
+  return stale.length
 }

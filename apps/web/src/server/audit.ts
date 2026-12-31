@@ -1,5 +1,6 @@
 import { ulid } from '@kylrix/protocol'
 import { db } from './db/client'
+import { withSchemaVersion } from './db/schema-version'
 import { decryptAtRestValue, encryptAtRestValue } from './at-rest'
 import type { BearerAuth } from './pats'
 
@@ -140,7 +141,6 @@ const AUDIT_INDEXES = [
   `CREATE INDEX IF NOT EXISTS idx_team_audit_created ON team_audit_logs (created_at DESC, id DESC)`,
 ]
 
-let auditSchemaPromise: Promise<void> | null = null
 let auditSchemaReady = false
 
 async function migrateAuditSchema(): Promise<void> {
@@ -161,16 +161,11 @@ async function migrateAuditSchema(): Promise<void> {
 
 export function ensureAuditSchema(): Promise<void> {
   if (typeof window !== 'undefined') return Promise.resolve()
-  if (!auditSchemaPromise) {
-    auditSchemaPromise = migrateAuditSchema()
-      .then(() => {
-        auditSchemaReady = true
-      })
-      .catch(() => {
-        auditSchemaPromise = null
-      })
-  }
-  return auditSchemaPromise
+  return withSchemaVersion('audit', 1, migrateAuditSchema)
+    .then(() => {
+      auditSchemaReady = true
+    })
+    .catch(() => undefined)
 }
 
 function newAuditId(): string {

@@ -1,9 +1,6 @@
 import { sql } from 'drizzle-orm'
 import { db } from './client'
-
-const globalForFormResponseMetaSchema = globalThis as unknown as {
-  __kylrixFormResponseMetaSchemaReady?: Promise<void>
-}
+import { withSchemaVersion } from './schema-version'
 
 const COLUMN_MIGRATIONS: Array<{ table: string; column: string; ddl: string }> = [
   { table: 'form_responses', column: 'device_key', ddl: 'device_key TEXT' },
@@ -51,13 +48,5 @@ async function applyFormResponseMetaSchema(): Promise<void> {
 }
 
 export function ensureFormResponseMetaSchema(): Promise<void> {
-  if (typeof window !== 'undefined') return Promise.resolve()
-  if (!globalForFormResponseMetaSchema.__kylrixFormResponseMetaSchemaReady) {
-    globalForFormResponseMetaSchema.__kylrixFormResponseMetaSchemaReady =
-      applyFormResponseMetaSchema().catch((error) => {
-        globalForFormResponseMetaSchema.__kylrixFormResponseMetaSchemaReady = undefined
-        throw error
-      })
-  }
-  return globalForFormResponseMetaSchema.__kylrixFormResponseMetaSchemaReady
+  return withSchemaVersion('form_response_meta', 1, applyFormResponseMetaSchema)
 }

@@ -2,13 +2,10 @@ import { ulid } from '@kylrix/protocol'
 import { and, eq, gte, inArray, sql } from 'drizzle-orm'
 import { db } from './db/client'
 import { unorganicEmails } from './db/schema'
+import { withSchemaVersion } from './db/schema-version'
 
 export const UNORGANIC_EMAIL_MAX_PER_WINDOW = 5
 export const UNORGANIC_EMAIL_WINDOW_DAYS = 30
-
-const globalForUnorganicSchema = globalThis as unknown as {
-  __kylrixUnorganicEmailSchemaReady?: Promise<void>
-}
 
 const WINDOW_MS = 24 * 60 * 60 * 1000
 const RESERVATION_TTL_MS = 24 * 60 * 60 * 1000
@@ -44,14 +41,7 @@ async function applyUnorganicEmailSchema(): Promise<void> {
 
 function ensureUnorganicEmailSchema(): Promise<void> {
   if (typeof window !== 'undefined') return Promise.resolve()
-  if (!globalForUnorganicSchema.__kylrixUnorganicEmailSchemaReady) {
-    globalForUnorganicSchema.__kylrixUnorganicEmailSchemaReady =
-      applyUnorganicEmailSchema().catch((error) => {
-        globalForUnorganicSchema.__kylrixUnorganicEmailSchemaReady = undefined
-        throw error
-      })
-  }
-  return globalForUnorganicSchema.__kylrixUnorganicEmailSchemaReady
+  return withSchemaVersion('unorganic_email', 1, applyUnorganicEmailSchema)
 }
 
 export type ReserveUnorganicEmailInput = {

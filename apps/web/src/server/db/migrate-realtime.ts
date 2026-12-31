@@ -1,9 +1,6 @@
 import { sql } from 'drizzle-orm'
 import { db } from './client'
-
-const globalForRealtimeSchema = globalThis as unknown as {
-  __kylrixRealtimeSchemaReady?: Promise<void>
-}
+import { withSchemaVersion } from './schema-version'
 
 const STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS realtime_events (
@@ -36,12 +33,5 @@ async function applyRealtimeSchema(): Promise<void> {
 }
 
 export function ensureRealtimeEventsSchema(): Promise<void> {
-  if (typeof window !== 'undefined') return Promise.resolve()
-  if (!globalForRealtimeSchema.__kylrixRealtimeSchemaReady) {
-    globalForRealtimeSchema.__kylrixRealtimeSchemaReady = applyRealtimeSchema().catch((error) => {
-      globalForRealtimeSchema.__kylrixRealtimeSchemaReady = undefined
-      throw error
-    })
-  }
-  return globalForRealtimeSchema.__kylrixRealtimeSchemaReady
+  return withSchemaVersion('realtime_events', 1, applyRealtimeSchema)
 }

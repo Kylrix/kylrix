@@ -1,9 +1,6 @@
 import { sql } from 'drizzle-orm'
 import { db } from './client'
-
-const globalForTrashSchema = globalThis as unknown as {
-  __kylrixTrashSchemaReady?: Promise<void>
-}
+import { withSchemaVersion } from './schema-version'
 
 const COLUMN_STATEMENTS = [
   'ALTER TABLE ideas ADD COLUMN deleted_at TEXT',
@@ -110,12 +107,5 @@ async function applyTrashSchema(): Promise<void> {
 }
 
 export function ensureTrashSchema(): Promise<void> {
-  if (typeof window !== 'undefined') return Promise.resolve()
-  if (!globalForTrashSchema.__kylrixTrashSchemaReady) {
-    globalForTrashSchema.__kylrixTrashSchemaReady = applyTrashSchema().catch((error) => {
-      globalForTrashSchema.__kylrixTrashSchemaReady = undefined
-      throw error
-    })
-  }
-  return globalForTrashSchema.__kylrixTrashSchemaReady
+  return withSchemaVersion('trash', 1, applyTrashSchema)
 }

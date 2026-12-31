@@ -1,8 +1,5 @@
 import { db } from './client'
-
-const globalForWorkspaceSchema = globalThis as unknown as {
-  __kylrixWorkspaceInviteSchemaReadyV3?: Promise<void>
-}
+import { withSchemaVersion } from './schema-version'
 
 const MEMBER_COLUMN_MIGRATIONS: Record<string, string> = {
   access_scope: "TEXT NOT NULL DEFAULT 'write'",
@@ -184,23 +181,6 @@ async function migrateWorkspaceSchema(): Promise<void> {
   await applyStatements(statements)
 }
 
-export function ensureWorkspaceInviteSchema(): Promise<void> {
-  if (typeof window !== 'undefined') return Promise.resolve()
-  if (!globalForWorkspaceSchema.__kylrixWorkspaceInviteSchemaReadyV3) {
-    globalForWorkspaceSchema.__kylrixWorkspaceInviteSchemaReadyV3 = migrateWorkspaceSchema().catch(
-      (error) => {
-        globalForWorkspaceSchema.__kylrixWorkspaceInviteSchemaReadyV3 = undefined
-        throw error
-      },
-    )
-  }
-  return globalForWorkspaceSchema.__kylrixWorkspaceInviteSchemaReadyV3
-}
-
-const globalForGoalSchema = globalThis as unknown as {
-  __kylrixGoalEncryptionSchemaReady?: Promise<void>
-}
-
 async function columnNames(table: string): Promise<Set<string>> {
   const info = await db.$client.execute(`PRAGMA table_info(${table})`)
   return new Set(
@@ -219,13 +199,10 @@ async function migrateGoalSchema(): Promise<void> {
   }
 }
 
+export function ensureWorkspaceInviteSchema(): Promise<void> {
+  return withSchemaVersion('workspace_invites', 1, migrateWorkspaceSchema)
+}
+
 export function ensureGoalEncryptionSchema(): Promise<void> {
-  if (typeof window !== 'undefined') return Promise.resolve()
-  if (!globalForGoalSchema.__kylrixGoalEncryptionSchemaReady) {
-    globalForGoalSchema.__kylrixGoalEncryptionSchemaReady = migrateGoalSchema().catch((error) => {
-      globalForGoalSchema.__kylrixGoalEncryptionSchemaReady = undefined
-      throw error
-    })
-  }
-  return globalForGoalSchema.__kylrixGoalEncryptionSchemaReady
+  return withSchemaVersion('goal_encryption', 1, migrateGoalSchema)
 }

@@ -3,6 +3,7 @@ import { and, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
 import { apiKeys, tokenGrants, workspaceMembers, workspaceObjects, workspaces } from './db/schema'
+import { withSchemaVersion } from './db/schema-version'
 import { PAT_SCOPES } from './scopes'
 import type { PatScope } from './scopes'
 import {
@@ -165,102 +166,64 @@ function randomBytes(length: number): Uint8Array {
   return crypto.getRandomValues(new Uint8Array(length))
 }
 
-let tokenSchemaReady: Promise<void> | null = null
-let rateLimitCleanupReady: Promise<void> | null = null
-
-async function tokenSchemaAlreadyPresent(): Promise<boolean> {
-  const rows = await db.all<{ name: string }>(sql`
-    SELECT name FROM sqlite_master
-    WHERE type IN ('table', 'index')
-      AND name IN (
-        'api_keys', 'token_grants',
-        'api_keys_reference_idx', 'api_keys_key_idx', 'api_keys_config_idx',
-        'token_grants_owner_idx', 'token_grants_resource_idx'
-      )
-  `)
-  const names = new Set(rows.map((row) => row.name))
-  return [
-    'api_keys',
-    'token_grants',
-    'api_keys_reference_idx',
-    'api_keys_key_idx',
-    'api_keys_config_idx',
-    'token_grants_owner_idx',
-    'token_grants_resource_idx',
-  ].every((name) => names.has(name))
+async function migrateTokenSchema(): Promise<void> {
+  await db.run(sql`CREATE TABLE IF NOT EXISTS api_keys (
+    id TEXT PRIMARY KEY,
+    config_id TEXT NOT NULL DEFAULT 'default',
+    name TEXT,
+    start TEXT,
+    prefix TEXT,
+    key TEXT NOT NULL,
+    reference_id TEXT NOT NULL,
+    refill_interval INTEGER,
+    refill_amount INTEGER,
+    last_refill_at INTEGER,
+    enabled INTEGER DEFAULT 1,
+    rate_limit_enabled INTEGER DEFAULT 1,
+    rate_limit_time_window INTEGER,
+    rate_limit_max INTEGER,
+    request_count INTEGER DEFAULT 0,
+    remaining INTEGER,
+    last_request INTEGER,
+    expires_at INTEGER,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    permissions TEXT,
+    metadata TEXT
+  )`)
+  await db.run(sql`CREATE INDEX IF NOT EXISTS api_keys_reference_idx ON api_keys(reference_id)`)
+  await db.run(sql`CREATE INDEX IF NOT EXISTS api_keys_key_idx ON api_keys(key)`)
+  await db.run(sql`CREATE INDEX IF NOT EXISTS api_keys_config_idx ON api_keys(config_id)`)
+  await db.run(sql`CREATE TABLE IF NOT EXISTS token_grants (
+    id TEXT PRIMARY KEY,
+    token_id TEXT NOT NULL UNIQUE REFERENCES api_keys(id) ON DELETE CASCADE,
+    owner_id TEXT NOT NULL,
+    resource_type TEXT NOT NULL,
+    resource_id TEXT NOT NULL,
+    resources TEXT,
+    permission TEXT NOT NULL DEFAULT 'viewer',
+    created_by TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    expires_at TEXT,
+    revoked_at TEXT
+  )`)
+  await db.run(sql`CREATE INDEX IF NOT EXISTS token_grants_owner_idx ON token_grants(owner_id)`)
+  await db.run(
+    sql`CREATE INDEX IF NOT EXISTS token_grants_resource_idx ON token_grants(resource_type, resource_id)`,
+  )
+  const grantColumns = await db.all<{ name: string }>(sql`PRAGMA table_info(token_grants)`)
+  if (!grantColumns.some((column) => column.name === 'resources')) {
+    await db.run(sql`ALTER TABLE token_grants ADD COLUMN resources TEXT`)
+  }
+  try {
+    await db.run(sql`UPDATE api_keys SET rate_limit_enabled = 0 WHERE rate_limit_enabled = 1`)
+  } catch {
+    // Non-fatal: per-token plugin limiter is disabled globally in auth config.
+  }
 }
 
 export function ensureTokenSchema(): Promise<void> {
-  tokenSchemaReady ??= (async () => {
-    if (!(await tokenSchemaAlreadyPresent())) {
-      await db.run(sql`CREATE TABLE IF NOT EXISTS api_keys (
-        id TEXT PRIMARY KEY,
-        config_id TEXT NOT NULL DEFAULT 'default',
-        name TEXT,
-        start TEXT,
-        prefix TEXT,
-        key TEXT NOT NULL,
-        reference_id TEXT NOT NULL,
-        refill_interval INTEGER,
-        refill_amount INTEGER,
-        last_refill_at INTEGER,
-        enabled INTEGER DEFAULT 1,
-        rate_limit_enabled INTEGER DEFAULT 1,
-        rate_limit_time_window INTEGER,
-        rate_limit_max INTEGER,
-        request_count INTEGER DEFAULT 0,
-        remaining INTEGER,
-        last_request INTEGER,
-        expires_at INTEGER,
-        created_at INTEGER NOT NULL,
-        updated_at INTEGER NOT NULL,
-        permissions TEXT,
-        metadata TEXT
-      )`)
-      await db.run(sql`CREATE INDEX IF NOT EXISTS api_keys_reference_idx ON api_keys(reference_id)`)
-      await db.run(sql`CREATE INDEX IF NOT EXISTS api_keys_key_idx ON api_keys(key)`)
-      await db.run(sql`CREATE INDEX IF NOT EXISTS api_keys_config_idx ON api_keys(config_id)`)
-      await db.run(sql`CREATE TABLE IF NOT EXISTS token_grants (
-        id TEXT PRIMARY KEY,
-        token_id TEXT NOT NULL UNIQUE REFERENCES api_keys(id) ON DELETE CASCADE,
-        owner_id TEXT NOT NULL,
-        resource_type TEXT NOT NULL,
-        resource_id TEXT NOT NULL,
-        resources TEXT,
-        permission TEXT NOT NULL DEFAULT 'viewer',
-        created_by TEXT NOT NULL,
-        created_at TEXT NOT NULL,
-        expires_at TEXT,
-        revoked_at TEXT
-      )`)
-      await db.run(sql`CREATE INDEX IF NOT EXISTS token_grants_owner_idx ON token_grants(owner_id)`)
-      await db.run(
-        sql`CREATE INDEX IF NOT EXISTS token_grants_resource_idx ON token_grants(resource_type, resource_id)`,
-      )
-    }
-    const grantColumns = await db.all<{ name: string }>(sql`PRAGMA table_info(token_grants)`)
-    if (!grantColumns.some((column) => column.name === 'resources')) {
-      await db.run(sql`ALTER TABLE token_grants ADD COLUMN resources TEXT`)
-    }
-  })().catch((error) => {
-    tokenSchemaReady = null
-    throw error
-  })
-  if (!rateLimitCleanupReady) {
-    rateLimitCleanupReady = tokenSchemaReady
-      .then(async () => {
-        try {
-          await db.run(sql`UPDATE api_keys SET rate_limit_enabled = 0 WHERE rate_limit_enabled = 1`)
-        } catch {
-          // Non-fatal: per-token plugin limiter is disabled globally in auth config.
-        }
-      })
-      .catch((error) => {
-        rateLimitCleanupReady = null
-        throw error
-      })
-  }
-  return rateLimitCleanupReady
+  return withSchemaVersion('pat_tokens', 1, migrateTokenSchema)
 }
 
 export const PAT_SCOPE_META: Record<PatScope, { label: string; danger?: boolean }> = {

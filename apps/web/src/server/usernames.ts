@@ -2,6 +2,7 @@ import { ulid } from '@kylrix/protocol'
 import { and, eq, isNull, or, sql } from 'drizzle-orm'
 import { db } from './db/client'
 import { profiles, user } from './db/schema'
+import { withSchemaVersion } from './db/schema-version'
 
 const USERNAME_MIN_LENGTH = 3
 const USERNAME_MAX_LENGTH = 32
@@ -31,10 +32,6 @@ export class UsernameClaimError extends Error {
     this.status = status
     this.code = code
   }
-}
-
-const globalForUsernames = globalThis as unknown as {
-  __kylrixUsernameSchemaReady?: Promise<void>
 }
 
 function normalizeText(raw: string): string {
@@ -271,14 +268,7 @@ async function migrateUsernameSchema(): Promise<void> {
 }
 
 export function ensureUsernameSchema(): Promise<void> {
-  if (typeof window !== 'undefined') return Promise.resolve()
-  if (!globalForUsernames.__kylrixUsernameSchemaReady) {
-    globalForUsernames.__kylrixUsernameSchemaReady = migrateUsernameSchema().catch((error) => {
-      globalForUsernames.__kylrixUsernameSchemaReady = undefined
-      throw error
-    })
-  }
-  return globalForUsernames.__kylrixUsernameSchemaReady
+  return withSchemaVersion('usernames', 1, migrateUsernameSchema)
 }
 
 export async function assignUsernameForNewUser(

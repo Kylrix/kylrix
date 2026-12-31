@@ -5,6 +5,7 @@ import { getRequestHeaders } from '@tanstack/react-start/server'
 import { and, desc, eq, inArray, or, sql } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
+import { withSchemaVersion } from './db/schema-version'
 import {
   apiKeys,
   tokenGrants,
@@ -101,10 +102,8 @@ export type SecurityManagerOverview = {
 
 type RecentIp = { ip: string; at: string }
 
-let securitySchemaReady: Promise<void> | null = null
-
 function ensureSecuritySchema(): Promise<void> {
-  securitySchemaReady ??= (async () => {
+  return withSchemaVersion('security_manager', 1, async () => {
     await ensureTokenSchema()
     await db.run(sql`CREATE TABLE IF NOT EXISTS token_security_states (
       token_id TEXT PRIMARY KEY,
@@ -157,11 +156,7 @@ function ensureSecuritySchema(): Promise<void> {
     await db.run(
       sql`CREATE INDEX IF NOT EXISTS token_security_events_token_idx ON token_security_events(token_id, created_at)`,
     )
-  })().catch((error) => {
-    securitySchemaReady = null
-    throw error
   })
-  return securitySchemaReady
 }
 
 async function requireTeams(userId: string): Promise<void> {

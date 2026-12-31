@@ -4,6 +4,7 @@ import { argon2idAsync } from '@noble/hashes/argon2.js'
 import { db } from './db/client'
 import * as schema from './db/schema'
 import { fingerprintKey, getEnvRootKeyBuffer, parseKeyMaterial } from './env-key'
+import { withSchemaVersion } from './db/schema-version'
 
 const DDL = [
   `CREATE TABLE IF NOT EXISTS convenience_settings (
@@ -43,8 +44,6 @@ const DDL = [
   )`,
 ]
 
-let tablesReady: Promise<void> | null = null
-
 async function runDdl(ddl: string, tolerate?: RegExp): Promise<void> {
   try {
     await db.run(sql.raw(ddl))
@@ -58,57 +57,30 @@ async function runDdl(ddl: string, tolerate?: RegExp): Promise<void> {
   }
 }
 
-async function sealTablesAlreadyPresent(): Promise<boolean> {
-  const rows = await db.all<{ name: string; sql: string | null }>(sql`
-    SELECT name, sql FROM sqlite_master
-    WHERE type IN ('table', 'index')
-      AND name IN (
-        'convenience_settings', 'seal_roots', 'user_seal_keys', 'managed_key_seals',
-        'idx_seal_roots_version', 'idx_seal_roots_status', 'idx_seal_roots_active'
-      )
-  `)
-  const definitions = new Map(rows.map((row) => [row.name, (row.sql ?? '').toLowerCase()]))
-  const tables = ['convenience_settings', 'seal_roots', 'user_seal_keys', 'managed_key_seals']
-  const indexes = ['idx_seal_roots_version', 'idx_seal_roots_status', 'idx_seal_roots_active']
-  if (!tables.every((table) => definitions.has(table))) return false
-  if (!indexes.every((index) => definitions.has(index))) return false
-  const sealRootsSql = definitions.get('seal_roots') as string
-  if (!sealRootsSql.includes('origin')) return false
-  const managedKeySealsSql = definitions.get('managed_key_seals') as string
-  return managedKeySealsSql.includes('encrypted_mek')
-}
-
 export async function ensureSealTables(): Promise<void> {
-  if (!tablesReady) {
-    tablesReady = (async () => {
-      if (await sealTablesAlreadyPresent()) return
-      for (const ddl of DDL) {
-        await runDdl(ddl)
-      }
-      await runDdl(
-        `ALTER TABLE seal_roots ADD COLUMN origin TEXT NOT NULL DEFAULT 'generated'`,
-        /duplicate column|already exists/i,
-      )
-      await runDdl(
-        `ALTER TABLE managed_key_seals ADD COLUMN encrypted_mek TEXT`,
-        /duplicate column|already exists/i,
-      )
-      await runDdl(
-        `UPDATE seal_roots SET status = 'superseded'
-         WHERE status = 'active'
-           AND version <> (SELECT MAX(version) FROM seal_roots WHERE status = 'active')`,
-        /no such table/i,
-      )
-      await runDdl(
-        `CREATE UNIQUE INDEX IF NOT EXISTS idx_seal_roots_active ON seal_roots(status) WHERE status = 'active'`,
-        /unique constraint|UNIQUE constraint/i,
-      )
-    })().catch((err) => {
-      tablesReady = null
-      throw err
-    })
-  }
-  return tablesReady
+  await withSchemaVersion('seal_tables', 1, async () => {
+    for (const ddl of DDL) {
+      await runDdl(ddl)
+    }
+    await runDdl(
+      `ALTER TABLE seal_roots ADD COLUMN origin TEXT NOT NULL DEFAULT 'generated'`,
+      /duplicate column|already exists/i,
+    )
+    await runDdl(
+      `ALTER TABLE managed_key_seals ADD COLUMN encrypted_mek TEXT`,
+      /duplicate column|already exists/i,
+    )
+    await runDdl(
+      `UPDATE seal_roots SET status = 'superseded'
+       WHERE status = 'active'
+         AND version <> (SELECT MAX(version) FROM seal_roots WHERE status = 'active')`,
+      /no such table/i,
+    )
+    await runDdl(
+      `CREATE UNIQUE INDEX IF NOT EXISTS idx_seal_roots_active ON seal_roots(status) WHERE status = 'active'`,
+      /unique constraint|UNIQUE constraint/i,
+    )
+  })
 }
 
 function encryptEnvelope(plaintext: string, key: Buffer, aad: Buffer): string {

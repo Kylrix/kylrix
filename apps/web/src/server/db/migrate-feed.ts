@@ -1,11 +1,7 @@
 import { db } from './client'
+import { withSchemaVersion } from './schema-version'
 
 const FEED_SCHEMA_VERSION = 4
-
-const globalForFeedSchema = globalThis as unknown as {
-  __kylrixFeedSchemaReady?: Promise<void>
-  __kylrixFeedSchemaVersion?: number
-}
 
 type TableDef = {
   name: string
@@ -346,17 +342,5 @@ async function migrateFeedSchema(): Promise<void> {
 }
 
 export function ensureFeedSchema(): Promise<void> {
-  if (typeof window !== 'undefined') return Promise.resolve()
-  if (
-    globalForFeedSchema.__kylrixFeedSchemaVersion !== FEED_SCHEMA_VERSION ||
-    !globalForFeedSchema.__kylrixFeedSchemaReady
-  ) {
-    globalForFeedSchema.__kylrixFeedSchemaVersion = FEED_SCHEMA_VERSION
-    globalForFeedSchema.__kylrixFeedSchemaReady = migrateFeedSchema().catch((error) => {
-      globalForFeedSchema.__kylrixFeedSchemaReady = undefined
-      globalForFeedSchema.__kylrixFeedSchemaVersion = undefined
-      throw error
-    })
-  }
-  return globalForFeedSchema.__kylrixFeedSchemaReady
+  return withSchemaVersion('feed', FEED_SCHEMA_VERSION, migrateFeedSchema)
 }

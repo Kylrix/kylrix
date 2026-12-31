@@ -17,6 +17,7 @@ import {
 } from './api-v1'
 import { db } from './db/client'
 import { discordConnections, oauthConsent } from './db/schema'
+import { withSchemaVersion } from './db/schema-version'
 import { runAgentTask } from './agent-runner'
 import { peekPairingStatus, requestPairing } from './pairing.server'
 import { isBoundCollaboratorToken } from './access.server'
@@ -379,11 +380,9 @@ type LinkRecord = {
 }
 
 const linkCache = new Map<string, LinkRecord>()
-let schemaReady: Promise<void> | null = null
-
 function ensureDiscordSchema(): Promise<void> {
-  schemaReady ??= db
-    .run(
+  return withSchemaVersion('discord_connections', 1, async () => {
+    await db.run(
       sql`CREATE TABLE IF NOT EXISTS discord_connections (
         id TEXT PRIMARY KEY,
         user_id TEXT NOT NULL,
@@ -394,9 +393,7 @@ function ensureDiscordSchema(): Promise<void> {
         updated_at TEXT
       )`,
     )
-    .then(() => undefined)
-    .catch(() => undefined)
-  return schemaReady
+  }).catch(() => undefined)
 }
 
 function remember(callerId: string, record: LinkRecord): void {

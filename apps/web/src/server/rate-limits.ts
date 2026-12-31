@@ -1,5 +1,6 @@
 import { ulid } from '@kylrix/protocol'
 import { db } from './db/client'
+import { withSchemaVersion } from './db/schema-version'
 import { resolveUserPlanContext, selfHostedUnlockEnabled } from './billing/entitlements'
 import type { EntitlementTier } from './billing/entitlements'
 import { TokenRateLimitError } from './pats.server'
@@ -24,26 +25,18 @@ export function rateLimitsForTier(tier: EntitlementTier): RateLimitWindow {
   return limits ?? TIER_RATE_LIMITS.FREE
 }
 
-let rateSchemaReady: Promise<void> | null = null
-
 function ensureRateLimitSchema(): Promise<void> {
-  if (!rateSchemaReady) {
-    rateSchemaReady = (async () => {
-      await db.$client.execute(`CREATE TABLE IF NOT EXISTS api_user_rate_state (
-        id TEXT PRIMARY KEY,
-        user_id TEXT NOT NULL UNIQUE,
-        minute_key TEXT NOT NULL,
-        minute_count INTEGER DEFAULT 0,
-        hour_key TEXT NOT NULL,
-        hour_count INTEGER DEFAULT 0,
-        updated_at TEXT
-      )`)
-    })().catch((error) => {
-      rateSchemaReady = null
-      throw error
-    })
-  }
-  return rateSchemaReady
+  return withSchemaVersion('rate_limits', 1, async () => {
+    await db.$client.execute(`CREATE TABLE IF NOT EXISTS api_user_rate_state (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL UNIQUE,
+      minute_key TEXT NOT NULL,
+      minute_count INTEGER DEFAULT 0,
+      hour_key TEXT NOT NULL,
+      hour_count INTEGER DEFAULT 0,
+      updated_at TEXT
+    )`)
+  })
 }
 
 type RateCounters = { minuteCount: number; dayCount: number }
@@ -175,10 +168,7 @@ async function stateForUser(
     rateStates.set(userId, state)
     const hydrating = ensureRateLimitSchema()
       .then(() => hydrateUserCounters(userId, state!))
-      .catch(() => {
-        rateSchemaReady = null
-        return ensureRateLimitSchema().then(() => hydrateUserCounters(userId, state!))
-      })
+      .catch(() => ensureRateLimitSchema().then(() => hydrateUserCounters(userId, state!)))
       .catch((error) => {
         rateStates.delete(userId)
         console.error(

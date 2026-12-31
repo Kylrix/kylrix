@@ -4,6 +4,7 @@ import { getRequestHeaders } from '@tanstack/react-start/server'
 import { and, desc, eq, gt, inArray, isNull, like, lt, or } from 'drizzle-orm'
 import { auth } from './auth'
 import { db } from './db/client'
+import { withSchemaVersion } from './db/schema-version'
 import {
   totpSecrets,
   keychain,
@@ -1928,31 +1929,21 @@ export const getPublicTotpSecret = createServerFn({ method: 'GET' }).validator(_
 const TOTP_TEMP_SHARE_TTL_MS = 90_000
 const TOTP_TEMP_CIPHERTEXT_MAX = 16 * 1024
 
-let totpTempSchemaPromise: Promise<void> | null = null
-
 function ensureTotpTempSchema(): Promise<void> {
   if (typeof window !== 'undefined') return Promise.resolve()
-  if (!totpTempSchemaPromise) {
-    totpTempSchemaPromise = db
-      .$client.execute(`CREATE TABLE IF NOT EXISTS totp_temp_shares (
-        id TEXT PRIMARY KEY,
-        totp_id TEXT NOT NULL,
-        ciphertext TEXT NOT NULL,
-        expires_at INTEGER NOT NULL,
-        created_at INTEGER NOT NULL,
-        consumed_at INTEGER
-      )`)
-      .then(() =>
-        db.$client.execute(
-          `CREATE INDEX IF NOT EXISTS totp_temp_shares_expires_idx ON totp_temp_shares(expires_at)`,
-        ),
-      )
-      .then(() => undefined)
-      .catch(() => {
-        totpTempSchemaPromise = null
-      })
-  }
-  return totpTempSchemaPromise
+  return withSchemaVersion('totp_temp', 1, async () => {
+    await db.$client.execute(`CREATE TABLE IF NOT EXISTS totp_temp_shares (
+      id TEXT PRIMARY KEY,
+      totp_id TEXT NOT NULL,
+      ciphertext TEXT NOT NULL,
+      expires_at INTEGER NOT NULL,
+      created_at INTEGER NOT NULL,
+      consumed_at INTEGER
+    )`)
+    await db.$client.execute(
+      `CREATE INDEX IF NOT EXISTS totp_temp_shares_expires_idx ON totp_temp_shares(expires_at)`,
+    )
+  }).catch(() => undefined)
 }
 
 function randomShareToken(): string {

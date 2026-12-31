@@ -650,44 +650,36 @@ async function runDailyMaintenance(source: string): Promise<void> {
       message: error instanceof Error ? error.message : String(error),
     })
   }
-}
-
-async function handleScheduled(controller: ScheduledController, env: WorkerEnv): Promise<void> {
-  if (isGoArchEnabled()) return
-  const [{ ensureTrashSchema }, { ensureFeedSchema }] = await Promise.all([
-    import('./server/db/migrate-trash'),
-    import('./server/db/migrate-feed'),
-  ])
-  await ensureTrashSchema().catch(() => undefined)
-  await ensureFeedSchema().catch(() => undefined)
-  const requestedAt = controller.scheduledTime ?? Date.now()
-  const message = { type: JOB_MESSAGE_TYPE, requestedAt }
-  let enqueued = false
   try {
-    if (env.JOBS) {
-      await env.JOBS.send(message, { contentType: 'json' })
-      logEvent('info', 'jobs.enqueued', { cron: controller.cron ?? null })
-      enqueued = true
+    const { cleanupExpiredScheduledJobs } = await import('./server/scheduler')
+    const purged = await cleanupExpiredScheduledJobs(100)
+    if (purged > 0) {
+      logEvent('info', 'jobs.purged', { source, purged })
     }
   } catch (error) {
-    logEvent('error', 'jobs.enqueue_failed', {
+    logEvent('error', 'jobs.purge_failed', {
+      source,
       message: error instanceof Error ? error.message : String(error),
     })
   }
+}
 
-  if (!enqueued) {
-    try {
-      const { runDueScheduledJobs } = await import('./server/scheduler')
-      const result = await runDueScheduledJobs({ limit: 10, budgetMs: 30_000 })
-      logEvent('info', 'jobs.direct_run', { ...result })
-    } catch (error) {
-      logEvent('error', 'jobs.direct_run_failed', {
-        message: error instanceof Error ? error.message : String(error),
-      })
+async function handleScheduled(controller: ScheduledController, _env: WorkerEnv): Promise<void> {
+  if (isGoArchEnabled()) return
+  const requestedAt = controller.scheduledTime ?? Date.now()
+  try {
+    const { runDueScheduledJobs } = await import('./server/scheduler')
+    const result = await runDueScheduledJobs({ limit: 25, budgetMs: 30_000 })
+    if (result.leased > 0) {
+      logEvent('info', 'jobs.direct_run', { cron: controller.cron ?? null, ...result })
     }
-    if (shouldRunDailyMaintenance(requestedAt)) {
-      await runDailyMaintenance('cron')
-    }
+  } catch (error) {
+    logEvent('error', 'jobs.direct_run_failed', {
+      message: error instanceof Error ? error.message : String(error),
+    })
+  }
+  if (shouldRunDailyMaintenance(requestedAt)) {
+    await runDailyMaintenance('cron')
   }
 }
 
@@ -696,12 +688,6 @@ async function handleQueue(batch: QueueBatch, _env: WorkerEnv): Promise<void> {
     for (const message of batch.messages) message.ack()
     return
   }
-  const [{ ensureTrashSchema }, { ensureFeedSchema }] = await Promise.all([
-    import('./server/db/migrate-trash'),
-    import('./server/db/migrate-feed'),
-  ])
-  await ensureTrashSchema().catch(() => undefined)
-  await ensureFeedSchema().catch(() => undefined)
   const jobMessages: QueueMessage[] = []
   let runDaily = false
   for (const message of batch.messages) {

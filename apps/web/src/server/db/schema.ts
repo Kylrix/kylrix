@@ -1662,6 +1662,12 @@ export const atRestBackfillState = sqliteTable('at_rest_backfill_state', {
   updatedAt: text('updated_at').notNull(),
 })
 
+export const schemaVersions = sqliteTable('kylrix_schema_versions', {
+  key: text('key').primaryKey(),
+  version: integer('version').notNull(),
+  updatedAt: text('updated_at').notNull(),
+})
+
 export const adminEmailTemplates = sqliteTable(
   'admin_email_templates',
   {

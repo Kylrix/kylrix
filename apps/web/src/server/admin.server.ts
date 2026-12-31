@@ -5,6 +5,7 @@ import { and, desc, eq, inArray } from 'drizzle-orm'
 import type { JsonObject } from '../lib/json-value'
 import { auth } from './auth'
 import { db, ensureDatabaseReady, schema } from './db/client'
+import { withSchemaVersion } from './db/schema-version'
 import { appBaseUrl, appUrl, isLoopsConfigured, sendLoopsEmail } from './email'
 import {
   DEFAULT_EMAIL_TEMPLATE,
@@ -1294,21 +1295,13 @@ const ADMIN_EMAIL_TABLES_SQL = [
   )`,
 ]
 
-let adminEmailTablesPromise: Promise<void> | null = null
-
 async function ensureAdminEmailTables(): Promise<void> {
-  if (!adminEmailTablesPromise) {
-    adminEmailTablesPromise = (async () => {
-      await ensureDatabaseReady()
-      for (const statement of ADMIN_EMAIL_TABLES_SQL) {
-        await db.$client.execute(statement)
-      }
-    })().catch((caught) => {
-      adminEmailTablesPromise = null
-      throw caught
-    })
-  }
-  await adminEmailTablesPromise
+  await ensureDatabaseReady()
+  await withSchemaVersion('admin_email', 1, async () => {
+    for (const statement of ADMIN_EMAIL_TABLES_SQL) {
+      await db.$client.execute(statement)
+    }
+  })
 }
 
 function mapAdminEmailTemplate(

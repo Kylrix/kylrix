@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm'
 import { db } from './db/client'
 import { accountLockdowns } from './db/schema'
+import { withSchemaVersion } from './db/schema-version'
 
 export type AccountLockdownRow = {
   userId: string
@@ -20,8 +21,6 @@ const LOCK_CACHE_TTL_MS = 15_000
 const LOCK_CACHE_MAX = 5_000
 const lockCache = new Map<string, { locked: boolean; expiresAt: number }>()
 
-let schemaPromise: Promise<void> | null = null
-
 async function migrateSchema(): Promise<void> {
   await db.$client.execute(`CREATE TABLE IF NOT EXISTS account_lockdowns (
     user_id TEXT PRIMARY KEY,
@@ -36,12 +35,7 @@ async function migrateSchema(): Promise<void> {
 
 export function ensureAccountLockSchema(): Promise<void> {
   if (typeof window !== 'undefined') return Promise.resolve()
-  if (!schemaPromise) {
-    schemaPromise = migrateSchema().catch(() => {
-      schemaPromise = null
-    })
-  }
-  return schemaPromise
+  return withSchemaVersion('account_lock', 1, migrateSchema).catch(() => undefined)
 }
 
 export async function getAccountLockdown(userId: string): Promise<AccountLockdownRow | null> {
