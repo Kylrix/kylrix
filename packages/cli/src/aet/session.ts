@@ -592,7 +592,7 @@ export function buildAetEnvVars(
 
   if (looksLikeEnvBundle(item, unsealed)) {
     for (const [k, v] of Object.entries(parseDotenv(unsealed.notes || ''))) claim(k, v);
-    const rawFields = unsealed.customFields;
+    const rawFields: any = (unsealed as any).customFields;
     if (typeof rawFields === 'string' && rawFields.trim()) {
       let parsed: unknown;
       let parsedJson = false;

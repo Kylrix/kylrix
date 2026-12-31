@@ -1,12 +1,13 @@
 import fs from 'node:fs';
 import pc from 'picocolors';
-import { getClient, hasAuth } from '../client';
+import { getClient, hasAuth, requireAuthClient } from '../client';
 import { printError, printJson, printSuccess, printTable } from '../formatter';
 import { LocalStore } from '../local/store';
 
 type FlowOptions = {
   url?: string;
   token?: string;
+  workspace?: string;
   json?: boolean;
 };
 
@@ -379,10 +380,10 @@ export async function runFlowCommand(id: string, opts: FlowOptions & { payload?:
   }
 }
 
-export async function installFlowCommand(id: string, opts: FlowOptions) {
+export async function installFlowCommand(id: string, opts: FlowOptions & { scope?: string }) {
   try {
     if (!hasAuth(opts)) throw new Error('Sign in to install flows');
-    const res = await getClient(opts).flows.install(resolveCloudId(id));
+    const res = await getClient(opts).flows.install(resolveCloudId(id), opts.scope);
     if (opts.json) printJson(res);
     else printSuccess(`Installed flow "${id}"`);
   } catch (err: any) {
@@ -429,6 +430,235 @@ export async function listFlowRunsCommand(
     );
   } catch (err: any) {
     printError(`Failed to list runs for flow "${id}"`, err);
+    process.exit(1);
+  }
+}
+
+function parseJsonObjectArg(raw: string | undefined, label: string): Record<string, unknown> {
+  if (!raw) return {};
+  const text = raw.startsWith('@') ? fs.readFileSync(raw.slice(1), 'utf8') : raw;
+  const parsed = JSON.parse(text);
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error(`${label} must be a JSON object`);
+  }
+  return parsed as Record<string, unknown>;
+}
+
+export async function listSharedFlowsCommand(opts: FlowOptions & { json?: boolean }) {
+  try {
+    const res = await requireAuthClient(opts).flows.listShared();
+    if (opts.json) return printJson(res);
+    const rows = (Array.isArray(res) ? res : (res as any)?.items || []).map((f: any) => ({
+      id: f.id,
+      title: f.title || f.name || '',
+      installs: f.installCount ?? f.installs ?? '',
+      updatedAt: f.updatedAt || '',
+    }));
+    printTable(rows, ['id', 'title', 'installs', 'updatedAt']);
+  } catch (err: any) {
+    printError('Failed to list shared flows', err);
+    process.exit(1);
+  }
+}
+
+export async function installSharedFlowCommand(id: string, opts: FlowOptions) {
+  try {
+    const res = await requireAuthClient(opts).flows.installShared(id);
+    if (opts.json) return printJson(res);
+    printSuccess(`Installed shared flow "${id}"`);
+  } catch (err: any) {
+    printError(`Failed to install shared flow "${id}"`, err);
+    process.exit(1);
+  }
+}
+
+export async function uninstallSharedFlowCommand(id: string, opts: FlowOptions) {
+  try {
+    const res = await requireAuthClient(opts).flows.uninstallShared(id);
+    if (opts.json) return printJson(res);
+    printSuccess(`Uninstalled shared flow "${id}"`);
+  } catch (err: any) {
+    printError(`Failed to uninstall shared flow "${id}"`, err);
+    process.exit(1);
+  }
+}
+
+export async function listFlowInstallationsCommand(opts: FlowOptions) {
+  try {
+    const res = await requireAuthClient(opts).flows.listInstallations();
+    if (opts.json) return printJson(res);
+    const rows = (Array.isArray(res) ? res : (res as any)?.items || []).map((i: any) => ({
+      id: i.id,
+      flowId: i.flowId || '',
+      scope: i.scope || '',
+      createdAt: i.createdAt || '',
+    }));
+    printTable(rows, ['id', 'flowId', 'scope', 'createdAt']);
+  } catch (err: any) {
+    printError('Failed to list flow installations', err);
+    process.exit(1);
+  }
+}
+
+export async function listFlowBindingsCommand(id: string, opts: FlowOptions) {
+  try {
+    const res = await requireAuthClient(opts).flows.listBindings(resolveCloudId(id));
+    if (opts.json) return printJson(res);
+    const rows = (Array.isArray(res) ? res : (res as any)?.items || []).map((b: any) => ({
+      id: b.id || `${b.entityKind || ''}:${b.entityId || b.workspaceId || ''}`,
+      entityKind: b.entityKind || '',
+      entityId: b.entityId || b.workspaceId || '',
+      enabled: b.enabled === false ? 'no' : 'yes',
+    }));
+    printTable(rows, ['id', 'entityKind', 'entityId', 'enabled']);
+  } catch (err: any) {
+    printError(`Failed to list bindings for flow "${id}"`, err);
+    process.exit(1);
+  }
+}
+
+export async function setFlowBindingCommand(
+  id: string,
+  jsonArg: string,
+  opts: FlowOptions & { entityKind?: string; entityId?: string; workspaceId?: string; enabled?: string; surfaces?: string; config?: string },
+) {
+  try {
+    const data: Record<string, unknown> = parseJsonObjectArg(jsonArg, 'binding');
+    if (opts.entityKind) data.entityKind = opts.entityKind;
+    if (opts.entityId) data.entityId = opts.entityId;
+    if (opts.workspaceId) data.workspaceId = opts.workspaceId;
+    if (opts.enabled !== undefined) data.enabled = ['true', '1', 'yes'].includes(opts.enabled.toLowerCase());
+    if (opts.surfaces) data.surfaces = opts.surfaces.split(',').map((s) => s.trim()).filter(Boolean);
+    if (opts.config) data.config = parseJsonObjectArg(opts.config, 'config');
+    if (Object.keys(data).length === 0) throw new Error('Provide binding fields as JSON or flags');
+    const res = await requireAuthClient(opts).flows.setBinding(resolveCloudId(id), data);
+    if (opts.json) return printJson(res);
+    printSuccess(`Binding updated for flow "${id}"`);
+  } catch (err: any) {
+    printError(`Failed to set binding for flow "${id}"`, err);
+    process.exit(1);
+  }
+}
+
+export async function removeFlowBindingCommand(
+  id: string,
+  jsonArg: string | undefined,
+  opts: FlowOptions & { entityKind?: string; entityId?: string; workspaceId?: string },
+) {
+  try {
+    const data: Record<string, unknown> = parseJsonObjectArg(jsonArg, 'binding');
+    if (opts.entityKind) data.entityKind = opts.entityKind;
+    if (opts.entityId) data.entityId = opts.entityId;
+    if (opts.workspaceId) data.workspaceId = opts.workspaceId;
+    const res = await requireAuthClient(opts).flows.removeBinding(resolveCloudId(id), data);
+    if (opts.json) return printJson(res);
+    printSuccess(`Binding removed for flow "${id}"`);
+  } catch (err: any) {
+    printError(`Failed to remove binding for flow "${id}"`, err);
+    process.exit(1);
+  }
+}
+
+export async function getFlowActivationCommand(id: string, opts: FlowOptions) {
+  try {
+    const res = await requireAuthClient(opts).flows.getActivation(resolveCloudId(id));
+    if (opts.json) return printJson(res);
+    console.log(JSON.stringify(res, null, 2));
+  } catch (err: any) {
+    printError(`Failed to get activation for flow "${id}"`, err);
+    process.exit(1);
+  }
+}
+
+export async function updateFlowActivationCommand(
+  id: string,
+  opts: FlowOptions & { enabled?: string; surfaces?: string; json?: boolean },
+) {
+  try {
+    const data: { enabled?: boolean; surfaces?: string[] } = {};
+    if (opts.enabled !== undefined) data.enabled = ['true', '1', 'yes'].includes(opts.enabled.toLowerCase());
+    if (opts.surfaces !== undefined) data.surfaces = opts.surfaces.split(',').map((s) => s.trim()).filter(Boolean);
+    const res = await requireAuthClient(opts).flows.updateActivation(resolveCloudId(id), data);
+    if (opts.json) return printJson(res);
+    printSuccess(`Activation updated for flow "${id}"`);
+  } catch (err: any) {
+    printError(`Failed to update activation for flow "${id}"`, err);
+    process.exit(1);
+  }
+}
+
+export async function shareFlowCommand(id: string, opts: FlowOptions & { public?: boolean; guest?: boolean; expectedUpdatedAt?: string }) {
+  try {
+    const isPublic = Boolean(opts.public || opts.guest);
+    const res = await requireAuthClient(opts).flows.share(resolveCloudId(id), {
+      isPublic,
+      expectedUpdatedAt: opts.expectedUpdatedAt,
+    });
+    if (opts.json) return printJson(res);
+    printSuccess(`${isPublic ? 'Shared' : 'Unshared'} flow "${id}"`);
+  } catch (err: any) {
+    printError(`Failed to update share state for flow "${id}"`, err);
+    process.exit(1);
+  }
+}
+
+export async function publishFlowCommand(id: string, jsonArg: string | undefined, opts: FlowOptions) {
+  try {
+    const data = parseJsonObjectArg(jsonArg, 'publish');
+    const res = await requireAuthClient(opts).flows.publish(resolveCloudId(id), data);
+    if (opts.json) return printJson(res);
+    printSuccess(`Published flow "${id}"`);
+  } catch (err: any) {
+    printError(`Failed to publish flow "${id}"`, err);
+    process.exit(1);
+  }
+}
+
+export async function getObjectFlowsCommand(
+  opts: FlowOptions & { kind: string; id: string; workspaceId?: string },
+) {
+  try {
+    if (!opts.kind || !opts.id) throw new Error('Both --kind and --id are required');
+    const res = await requireAuthClient(opts).flows.getObjectFlows({
+      kind: opts.kind,
+      id: opts.id,
+      workspaceId: opts.workspaceId || opts.workspace,
+    });
+    if (opts.json) return printJson(res);
+    console.log(JSON.stringify(res, null, 2));
+  } catch (err: any) {
+    printError('Failed to fetch object flows', err);
+    process.exit(1);
+  }
+}
+
+export async function setObjectFlowCommand(
+  opts: FlowOptions & { kind: string; id: string; flowId: string; enabled?: string; workspaceId?: string },
+) {
+  try {
+    if (!opts.kind || !opts.id || !opts.flowId) throw new Error('--kind, --id, and --flow are required');
+    const res = await requireAuthClient(opts).flows.setObjectFlow({
+      kind: opts.kind,
+      id: opts.id,
+      flowId: opts.flowId,
+      enabled: opts.enabled === undefined ? true : ['true', '1', 'yes'].includes(opts.enabled.toLowerCase()),
+      workspaceId: opts.workspaceId || opts.workspace,
+    });
+    if (opts.json) return printJson(res);
+    printSuccess(`Flow "${opts.flowId}" ${opts.enabled === 'false' ? 'disabled' : 'enabled'} for ${opts.kind}:${opts.id}`);
+  } catch (err: any) {
+    printError('Failed to set object flow', err);
+    process.exit(1);
+  }
+}
+
+export async function getPublicFlowCommand(id: string, opts: FlowOptions) {
+  try {
+    const res = await getClient(opts).flows.getPublic(id);
+    if (opts.json) return printJson(res);
+    console.log(JSON.stringify(res, null, 2));
+  } catch (err: any) {
+    printError(`Failed to fetch public flow "${id}"`, err);
     process.exit(1);
   }
 }

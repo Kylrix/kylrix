@@ -62,7 +62,7 @@ export async function syncCommand(opts: { url?: string; token?: string; workspac
     if (!opts.json) {
       console.log(pc.dim(`Migrating ${verdict.itemCount} items from offline container "${verdict.sourceContainer}" to active account...`));
     }
-    migrateOfflineData(verdict.sourceContainer, env.userId, 'default');
+    migrateOfflineData(verdict.sourceContainer, env.userId || 'anonymous', 'default');
   } else if (!verdict.canAutoSync && verdict.reason && !opts.json) {
     console.log(pc.yellow(`⚠ Warning: ${verdict.reason}`));
   }

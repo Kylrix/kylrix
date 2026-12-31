@@ -1,11 +1,11 @@
 import { requireAuthClient } from '../client';
-import { printError, printJson, printTable } from '../formatter';
+import { printError, printJson, printSuccess, printTable } from '../formatter';
 
-export async function listObjectsCommand(opts: { url?: string; token?: string; json?: boolean; limit?: string }) {
+export async function listObjectsCommand(opts: { url?: string; token?: string; workspace?: string; json?: boolean; limit?: string }) {
   try {
     const client = requireAuthClient(opts);
     const limit = opts.limit ? parseInt(opts.limit, 10) : 50;
-    const res = await client.objects.list(limit);
+    const res = await client.objects.list(limit, opts.workspace);
 
     if (opts.json) {
       printJson(res);
@@ -45,6 +45,54 @@ export async function listIdentitiesCommand(opts: { url?: string; token?: string
     printTable(rows, ['id', 'provider', 'accountId', 'connected', 'createdAt']);
   } catch (err: any) {
     printError('Failed to list identities', err);
+    process.exit(1);
+  }
+}
+
+
+export async function moveObjectCommand(
+  opts: {
+    url?: string;
+    token?: string;
+    json?: boolean;
+    kind?: string;
+    id?: string;
+    targetWorkspace?: string;
+    sourceWorkspace?: string;
+    personal?: boolean;
+    jsonData?: string;
+  },
+) {
+  try {
+    const data: Record<string, unknown> = opts.jsonData ? JSON.parse(opts.jsonData) : {};
+    if (opts.kind) data.kind = opts.kind;
+    if (opts.id) data.id = opts.id;
+    if (opts.targetWorkspace !== undefined) data.targetWorkspaceId = opts.targetWorkspace || null;
+    if (opts.personal) data.targetWorkspaceId = null;
+    if (opts.sourceWorkspace !== undefined) data.sourceWorkspaceId = opts.sourceWorkspace || null;
+    const res = await requireAuthClient(opts).objects.move(data as any);
+    if (opts.json) return printJson(res);
+    printSuccess('Moved object');
+  } catch (err: any) {
+    printError('Failed to move object', err);
+    process.exit(1);
+  }
+}
+
+export async function attachWorkspaceObjectCommand(
+  workspaceId: string,
+  jsonArg: string | undefined,
+  opts: { url?: string; token?: string; json?: boolean; kind?: string; id?: string },
+) {
+  try {
+    const data: Record<string, unknown> = jsonArg ? JSON.parse(jsonArg) : {};
+    if (opts.kind) data.kind = opts.kind;
+    if (opts.id) data.id = opts.id;
+    const res = await requireAuthClient(opts).objects.attachToWorkspace(workspaceId, data);
+    if (opts.json) return printJson(res);
+    printSuccess(`Attached object to workspace ${workspaceId}`);
+  } catch (err: any) {
+    printError('Failed to attach workspace object', err);
     process.exit(1);
   }
 }

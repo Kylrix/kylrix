@@ -36,6 +36,8 @@ export interface TokenInfoRecord {
   note?: string | null;
   pat?: any | null;
   kind?: string;
+  workspaceId?: string | null;
+  category?: string;
   rateLimits?: any;
 }
 

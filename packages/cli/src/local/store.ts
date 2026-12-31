@@ -188,7 +188,7 @@ export const LocalStore = {
     return item;
   },
 
-  upsertIdeaFromCloud(item: { id: string; title: string; content?: string; category?: string; tags?: string[]; workspaceId?: string; projectId?: string; createdAt?: string; updatedAt?: string }, cliOptions?: any): any {
+  upsertIdeaFromCloud(item: { id: string; title: string; content?: string | null; category?: string; tags?: string[]; workspaceId?: string; projectId?: string; createdAt?: string | null; updatedAt?: string | null }, cliOptions?: any): any {
     const db = getDatabase(undefined, cliOptions);
     const now = new Date().toISOString();
     const createdAt = item.createdAt || now;

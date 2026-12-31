@@ -317,7 +317,7 @@ export async function resolveEnvSource(
       });
 
       if (resp.ok) {
-        const data = await resp.json();
+        const data: any = await resp.json();
         const payload = data.data || data;
         const parsedNames = Array.isArray(payload.names)
           ? Object.fromEntries(

@@ -5,11 +5,28 @@ import { LocalStore } from '../local/store';
 
 export async function searchCommand(
   query: string,
-  opts: { url?: string; token?: string; workspace?: string; json?: boolean; limit?: string; all?: boolean }
+  opts: { url?: string; token?: string; workspace?: string; json?: boolean; limit?: string; all?: boolean; remote?: boolean }
 ) {
   try {
     const isAuthed = hasAuth(opts);
     const limit = opts.all || opts.limit === '0' ? 0 : (opts.limit ? parseInt(opts.limit, 10) : 50);
+
+    if (opts.remote) {
+      const remoteRes = await getClient(opts).search.remote(query);
+      if (opts.json) {
+        printJson(remoteRes);
+        return;
+      }
+      const items = Array.isArray(remoteRes) ? remoteRes : (remoteRes?.results || remoteRes?.items || []);
+      printTable(items.map((r: any) => ({
+        kind: String(r.kind || r.type || '').toUpperCase(),
+        id: r.id || '',
+        title: r.title || r.name || '',
+        snippet: r.snippet || r.description || '',
+        score: r.score ?? '',
+      })), ['kind', 'id', 'title', 'snippet', 'score']);
+      return;
+    }
 
     // 1. Search authoritative local SQLite store first (instant local-first results)
     const localResults = LocalStore.search(query);

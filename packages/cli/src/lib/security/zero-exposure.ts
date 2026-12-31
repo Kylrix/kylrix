@@ -228,6 +228,9 @@ function toArrayBuffer(view: ArrayBufferView): ArrayBuffer {
   return out;
 }
 
+type KeyUsage = 'encrypt' | 'decrypt' | 'sign' | 'verify' | 'deriveKey' | 'deriveBits' | 'wrapKey' | 'unwrapKey';
+type AesGcmParams = { name: string; iv: ArrayBuffer; additionalData?: ArrayBuffer };
+
 // ── Keys ──
 
 /** Import a raw 32-byte AES-256-GCM key. No KDF: DEKs and wrapped keys are uniform random. */

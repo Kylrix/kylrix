@@ -41,10 +41,12 @@ export interface CliAccountRecord {
   userId: string;
   email?: string;
   name?: string;
+  username?: string;
   token?: string;
   workspaceId?: string;
   tier?: string;
   scopes?: string[];
+  profileCachedAt?: string;
   lastUsedAt?: string;
 }
 

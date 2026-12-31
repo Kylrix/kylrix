@@ -202,24 +202,57 @@ export class KylrixClient {
     return data as T;
   }
 
-  // ── 1. Authentication & Profile ──
+  // ── 1. Authentication, Profile & Token Management ──
   public auth = {
     me: (): Promise<ProfileRecord> => this.request<ProfileRecord>('GET', '/me'),
+    updateProfile: (data: Record<string, unknown>) =>
+      this.request<any>('PATCH', '/me', { body: data }),
+    preferences: (): Promise<Record<string, any>> => this.request('GET', '/preferences'),
+    updatePreferences: (data: Record<string, unknown>) =>
+      this.request('PATCH', '/preferences', { body: { preferences: data } }),
+    notifications: (): Promise<{ notifications: any[]; unreadCount: number }> =>
+      this.request('GET', '/notifications'),
+    unreadNotificationCount: (): Promise<{ unreadCount: number }> =>
+      this.request('GET', '/notifications/count'),
+    markAllNotificationsRead: () => this.request('POST', '/notifications/read-all'),
+    markNotificationRead: (id: string) =>
+      this.request('POST', `/notifications/${encodeURIComponent(id)}/read`),
     tokenInfo: (): Promise<TokenInfoRecord> => this.request<TokenInfoRecord>('GET', '/token'),
     enclave: (): Promise<{ envelope: any; scopes: string[]; expiresAt: string | null }> =>
       this.request('GET', '/token/enclave'),
+    revokeCurrentToken: (): Promise<{ success: boolean }> => this.request('DELETE', '/token'),
     scopes: (): Promise<ScopeCatalogRecord> => this.request<ScopeCatalogRecord>('GET', '/token/scopes'),
     updateScopes: (scopes: string[], mode: 'grant' | 'replace' = 'grant') =>
       this.request('POST', '/token/scopes', { body: { scopes, mode } }),
     listPats: () => this.request<any[]>('GET', '/pats'),
     createPat: (data: { name: string; scopes?: string[]; expiresInDays?: number }) =>
       this.request('POST', '/pats', { body: data }),
-    revokePat: (patId: string) => this.request('DELETE', `/pats/${patId}`),
+    revokePat: (patId: string) => this.request('DELETE', `/pats/${encodeURIComponent(patId)}`),
     signin: (credentials: { email?: string; password?: string; identifier?: string }) =>
       this.request<{ token: string; user: any }>('POST', '/auth/signin', { body: credentials }),
-    signup: (data: { email: string; password?: string; name?: string }) =>
-      this.request<{ token: string; user: any }>('POST', '/auth/signup', { body: data }),
-    status: () => this.request<{ authenticated: boolean; user?: any }>('GET', '/auth/status'),
+    status: (email?: string) =>
+      this.request<Record<string, any>>('GET', '/auth/status', {
+        query: email ? { email } : undefined,
+      }),
+    sendEmailOtp: (email: string) =>
+      this.request<Record<string, any>>('POST', '/auth/otp/send', { body: { email } }),
+    verifyEmailOtp: (data: { email: string; code: string; name?: string }) =>
+      this.request<Record<string, any>>('POST', '/auth/otp/verify', { body: data }),
+    sendTelegramOtp: (email: string) =>
+      this.request<Record<string, any>>('POST', '/auth/telegram/send', { body: { email } }),
+    verifyTelegramOtp: (data: { email: string; code: string }) =>
+      this.request<Record<string, any>>('POST', '/auth/telegram/verify', { body: data }),
+    sendEmailVerification: (email: string) =>
+      this.request<Record<string, any>>('POST', '/auth/email/send', { body: { email } }),
+    verifyEmail: (code: string) =>
+      this.request<Record<string, any>>('POST', '/auth/email/verify', { body: { code } }),
+    claimUsername: (username: string) =>
+      this.request<Record<string, any>>('POST', '/auth/username', { body: { username } }),
+    setMasterPassword: (data: {
+      masterPass: string;
+      currentMasterPass?: string;
+      disableManaged?: boolean;
+    }) => this.request<Record<string, any>>('POST', '/auth/keys/password', { body: data }),
     logout: () => this.request<{ success: boolean }>('DELETE', '/token'),
     guide: (opts: { workspaceId?: string | null; repo?: string | null; existingVersion?: string | null } = {}) =>
       this.request<Record<string, any>>('GET', '/agent/guide', {
@@ -395,7 +428,7 @@ export class KylrixClient {
       });
       return toListResult<FormRecord>(raw);
     },
-    get: (id: string): Promise<FormRecord> => this.request('GET', `/forms/${id}`),
+    get: (id: string): Promise<FormRecord> => this.request('GET', `/forms/${encodeURIComponent(id)}`),
     create: (data: FormCreateInput): Promise<FormRecord> =>
       this.request('POST', '/forms', {
         body: {
@@ -403,8 +436,27 @@ export class KylrixClient {
           workspaceId: data.workspaceId || this.activeWorkspaceId,
         },
       }),
+    update: (id: string, data: Record<string, unknown>): Promise<FormRecord> =>
+      this.request('PATCH', `/forms/${encodeURIComponent(id)}`, { body: data }),
     delete: (id: string): Promise<{ success: boolean }> =>
-      this.request('DELETE', `/forms/${id}`),
+      this.request('DELETE', `/forms/${encodeURIComponent(id)}`),
+    listResponses: async (id: string): Promise<any> => {
+      const raw = await this.request('GET', `/forms/${encodeURIComponent(id)}/responses`);
+      return Array.isArray(raw) ? raw : Array.isArray(raw?.responses) ? raw.responses : toListResult(raw);
+    },
+    submitResponse: (id: string, data: { answers: Record<string, string>; visitorId?: string; responseId?: string }) =>
+      this.request<any>('POST', `/forms/${encodeURIComponent(id)}/responses`, { body: data }),
+    getSubmission: (id: string, visitorId?: string) =>
+      this.request<any>('GET', `/forms/${encodeURIComponent(id)}/submission`, {
+        query: { visitorId },
+      }),
+    getPublic: (id: string) => this.request<any>('GET', `/forms/public/${encodeURIComponent(id)}`),
+    getPublicSubmission: (id: string, visitorId?: string) =>
+      this.request<any>('GET', `/forms/public/${encodeURIComponent(id)}/submission`, {
+        query: { visitorId },
+      }),
+    submitPublic: (id: string, data: { answers: Record<string, string>; visitorId?: string; responseId?: string }) =>
+      this.request<any>('POST', `/forms/public/${encodeURIComponent(id)}/responses`, { body: data }),
   };
 
   // ── 7. Flows ──
@@ -413,42 +465,86 @@ export class KylrixClient {
       const raw = await this.request('GET', '/flows', { query: { limit } });
       return toListResult<FlowRecord>(raw);
     },
-    get: (id: string): Promise<FlowRecord> => this.request('GET', `/flows/${id}`),
+    get: (id: string): Promise<FlowRecord> => this.request('GET', `/flows/${encodeURIComponent(id)}`),
     create: (data: FlowCreateInput): Promise<FlowRecord> =>
       this.request('POST', '/flows', { body: data }),
     update: (id: string, data: Partial<FlowCreateInput>): Promise<FlowRecord> =>
-      this.request('PATCH', `/flows/${id}`, { body: data }),
+      this.request('PATCH', `/flows/${encodeURIComponent(id)}`, { body: data }),
     delete: (id: string): Promise<{ success: boolean }> =>
-      this.request('DELETE', `/flows/${id}`),
+      this.request('DELETE', `/flows/${encodeURIComponent(id)}`),
     templates: (): Promise<{ items: any[] }> => this.request('GET', '/flows/templates'),
     primitives: (): Promise<{ actions: any[]; triggers: any[]; templates: any[] }> =>
       this.request('GET', '/flows/primitives'),
     draft: (prompt: string, workspaceId?: string | null): Promise<any> =>
       this.request('POST', '/flows/draft', { body: { prompt, workspaceId } }),
     run: (id: string, data: Record<string, unknown> = {}): Promise<any> =>
-      this.request('POST', `/flows/${id}/run`, { body: data }),
+      this.request('POST', `/flows/${encodeURIComponent(id)}/run`, { body: data }),
     runs: (id: string, limit = 25): Promise<any> =>
-      this.request('GET', `/flows/${id}/runs`, { query: { limit } }),
-    install: (id: string): Promise<any> =>
-      this.request('POST', `/flows/${id}/installations`, { body: {} }),
+      this.request('GET', `/flows/${encodeURIComponent(id)}/runs`, { query: { limit } }),
+    install: (id: string, scope?: string): Promise<any> =>
+      this.request('POST', `/flows/${encodeURIComponent(id)}/installations`, {
+        body: scope ? { scope } : {},
+      }),
     uninstall: (id: string): Promise<any> =>
-      this.request('DELETE', `/flows/${id}/installations`),
+      this.request('DELETE', `/flows/${encodeURIComponent(id)}/installations`),
+    listInstallations: (): Promise<any[]> => this.request('GET', '/flows/installations'),
+    listShared: (): Promise<any[]> => this.request('GET', '/flows/shared'),
+    installShared: (id: string): Promise<any> =>
+      this.request('POST', `/flows/shared/${encodeURIComponent(id)}/install`),
+    uninstallShared: (id: string): Promise<any> =>
+      this.request('DELETE', `/flows/shared/${encodeURIComponent(id)}`),
+    listBindings: (id: string): Promise<any[]> =>
+      this.request('GET', `/flows/${encodeURIComponent(id)}/bindings`),
+    setBinding: (id: string, data: Record<string, unknown>): Promise<any> =>
+      this.request('PATCH', `/flows/${encodeURIComponent(id)}/bindings`, { body: data }),
+    removeBinding: (id: string, data: Record<string, unknown>): Promise<any> =>
+      this.request('DELETE', `/flows/${encodeURIComponent(id)}/bindings`, { body: data }),
+    getActivation: (id: string): Promise<any> =>
+      this.request('GET', `/flows/${encodeURIComponent(id)}/activation`),
+    updateActivation: (id: string, data: { enabled?: boolean; surfaces?: string[] }): Promise<any> =>
+      this.request('PATCH', `/flows/${encodeURIComponent(id)}/activation`, { body: data }),
+    share: (id: string, data: { isPublic: boolean; expectedUpdatedAt?: string }): Promise<any> =>
+      this.request('POST', `/flows/${encodeURIComponent(id)}/share`, { body: data }),
+    publish: (id: string, data: Record<string, unknown> = {}): Promise<any> =>
+      this.request('POST', `/flows/${encodeURIComponent(id)}/publish`, { body: data }),
+    getObjectFlows: (opts: { kind: string; id: string; workspaceId?: string | null }) =>
+      this.request<any>('GET', '/flows/object', { query: opts }),
+    setObjectFlow: (data: {
+      kind: string;
+      id: string;
+      flowId: string;
+      enabled: boolean;
+      workspaceId?: string | null;
+    }) => this.request<any>('POST', '/flows/object', { body: data }),
+    getPublic: (id: string) => this.request<any>('GET', `/public/flows/${encodeURIComponent(id)}`),
   };
 
-  // ── 8. Chats & Hangouts ──
+  // ── 8. Chats, Inbox & Hangouts ──
   public chats = {
     list: async (limit = 25): Promise<ListResult<ChatRecord>> => {
       const raw = await this.request('GET', '/chats', { query: { limit } });
       return toListResult<ChatRecord>(raw);
     },
-    get: (id: string): Promise<ChatRecord> => this.request('GET', `/chats/${id}`),
+    get: (id: string): Promise<ChatRecord> => this.request('GET', `/chats/${encodeURIComponent(id)}`),
+    createConversation: (data: Record<string, unknown>) =>
+      this.request<any>('POST', '/chats', { body: data }),
+    deleteConversation: (id: string) =>
+      this.request<any>('DELETE', `/chats/${encodeURIComponent(id)}`),
+    markRead: (id: string) =>
+      this.request<any>('POST', `/chats/${encodeURIComponent(id)}/read`),
     messages: async (
       conversationId: string,
       limit = 50,
       channelId?: string | null,
+      opts: { before?: string; asAgentId?: string } = {},
     ): Promise<ListResult<ChatMessageRecord>> => {
-      const raw = await this.request('GET', `/chats/${conversationId}/messages`, {
-        query: { limit, channelId: channelId || undefined },
+      const raw = await this.request('GET', `/chats/${encodeURIComponent(conversationId)}/messages`, {
+        query: {
+          limit,
+          channelId: channelId || undefined,
+          before: opts.before,
+          asAgentId: opts.asAgentId,
+        },
       });
       return toListResult<ChatMessageRecord>(raw);
     },
@@ -460,33 +556,60 @@ export class KylrixClient {
       replyToMessageId?: string;
       asAgentId?: string;
       isEncrypted?: boolean;
-    }) => this.request('POST', '/chats', { body: data }),
+    }) =>
+      data.conversationId
+        ? this.request('POST', `/chats/${encodeURIComponent(data.conversationId)}/messages`, { body: data })
+        : this.request('POST', '/chats', { body: data }),
     channels: async (conversationId: string): Promise<ListResult<ChatChannelRecord>> => {
-      const raw = await this.request('GET', `/chats/${conversationId}/channels`);
+      const raw = await this.request('GET', `/chats/${encodeURIComponent(conversationId)}/channels`);
       return toListResult<ChatChannelRecord>(raw);
     },
     createChannel: (conversationId: string, name: string): Promise<ChatChannelRecord> =>
-      this.request('POST', `/chats/${conversationId}/channels`, { body: { name } }),
+      this.request('POST', `/chats/${encodeURIComponent(conversationId)}/channels`, { body: { name } }),
     renameChannel: (conversationId: string, channelId: string, name: string): Promise<ChatChannelRecord> =>
-      this.request('PATCH', `/chats/${conversationId}/channels/${channelId}`, { body: { name } }),
+      this.request('PATCH', `/chats/${encodeURIComponent(conversationId)}/channels/${encodeURIComponent(channelId)}`, { body: { name } }),
     deleteChannel: (conversationId: string, channelId: string): Promise<{ success: boolean }> =>
-      this.request('DELETE', `/chats/${conversationId}/channels/${channelId}`),
+      this.request('DELETE', `/chats/${encodeURIComponent(conversationId)}/channels/${encodeURIComponent(channelId)}`),
+    ensureWorkspaceInbox: (data: { workspaceId?: string; workspaceName?: string; inboxType?: 'workspace' | 'personal' }) =>
+      this.request<any>('POST', '/inbox', { body: { ...data, inboxType: data.inboxType ?? 'workspace' } }),
+    listInboxThreads: (conversationId: string) =>
+      this.request<any[]>('GET', `/chats/${encodeURIComponent(conversationId)}/threads`),
+    createInboxThread: (conversationId: string, data: { messageId: string; title?: string }) =>
+      this.request<any>('POST', `/chats/${encodeURIComponent(conversationId)}/threads`, { body: data }),
+    getInboxThread: (threadId: string) =>
+      this.request<any>('GET', `/inbox/threads/${encodeURIComponent(threadId)}`),
+    listInboxThreadMessages: (threadId: string, limit?: number) =>
+      this.request<any[]>('GET', `/inbox/threads/${encodeURIComponent(threadId)}/messages`, {
+        query: { limit },
+      }),
+    sendInboxThreadMessage: (threadId: string, content: string, id?: string) =>
+      this.request<any>('POST', `/inbox/threads/${encodeURIComponent(threadId)}/messages`, {
+        body: { content, id },
+      }),
   };
   public hangouts = this.chats;
 
-  // ── 9. Threads ──
+  // ── 9. Threads & Comments ──
   public threads = {
     list: async (opts: { limit?: number; parentKind?: string; parentId?: string } = {}): Promise<ListResult<ThreadRecord>> => {
       const raw = await this.request('GET', '/threads', { query: opts as any });
       return toListResult<ThreadRecord>(raw);
     },
-    get: (id: string): Promise<ThreadRecord> => this.request('GET', `/threads/${id}`),
+    get: (id: string): Promise<ThreadRecord> => this.request('GET', `/threads/${encodeURIComponent(id)}`),
+    ensure: (data: Record<string, unknown>) =>
+      this.request<any>('POST', '/threads', { body: data }),
     messages: async (threadId: string, limit = 50): Promise<ListResult<ThreadMessageRecord>> => {
-      const raw = await this.request('GET', `/threads/${threadId}/messages`, { query: { limit } });
+      const raw = await this.request('GET', `/threads/${encodeURIComponent(threadId)}/messages`, { query: { limit } });
       return toListResult<ThreadMessageRecord>(raw);
     },
     sendMessage: (threadId: string, content: string): Promise<ThreadMessageRecord> =>
-      this.request('POST', `/threads/${threadId}/messages`, { body: { content } }),
+      this.request('POST', `/threads/${encodeURIComponent(threadId)}/messages`, { body: { content } }),
+    comments: async (targetType: string, targetId: string) => {
+      const raw = await this.request('GET', '/comments', { query: { targetType, targetId } });
+      return toListResult<any>(raw);
+    },
+    addComment: (targetType: string, targetId: string, content: string) =>
+      this.request<any>('POST', '/comments', { body: { targetType, targetId, content } }),
   };
 
   // ── 10. Tags ──
@@ -624,36 +747,90 @@ export class KylrixClient {
     delete: (id: string) => this.request('DELETE', `/totp/${id}`),
   };
 
-  // ── 14. Autonomous Agents & Sessions ──
+  // ── 14. Autonomous Agents, Identities & Sessions ──
   public agents = {
-    listSessions: async (opts: { limit?: number; harness?: string; workspaceId?: string } = {}): Promise<ListResult<any>> => {
+    list: async (opts: { includeDetached?: boolean; limit?: number } = {}): Promise<ListResult<any>> => {
+      const raw = await this.request<any>('GET', '/agents/identities', {
+        query: { includeDetached: opts.includeDetached, limit: opts.limit },
+      });
+      return toListResult<any>(raw);
+    },
+    get: (agentId: string) => this.request<any>('GET', `/agents/identities/${encodeURIComponent(agentId)}`),
+    mint: (data: Record<string, unknown>) =>
+      this.request<any>('POST', '/agents/identities', { body: data }),
+    update: (agentId: string, data: Record<string, unknown>) =>
+      this.request<any>('PATCH', `/agents/identities/${encodeURIComponent(agentId)}`, { body: data }),
+    delete: (agentId: string) =>
+      this.request<any>('DELETE', `/agents/identities/${encodeURIComponent(agentId)}`),
+    listMemories: (agentId: string, opts: { key?: string; limit?: number } = {}) =>
+      this.request<any[]>('GET', `/agents/identities/${encodeURIComponent(agentId)}/memories`, {
+        query: opts,
+      }),
+    setMemory: (agentId: string, data: Record<string, unknown>) =>
+      this.request<any>('POST', `/agents/identities/${encodeURIComponent(agentId)}/memories`, { body: data }),
+    deleteMemory: (agentId: string, data: Record<string, unknown>) =>
+      this.request<any>('DELETE', `/agents/identities/${encodeURIComponent(agentId)}/memories`, { body: data }),
+    listContexts: (agentId: string, opts: { key?: string; limit?: number } = {}) =>
+      this.request<any[]>('GET', `/agents/identities/${encodeURIComponent(agentId)}/contexts`, {
+        query: opts,
+      }),
+    setContext: (agentId: string, data: Record<string, unknown>) =>
+      this.request<any>('POST', `/agents/identities/${encodeURIComponent(agentId)}/contexts`, { body: data }),
+    deleteContext: (agentId: string, data: Record<string, unknown>) =>
+      this.request<any>('DELETE', `/agents/identities/${encodeURIComponent(agentId)}/contexts`, { body: data }),
+    listPermissions: (agentId: string) =>
+      this.request<any[]>('GET', `/agents/identities/${encodeURIComponent(agentId)}/permissions`),
+    grantPermission: (agentId: string, data: Record<string, unknown>) =>
+      this.request<any>('POST', `/agents/identities/${encodeURIComponent(agentId)}/permissions`, { body: data }),
+    revokePermission: (agentId: string, data: Record<string, unknown>) =>
+      this.request<any>('DELETE', `/agents/identities/${encodeURIComponent(agentId)}/permissions`, { body: data }),
+    listOwnership: (agentId: string) =>
+      this.request<any[]>('GET', `/agents/identities/${encodeURIComponent(agentId)}/ownership`),
+    changeOwnership: (agentId: string, data: Record<string, unknown>) =>
+      this.request<any>('POST', `/agents/identities/${encodeURIComponent(agentId)}/ownership`, { body: data }),
+    unlockKeychain: (agentId: string) =>
+      this.request<any>('POST', `/agents/identities/${encodeURIComponent(agentId)}/keychain/unlock`),
+    rotateKeychain: (agentId: string) =>
+      this.request<any>('POST', `/agents/identities/${encodeURIComponent(agentId)}/keychain/rotate`),
+    upgradeStandalone: (agentId: string, data: Record<string, unknown> = {}) =>
+      this.request<any>('POST', `/agents/identities/${encodeURIComponent(agentId)}/standalone`, { body: data }),
+    initIdentity: (name: string, data: Record<string, unknown> = {}) =>
+      this.request<any>('POST', `/agents/${encodeURIComponent(name)}/identity`, { body: data }),
+    listSessions: async (opts: { limit?: number; harness?: string; workspaceId?: string; scope?: string } = {}): Promise<ListResult<any>> => {
       const raw = await this.request<any[]>('GET', '/agents/sessions', {
         query: {
           limit: opts.limit ?? 25,
           harness: opts.harness,
           workspaceId: opts.workspaceId || this.activeWorkspaceId,
+          scope: opts.scope,
         },
       });
       return toListResult<any>(raw);
     },
-    getSession: (id: string) => this.request<any>('GET', `/agents/sessions/${id}`),
-    createHarnessSession: (data: { title: string; prompt?: string; harness?: string; workspaceId?: string }) =>
+    getSession: (id: string) => this.request<any>('GET', `/agents/sessions/${encodeURIComponent(id)}`),
+    createHarnessSession: (data: { title: string; prompt?: string; harness?: string; workspaceId?: string; [key: string]: unknown }) =>
       this.request<any>('POST', '/agents/harness', {
         body: {
           ...data,
           workspaceId: data.workspaceId || this.activeWorkspaceId,
         },
       }),
-    appendHarnessMirror: (sessionId: string, data: { transcript?: any; log?: string }) =>
-      this.request<any>('POST', `/agents/sessions/${sessionId}/mirror`, { body: data }),
-    deleteSession: (id: string) => this.request('DELETE', `/agents/sessions/${id}`),
+    updateSession: (id: string, data: Record<string, unknown>) =>
+      this.request<any>('PATCH', `/agents/sessions/${encodeURIComponent(id)}`, { body: data }),
+    appendHarnessMirror: (sessionId: string, data: { transcript?: any; log?: string; [key: string]: unknown }) =>
+      this.request<any>('POST', `/agents/sessions/${encodeURIComponent(sessionId)}/mirror`, { body: data }),
+    deleteSession: (id: string) => this.request('DELETE', `/agents/sessions/${encodeURIComponent(id)}`),
+    listMessages: (id: string) =>
+      this.request<any[]>('GET', `/agents/sessions/${encodeURIComponent(id)}/messages`),
+    postMessage: (id: string, data: Record<string, unknown>) =>
+      this.request<any>('POST', `/agents/sessions/${encodeURIComponent(id)}/messages`, { body: data }),
     listCheckpoints: (id: string, opts: { sinceSeq?: number; limit?: number } = {}) =>
-      this.request<any[]>('GET', `/agents/sessions/${id}/checkpoints`, {
+      this.request<any[]>('GET', `/agents/sessions/${encodeURIComponent(id)}/checkpoints`, {
         query: { since_seq: opts.sinceSeq, limit: opts.limit },
       }),
     createCheckpoint: (id: string, data: Record<string, unknown>) =>
-      this.request<any>('POST', `/agents/sessions/${id}/checkpoints`, { body: data }),
-    getBrief: (id: string) => this.request<any>('GET', `/agents/sessions/${id}/brief`),
+      this.request<any>('POST', `/agents/sessions/${encodeURIComponent(id)}/checkpoints`, { body: data }),
+    getBrief: (id: string) => this.request<any>('GET', `/agents/sessions/${encodeURIComponent(id)}/brief`),
     resume: (opts: { sessionId?: string; repo?: string; workspaceId?: string; sinceSeq?: number } = {}) =>
       this.request<any>('GET', '/agents/resume', {
         query: {
@@ -663,12 +840,40 @@ export class KylrixClient {
           since_seq: opts.sinceSeq,
         },
       }),
-    createKey: (data: { agentId: string; workspaceId?: string; scopes?: string[] }) =>
+    createKey: (data: { agentId: string; workspaceId?: string; scopes?: string[]; [key: string]: unknown }) =>
       this.request<any>('POST', '/agents/keys', { body: data }),
     provision: (data: any) => this.request<any>('POST', '/agents/provision', { body: data }),
   };
 
-  // ── 14b. Public Feedback / Bug Reports ──
+  // ── 14c. Harnesses, Driver Claims & Instructors ──
+  public harnesses = {
+    register: (data: Record<string, unknown>) =>
+      this.request<any>('POST', '/harnesses/register', { body: data }),
+    list: async (limit?: number) => {
+      const raw = await this.request<any>('GET', '/harnesses', { query: { limit } });
+      return raw?.harnesses ?? raw;
+    },
+    overview: () => this.request<any>('GET', '/harnesses', { query: { overview: 'true' } }),
+    get: (id: string) => this.request<any>('GET', `/harnesses/${encodeURIComponent(id)}`),
+    listClaims: (opts: Record<string, string | boolean | undefined> = {}) =>
+      this.request<any>('GET', '/harnesses/claims', { query: opts }),
+    claim: (data: Record<string, unknown>) =>
+      this.request<any>('POST', '/harnesses/claims', { body: data }),
+    heartbeat: (claimId: string, data: Record<string, unknown> = {}) =>
+      this.request<any>('POST', `/harnesses/claims/${encodeURIComponent(claimId)}/heartbeat`, { body: data }),
+    release: (claimId: string, data: Record<string, unknown> = {}) =>
+      this.request<any>('POST', `/harnesses/claims/${encodeURIComponent(claimId)}/release`, { body: data }),
+    deleteClaim: (claimId: string) =>
+      this.request<any>('DELETE', `/harnesses/claims/${encodeURIComponent(claimId)}`),
+    listInstructors: (opts: { targetType?: string; targetId?: string; includeRevoked?: boolean } = {}) =>
+      this.request<any>('GET', '/harnesses/instructors', { query: opts }),
+    grantInstructor: (data: Record<string, unknown>) =>
+      this.request<any>('POST', '/harnesses/instructors', { body: data }),
+    revokeInstructor: (id: string) =>
+      this.request<any>('DELETE', `/harnesses/instructors/${encodeURIComponent(id)}`),
+  };
+
+  // ── 14d. Public Feedback / Bug Reports ──
   public feedback = {
     submit: (data: {
       details: string;
@@ -683,11 +888,149 @@ export class KylrixClient {
   // ── 15. Billing & Subscription ──
   public billing = {
     status: () => this.request<any>('GET', '/billing/status'),
-    checkout: (data: { planId: string; months?: number; ticker?: string; couponId?: string }) =>
-      this.request<any>('POST', '/billing/checkout', { body: data }),
+    checkout: (data: {
+      planId: string;
+      method?: string;
+      months?: number;
+      seats?: number;
+      countryCode?: string;
+      ticker?: string;
+      couponId?: string;
+      giftRecipientId?: string;
+      giftRecipientName?: string;
+      giftMessage?: string;
+    }) => this.request<any>('POST', '/billing/checkout', { body: data }),
     coins: () => this.request<any[]>('GET', '/billing/coins'),
+    listPayments: (opts: { status?: string; limit?: number } = {}) =>
+      this.request<any>('GET', '/billing/payments', { query: opts }),
+    getPayment: (id: string) =>
+      this.request<any>('GET', `/billing/payments/${encodeURIComponent(id)}`),
+    refreshPayment: (id: string) =>
+      this.request<any>('POST', `/billing/payments/${encodeURIComponent(id)}/refresh`),
+    cancelPayment: (id: string) =>
+      this.request<any>('POST', `/billing/payments/${encodeURIComponent(id)}/cancel`),
+    resumePayment: (id: string) =>
+      this.request<any>('POST', `/billing/payments/${encodeURIComponent(id)}/resume`),
     claimCoupon: (couponId: string) =>
-      this.request<any>('POST', '/billing/coupon', { body: { couponId } }),
+      this.request<any>('POST', '/billing/claim', { body: { couponId } }),
+  };
+
+  // ── 15d. Feed & Articles ──
+  public feed = {
+    publish: (data: Record<string, unknown>) =>
+      this.request<any>('POST', '/feed/publish', { body: data }),
+    unpublish: (data: Record<string, unknown>) =>
+      this.request<any>('POST', '/feed/unpublish', { body: data }),
+    publishable: () => this.request<any[]>('GET', '/feed/publishable'),
+    list: async (opts: {
+      limit?: number;
+      category?: string;
+      sourceKind?: string;
+      author?: string;
+      handle?: string;
+    } = {}): Promise<ListResult<any>> => {
+      const raw = await this.request<any>('GET', '/feed', { query: opts });
+      return toListResult<any>(raw);
+    },
+    get: (id: string) => this.request<any>('GET', `/feed/${encodeURIComponent(id)}`),
+    create: (data: Record<string, unknown>) =>
+      this.request<any>('POST', '/feed', { body: data }),
+    update: (id: string, data: Record<string, unknown>) =>
+      this.request<any>('PATCH', `/feed/${encodeURIComponent(id)}`, { body: data }),
+    delete: (id: string) =>
+      this.request<any>('DELETE', `/feed/${encodeURIComponent(id)}`),
+    like: (id: string) => this.request<any>('POST', `/feed/${encodeURIComponent(id)}/like`),
+    repost: (id: string, data: Record<string, unknown> = {}) =>
+      this.request<any>('POST', `/feed/${encodeURIComponent(id)}/repost`, { body: data }),
+    save: (id: string) => this.request<any>('POST', `/feed/${encodeURIComponent(id)}/save`),
+    comments: async (id: string) => {
+      const raw = await this.request<any>('GET', `/feed/${encodeURIComponent(id)}/comments`);
+      return toListResult<any>(raw);
+    },
+    addComment: (id: string, data: Record<string, unknown>) =>
+      this.request<any>('POST', `/feed/${encodeURIComponent(id)}/comments`, { body: data }),
+    deleteComment: (id: string, commentId: string) =>
+      this.request<any>('DELETE', `/feed/${encodeURIComponent(id)}/comments/${encodeURIComponent(commentId)}`),
+    attachObject: (id: string, data: Record<string, unknown>) =>
+      this.request<any>('POST', `/feed/${encodeURIComponent(id)}/objects`, { body: data }),
+    detachObject: (id: string, data: Record<string, unknown>) =>
+      this.request<any>('DELETE', `/feed/${encodeURIComponent(id)}/objects`, { body: data }),
+  };
+  public articles = {
+    list: async (opts: { limit?: number; author?: string; handle?: string } = {}): Promise<ListResult<any>> => {
+      const raw = await this.request<any>('GET', '/articles', { query: opts });
+      return toListResult<any>(raw);
+    },
+    create: (data: Record<string, unknown>) =>
+      this.request<any>('POST', '/articles', { body: data }),
+    get: (id: string) => this.request<any>('GET', `/articles/${encodeURIComponent(id)}`),
+    update: (id: string, data: Record<string, unknown>) =>
+      this.request<any>('PATCH', `/articles/${encodeURIComponent(id)}`, { body: data }),
+    delete: (id: string) =>
+      this.request<any>('DELETE', `/articles/${encodeURIComponent(id)}`),
+    chapters: async (id: string) => {
+      const raw = await this.request<any>('GET', `/articles/${encodeURIComponent(id)}/chapters`);
+      return toListResult<any>(raw);
+    },
+    addChapter: (id: string, data: Record<string, unknown>) =>
+      this.request<any>('POST', `/articles/${encodeURIComponent(id)}/chapters`, { body: data }),
+    updateChapter: (id: string, chapterId: string, data: Record<string, unknown>) =>
+      this.request<any>('POST', `/articles/${encodeURIComponent(id)}/chapters/${encodeURIComponent(chapterId)}`, { body: data }),
+    removeChapter: (id: string, chapterId: string) =>
+      this.request<any>('DELETE', `/articles/${encodeURIComponent(id)}/chapters/${encodeURIComponent(chapterId)}`),
+    reorder: (id: string, data: Record<string, unknown>) =>
+      this.request<any>('POST', `/articles/${encodeURIComponent(id)}/reorder`, { body: data }),
+  };
+
+  // ── 15e. Scheduler & Security Manager ──
+  public scheduler = {
+    jobs: (limit?: number) =>
+      this.request<any[]>('GET', '/scheduler/jobs', { query: { limit } }),
+    schedule: (data: {
+      toolId: string;
+      params?: Record<string, unknown>;
+      runAt: string;
+      intervalSeconds?: number;
+      maxAttempts?: number;
+    }) => this.request<any>('POST', '/scheduler/jobs', { body: data }),
+    reschedule: (id: string, runAt: string) =>
+      this.request<any>('PATCH', `/scheduler/jobs/${encodeURIComponent(id)}`, { body: { runAt } }),
+    cancel: (id: string) =>
+      this.request<any>('DELETE', `/scheduler/jobs/${encodeURIComponent(id)}`),
+  };
+  public security = {
+    status: () => this.request<any>('GET', '/security'),
+    scan: () => this.request<any>('POST', '/security/scan'),
+    revokeRemote: (tokenId: string, data: Record<string, unknown> = {}) =>
+      this.request<any>('DELETE', `/security/tokens/${encodeURIComponent(tokenId)}`, { body: data }),
+    reportLeak: (tokenId: string, data: Record<string, unknown> = {}) =>
+      this.request<any>('POST', `/security/tokens/${encodeURIComponent(tokenId)}/report-leak`, { body: data }),
+    restrict: (tokenId: string, data: Record<string, unknown>) =>
+      this.request<any>('POST', `/security/tokens/${encodeURIComponent(tokenId)}/restrict`, { body: data }),
+  };
+
+  // ── 15f. Public (unauthenticated) reads & reporting ──
+  public publicApi = {
+    feed: (opts: Record<string, string | number | undefined> = {}) =>
+      this.request<any>('GET', '/feed', { query: opts }),
+    feedItem: (id: string) => this.request<any>('GET', `/feed/${encodeURIComponent(id)}`),
+    feedComments: (id: string) =>
+      this.request<any>('GET', `/feed/${encodeURIComponent(id)}/comments`),
+    article: (id: string) => this.request<any>('GET', `/articles/${encodeURIComponent(id)}`),
+    articleChapters: (id: string) =>
+      this.request<any>('GET', `/articles/${encodeURIComponent(id)}/chapters`),
+    goal: (id: string) => this.request<any>('GET', `/goals/public/${encodeURIComponent(id)}`),
+    event: (id: string) => this.request<any>('GET', `/events/public/${encodeURIComponent(id)}`),
+    flow: (id: string) => this.request<any>('GET', `/flows/public/${encodeURIComponent(id)}`),
+    idea: (id: string) => this.request<any>('GET', `/ideas/public/${encodeURIComponent(id)}`),
+    form: (id: string) => this.request<any>('GET', `/forms/public/${encodeURIComponent(id)}`),
+    vault: (id: string, opts: { format?: string; pure?: boolean } = {}, headers: Record<string, string> = {}) =>
+      this.request<any>('GET', `/vault/public/${encodeURIComponent(id)}`, {
+        query: { format: opts.format, pure: opts.pure ? '1' : undefined },
+        headers,
+      }),
+    reportVault: (id: string, data: { reason?: string; details?: string }) =>
+      this.request<any>('POST', `/vault/public/${encodeURIComponent(id)}/report`, { body: data }),
   };
 
   // ── 15a. Platform admin (ADMINS allowlist + security:write) ──
@@ -805,10 +1148,26 @@ export class KylrixClient {
 
   // ── 15c. Graph objects, identities, and node sync ──
   public objects = {
-    list: async (limit = 50): Promise<ListResult<any>> => {
-      const raw = await this.request('GET', '/objects', { query: { limit } });
+    list: async (limit = 50, workspaceId?: string | null): Promise<ListResult<any>> => {
+      const raw = await this.request('GET', '/objects', {
+        query: {
+          limit,
+          workspaceId:
+            workspaceId !== undefined ? workspaceId : this.activeWorkspaceId,
+        },
+      });
       return toListResult<any>(raw);
     },
+    move: (data: {
+      kind: string;
+      id: string;
+      targetWorkspaceId?: string | null;
+      sourceWorkspaceId?: string | null;
+      vault?: Record<string, unknown>;
+      totp?: Record<string, unknown>;
+    }) => this.request<any>('POST', '/objects/move', { body: data }),
+    attachToWorkspace: (workspaceId: string, data: Record<string, unknown>) =>
+      this.request<any>('POST', `/workspaces/${encodeURIComponent(workspaceId)}/objects`, { body: data }),
   };
   public identities = {
     list: async (): Promise<ListResult<any>> => {
@@ -823,6 +1182,7 @@ export class KylrixClient {
 
   // ── 16. Global Search ──
   public search = {
+    remote: (query: string) => this.request<any>('GET', '/search', { query: { q: query } }),
     query: async (searchTerm: string, opts: { workspaceId?: string; limit?: number } = {}) => {
       const q = searchTerm.toLowerCase().trim();
       const wsId = opts.workspaceId || this.activeWorkspaceId;
@@ -884,6 +1244,15 @@ export class KylrixClient {
 
   // ── 17. Model Context Protocol (MCP) Dispatch ──
   public mcp = {
+    listTools: () =>
+      this.request<any>('POST', '/mcp', {
+        body: {
+          jsonrpc: '2.0',
+          id: ulid(),
+          method: 'tools/list',
+          params: {},
+        },
+      }),
     callTool: (name: string, args: Record<string, any> = {}) =>
       this.request('POST', '/mcp', {
         body: {

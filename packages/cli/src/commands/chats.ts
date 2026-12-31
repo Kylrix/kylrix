@@ -232,3 +232,159 @@ export async function deleteChatChannelCommand(
     process.exit(1);
   }
 }
+
+export async function createChatCommand(
+  opts: {
+    url?: string;
+    token?: string;
+    json?: boolean;
+    name?: string;
+    participants?: string;
+    participantId?: string;
+    inboxType?: string;
+    workspaceId?: string;
+    workspaceName?: string;
+    initialMessage?: string;
+    jsonData?: string;
+  },
+) {
+  try {
+    const client = requireAuthClient(opts);
+    const data: Record<string, unknown> = opts.jsonData ? JSON.parse(opts.jsonData) : {};
+    if (opts.name !== undefined) data.name = opts.name;
+    if (opts.participantId) data.participantId = opts.participantId;
+    if (opts.participants) {
+      data.participants = opts.participants.split(',').map((p) => p.trim()).filter(Boolean);
+    }
+    if (opts.inboxType) data.inboxType = opts.inboxType;
+    if (opts.workspaceId) data.workspaceId = opts.workspaceId;
+    if (opts.workspaceName) data.workspaceName = opts.workspaceName;
+    if (opts.initialMessage) data.initialMessage = opts.initialMessage;
+    const res = await client.chats.createConversation(data);
+    if (opts.json) return printJson(res);
+    printSuccess(`Created conversation ${(res as any)?.id || ''}`);
+  } catch (err: any) {
+    printError('Failed to create conversation', err);
+    process.exit(1);
+  }
+}
+
+export async function ensureWorkspaceInboxCommand(
+  opts: { url?: string; token?: string; json?: boolean; workspaceId?: string; workspaceName?: string; inboxType?: string; personal?: boolean },
+) {
+  try {
+    const res = await requireAuthClient(opts).chats.ensureWorkspaceInbox({
+      workspaceId: opts.workspaceId,
+      workspaceName: opts.workspaceName,
+      inboxType: opts.personal ? 'personal' : ((opts.inboxType as any) || 'workspace'),
+    });
+    if (opts.json) return printJson(res);
+    printSuccess(`Workspace inbox ready${(res as any)?.conversationId || (res as any)?.id ? ` (${(res as any).conversationId || (res as any).id})` : ''}`);
+  } catch (err: any) {
+    printError('Failed to ensure workspace inbox', err);
+    process.exit(1);
+  }
+}
+
+export async function deleteChatCommand(id: string, opts: { url?: string; token?: string; json?: boolean }) {
+  try {
+    const res = await requireAuthClient(opts).chats.deleteConversation(id);
+    if (opts.json) return printJson(res);
+    printSuccess(`Deleted conversation ${id}`);
+  } catch (err: any) {
+    printError(`Failed to delete conversation "${id}"`, err);
+    process.exit(1);
+  }
+}
+
+export async function markChatReadCommand(id: string, opts: { url?: string; token?: string; json?: boolean }) {
+  try {
+    const res = await requireAuthClient(opts).chats.markRead(id);
+    if (opts.json) return printJson(res);
+    printSuccess(`Marked conversation ${id} as read`);
+  } catch (err: any) {
+    printError(`Failed to mark conversation "${id}" read`, err);
+    process.exit(1);
+  }
+}
+
+// ── Inbox threads ──
+export async function listInboxThreadsCommand(conversationId: string, opts: { url?: string; token?: string; json?: boolean }) {
+  try {
+    const res = await requireAuthClient(opts).chats.listInboxThreads(conversationId);
+    if (opts.json) return printJson(res);
+    const rows = (Array.isArray(res) ? res : (res as any)?.items || []).map((t: any) => ({
+      id: t.id,
+      title: t.title || '',
+      messageId: t.messageId || t.rootMessageId || '',
+      updatedAt: t.updatedAt || '',
+    }));
+    printTable(rows, ['id', 'title', 'messageId', 'updatedAt']);
+  } catch (err: any) {
+    printError(`Failed to list inbox threads for "${conversationId}"`, err);
+    process.exit(1);
+  }
+}
+
+export async function createInboxThreadCommand(
+  conversationId: string,
+  opts: { url?: string; token?: string; json?: boolean; messageId?: string; title?: string; jsonData?: string },
+) {
+  try {
+    const data: Record<string, unknown> = opts.jsonData ? JSON.parse(opts.jsonData) : {};
+    if (opts.messageId) data.messageId = opts.messageId;
+    if (opts.title) data.title = opts.title;
+    const res = await requireAuthClient(opts).chats.createInboxThread(conversationId, data as any);
+    if (opts.json) return printJson(res);
+    printSuccess(`Created thread ${(res as any)?.id || ''}`);
+  } catch (err: any) {
+    printError('Failed to create inbox thread', err);
+    process.exit(1);
+  }
+}
+
+export async function getInboxThreadCommand(threadId: string, opts: { url?: string; token?: string; json?: boolean }) {
+  try {
+    const res = await requireAuthClient(opts).chats.getInboxThread(threadId);
+    if (opts.json) return printJson(res);
+    console.log(JSON.stringify(res, null, 2));
+  } catch (err: any) {
+    printError(`Failed to get inbox thread "${threadId}"`, err);
+    process.exit(1);
+  }
+}
+
+export async function listInboxThreadMessagesCommand(
+  threadId: string,
+  opts: { url?: string; token?: string; json?: boolean; limit?: string },
+) {
+  try {
+    const res = await requireAuthClient(opts).chats.listInboxThreadMessages(
+      threadId,
+      opts.limit ? parseInt(opts.limit, 10) : undefined,
+    );
+    if (opts.json) return printJson(res);
+    const items = Array.isArray(res) ? res : (res as any)?.items || [];
+    for (const msg of items) {
+      console.log(`[${pc.dim((msg.createdAt || '').slice(11, 16))}] ${pc.bold(msg.senderId || msg.userId || 'user')}: ${msg.content}`);
+    }
+  } catch (err: any) {
+    printError(`Failed to list inbox thread messages for "${threadId}"`, err);
+    process.exit(1);
+  }
+}
+
+export async function sendInboxThreadMessageCommand(
+  threadId: string,
+  content: string,
+  opts: { url?: string; token?: string; json?: boolean; id?: string },
+) {
+  try {
+    const res = await requireAuthClient(opts).chats.sendInboxThreadMessage(threadId, content, opts.id);
+    if (opts.json) return printJson(res);
+    printSuccess('Message sent to inbox thread');
+  } catch (err: any) {
+    printError('Failed to send inbox thread message', err);
+    process.exit(1);
+  }
+}

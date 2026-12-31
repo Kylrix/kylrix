@@ -7,7 +7,7 @@ import * as clack from '@clack/prompts';
 import { buildChildEnv } from '../lib/security/child-env';
 
 export const PACKAGE_NAME = '@kylrix/cli';
-export const CURRENT_VERSION = '1.0.58';
+export const CURRENT_VERSION = '1.0.59';
 
 const CACHE_DIR = path.join(os.homedir(), '.kylrix');
 const CACHE_FILE = path.join(CACHE_DIR, 'update-cache.json');

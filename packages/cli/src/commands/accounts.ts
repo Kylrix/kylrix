@@ -5,6 +5,7 @@ import {
   removeAccount,
   resolveEnvironment,
   loadConfig,
+  saveMasterConfig,
 } from '../config';
 import { printError, printInfo, printJson, printSuccess } from '../formatter';
 

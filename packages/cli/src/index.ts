@@ -184,6 +184,167 @@ import { runStdioMcpServer } from './mcp/stdio';
 import { CURRENT_VERSION, scheduleBackgroundUpdateCheck } from './updater';
 import { shouldUseAetMode } from './aet/token';
 import { stripCliOptions } from './lib/utils/args';
+import {
+  authStatusCommand,
+  authSigninCommand,
+  authOtpSendCommand,
+  authOtpVerifyCommand,
+  authTelegramSendCommand,
+  authTelegramVerifyCommand,
+  authEmailSendCommand,
+  authEmailVerifyCommand,
+  authUsernameCommand,
+  authPasswordCommand,
+  profileGetCommand,
+  profileUpdateCommand,
+  preferencesGetCommand,
+  preferencesUpdateCommand,
+  notificationsListCommand,
+  notificationsCountCommand,
+  notificationsReadAllCommand,
+  notificationsReadCommand,
+  tokenInfoCommand,
+  tokenEnclaveCommand,
+  tokenScopesCommand,
+  tokenScopesUpdateCommand,
+  tokenRevokeCurrentCommand,
+  patListCommand,
+  patCreateCommand,
+  patRevokeCommand,
+  agentGuideCommand,
+} from './commands/account';
+import {
+  feedListCommand,
+  feedGetCommand,
+  feedPublishCommand,
+  feedUnpublishCommand,
+  feedPublishableCommand,
+  feedCreateCommand,
+  feedUpdateCommand,
+  feedDeleteCommand,
+  feedLikeCommand,
+  feedRepostCommand,
+  feedSaveCommand,
+  feedCommentsCommand,
+  feedAddCommentCommand,
+  feedDeleteCommentCommand,
+  feedObjectCommand,
+  articlesListCommand,
+  articleGetCommand,
+  articleCreateCommand,
+  articleUpdateCommand,
+  articleDeleteCommand,
+  articleChaptersCommand,
+  articleAddChapterCommand,
+  articleUpdateChapterCommand,
+  articleRemoveChapterCommand,
+  articleReorderCommand,
+  publicGetCommand,
+  publicFeedCommand,
+  publicReportVaultCommand,
+} from './commands/feed';
+import {
+  harnessListCommand,
+  harnessOverviewCommand,
+  harnessGetCommand,
+  harnessRegisterCommand,
+  harnessClaimsListCommand,
+  harnessClaimCommand,
+  harnessHeartbeatCommand,
+  harnessReleaseCommand,
+  harnessInstructorsListCommand,
+  harnessGrantInstructorCommand,
+  harnessRevokeInstructorCommand,
+  schedulerJobsCommand,
+  schedulerScheduleCommand,
+  schedulerRescheduleCommand,
+  schedulerCancelCommand,
+  securityStatusCommand,
+  securityScanCommand,
+  securityRevokeCommand,
+  securityReportLeakCommand,
+  securityRestrictCommand,
+  apiCommand,
+} from './commands/platform';
+import {
+  listAgentIdentitiesCommand,
+  getAgentIdentityCommand,
+  mintAgentCommand,
+  updateAgentCommand,
+  deleteAgentCommand,
+  agentInitIdentityCommand,
+  listAgentMemoriesCommand,
+  setAgentMemoryCommand,
+  deleteAgentMemoryCommand,
+  listAgentContextsCommand,
+  setAgentContextCommand,
+  deleteAgentContextCommand,
+  listAgentPermissionsCommand,
+  grantAgentPermissionCommand,
+  revokeAgentPermissionCommand,
+  listAgentOwnershipCommand,
+  changeAgentOwnershipCommand,
+  unlockAgentKeychainCommand,
+  rotateAgentKeychainCommand,
+  upgradeAgentStandaloneCommand,
+  updateAgentSessionCommand,
+  listAgentSessionMessagesCommand,
+  postAgentSessionMessageCommand,
+  mirrorAgentSessionCommand,
+  createAgentKeyCommand,
+  provisionAgentCommand,
+} from './commands/agent-identities';
+import { mcpToolsCommand, mcpCallCommand } from './commands/mcp';
+import {
+  updateFormCommand,
+  listFormResponsesCommand,
+  submitFormResponseCommand,
+  formSubmissionCommand,
+  publicFormCommand,
+  publicFormSubmissionCommand,
+  submitPublicFormCommand,
+} from './commands/forms';
+import {
+  listSharedFlowsCommand,
+  installSharedFlowCommand,
+  uninstallSharedFlowCommand,
+  listFlowInstallationsCommand,
+  listFlowBindingsCommand,
+  setFlowBindingCommand,
+  removeFlowBindingCommand,
+  getFlowActivationCommand,
+  updateFlowActivationCommand,
+  shareFlowCommand,
+  publishFlowCommand,
+  getObjectFlowsCommand,
+  setObjectFlowCommand,
+  getPublicFlowCommand,
+} from './commands/flows';
+import {
+  listBillingPaymentsCommand,
+  getBillingPaymentCommand,
+  refreshBillingPaymentCommand,
+  cancelBillingPaymentCommand,
+  resumeBillingPaymentCommand,
+} from './commands/billing';
+import {
+  createChatCommand,
+  ensureWorkspaceInboxCommand,
+  deleteChatCommand,
+  markChatReadCommand,
+  listInboxThreadsCommand,
+  createInboxThreadCommand,
+  getInboxThreadCommand,
+  listInboxThreadMessagesCommand,
+  sendInboxThreadMessageCommand,
+} from './commands/chats';
+import {
+  getThreadCommand,
+  ensureThreadCommand,
+  listCommentsCommand,
+  addCommentCommand,
+} from './commands/threads';
+import { moveObjectCommand, attachWorkspaceObjectCommand } from './commands/graph';
 
 // Run non-blocking background update check
 scheduleBackgroundUpdateCheck();
@@ -930,6 +1091,7 @@ program
   .description('Unified search across ideas, goals, events, forms, flows, and secrets')
   .option('-l, --limit <number>', 'Number of results (default: 50, 0 for all)', '50')
   .option('-a, --all', 'Return all results without limit')
+  .option('--remote', 'Query the server-side unified search index instead of local-first search')
   .action((query, cmdOpts) => searchCommand(query, { ...program.opts(), ...cmdOpts }));
 
 // ── 9. Share Links ──
@@ -1071,6 +1233,7 @@ flows
 flows
   .command('install <id>')
   .description('Install a flow for the current account')
+  .option('--scope <scope>', 'Installation scope (personal or workspace)')
   .action((id, cmdOpts) => installFlowCommand(id, { ...program.opts(), ...cmdOpts }));
 
 flows
@@ -1298,8 +1461,14 @@ billing
   .command('checkout <planId>')
   .description('Create an upgrade checkout session or direct on-chain crypto payment address')
   .option('-m, --months <count>', 'Number of months to purchase', '1')
+  .option('--method <method>', 'Payment method: card or crypto')
+  .option('--seats <count>', 'Seat count for Teams plans')
+  .option('--country <code>', 'Billing country code (default US)')
   .option('--ticker <coin>', 'Direct crypto coin ticker (e.g. polygon/usdt, btc, solana/usdt)')
   .option('--coupon <couponId>', 'Discount coupon code')
+  .option('--gift-recipient-id <userId>', 'Gift the subscription to a user ID')
+  .option('--gift-recipient-name <name>', 'Gift recipient name')
+  .option('--gift-message <message>', 'Gift message')
   .action((planId, cmdOpts) => checkoutBillingCommand(planId, { ...program.opts(), ...cmdOpts }));
 
 billing
@@ -1589,11 +1758,841 @@ program
   .action((cmdOpts) => updateCommand({ ...program.opts(), ...cmdOpts }));
 
 // ── 20. MCP Stdio Server Bridge ──
-program
+const mcp = program
   .command('mcp')
-  .description('Start the Model Context Protocol (MCP) server over stdio for AI clients (Claude, Cursor, Windsurf)')
+  .description('Start the Model Context Protocol (MCP) server over stdio, or discover/call MCP tools directly')
   .option('--agent-token <token>', 'Agent key for local client-side secret reads (prefer KYLRIX_AGENT_KEY)')
   .action((cmdOpts) => runStdioMcpServer({ ...program.opts(), ...cmdOpts }));
+
+mcp
+  .command('tools [query]')
+  .description('List live MCP tools exposed by the server')
+  .option('--full', 'Show full tool descriptions')
+  .action((query, cmdOpts) => mcpToolsCommand(query, { ...program.opts(), ...cmdOpts }));
+
+mcp
+  .command('call <toolName> [json]')
+  .description('Call an MCP tool directly with a JSON arguments object or @file.json')
+  .action((toolName, json, cmdOpts) => mcpCallCommand(toolName, json, { ...program.opts(), ...cmdOpts }));
+
+
+// ── 21. Extended Auth, Profile, Tokens & Notifications ──
+const auth = program.command('auth').description('Authentication methods, OTP sign-in, and account credential management');
+
+auth
+  .command('status [email]')
+  .description('Discover available signup/signin methods and per-email account status')
+  .action((email, cmdOpts) => authStatusCommand(email, { ...program.opts(), ...cmdOpts }));
+
+auth
+  .command('signin')
+  .description('Sign in with existing account credentials')
+  .option('--email <email>', 'Account email')
+  .option('--password <password>', 'Account password')
+  .option('--identifier <value>', 'Email or username')
+  .action((cmdOpts) => authSigninCommand({ ...program.opts(), ...cmdOpts }));
+
+const otp = auth.command('otp').description('Email OTP signup and sign-in');
+otp
+  .command('send <email>')
+  .description('Send an email one-time code (creates a verified account if unknown)')
+  .action((email, cmdOpts) => authOtpSendCommand(email, { ...program.opts(), ...cmdOpts }));
+otp
+  .command('verify <email> <code>')
+  .description('Verify an email OTP code and save the session token')
+  .option('--name <name>', 'Display name for new accounts')
+  .action((email, code, cmdOpts) => authOtpVerifyCommand(email, code, { ...program.opts(), ...cmdOpts }));
+
+const telegram = auth.command('telegram').description('Telegram OTP sign-in');
+telegram
+  .command('send <email>')
+  .description('Send a Telegram sign-in code')
+  .action((email, cmdOpts) => authTelegramSendCommand(email, { ...program.opts(), ...cmdOpts }));
+telegram
+  .command('verify <email> <code>')
+  .description('Verify a Telegram sign-in code')
+  .action((email, code, cmdOpts) => authTelegramVerifyCommand(email, code, { ...program.opts(), ...cmdOpts }));
+
+const authEmail = auth.command('email').description('Authenticated email verification');
+authEmail
+  .command('send <email>')
+  .description('Send an email verification code for the signed-in account')
+  .action((email, cmdOpts) => authEmailSendCommand(email, { ...program.opts(), ...cmdOpts }));
+authEmail
+  .command('verify <code>')
+  .description('Verify the signed-in account email with a code')
+  .action((code, cmdOpts) => authEmailVerifyCommand(code, { ...program.opts(), ...cmdOpts }));
+
+auth
+  .command('username <username>')
+  .description('Claim or update the account username')
+  .action((username, cmdOpts) => authUsernameCommand(username, { ...program.opts(), ...cmdOpts }));
+
+auth
+  .command('password')
+  .alias('master-password')
+  .description('Configure the vault keychain master passphrase')
+  .option('--master-pass <pass>', 'New master passphrase (or set KYLRIX_MASTER_PASSWORD)')
+  .option('--current-master-pass <pass>', 'Current master passphrase when rotating')
+  .option('--disable-managed', 'Remove managed escrow unlock after configuring a personal passphrase')
+  .action((cmdOpts) => authPasswordCommand({ ...program.opts(), ...cmdOpts }));
+
+auth
+  .command('guide')
+  .description('Fetch the canonical Kylrix agent guide/instructions block')
+  .option('--repo <repo>', 'Repository URL or slug')
+  .option('--existing-version <version>', 'Current AGENTS.md guide version')
+  .action((cmdOpts) => agentGuideCommand({ ...program.opts(), ...cmdOpts }));
+
+const profile = program.command('profile').description('View and update account profile');
+profile
+  .command('get')
+  .alias('show')
+  .description('Show the signed-in profile')
+  .action((cmdOpts) => profileGetCommand({ ...program.opts(), ...cmdOpts }));
+profile
+  .command('update [json]')
+  .description('Update profile fields (JSON payload or flags)')
+  .option('--display-name <name>', 'Display name')
+  .option('--bio <text>', 'Short bio')
+  .option('--website <url>', 'Website URL')
+  .action((json, cmdOpts) => profileUpdateCommand(json, { ...program.opts(), ...cmdOpts }));
+
+const preferences = program.command('preferences').alias('prefs').description('View and update account preferences');
+preferences
+  .command('get')
+  .description('Show current preferences')
+  .action((cmdOpts) => preferencesGetCommand({ ...program.opts(), ...cmdOpts }));
+preferences
+  .command('update <json>')
+  .description('Update preferences from a JSON object or @file.json')
+  .action((json, cmdOpts) => preferencesUpdateCommand(json, { ...program.opts(), ...cmdOpts }));
+
+const notifications = program.command('notifications').alias('notifs').description('Inspect and mark account notifications');
+notifications
+  .command('list')
+  .alias('ls')
+  .description('List notifications')
+  .action((cmdOpts) => notificationsListCommand({ ...program.opts(), ...cmdOpts }));
+notifications
+  .command('count')
+  .description('Show unread notification count')
+  .action((cmdOpts) => notificationsCountCommand({ ...program.opts(), ...cmdOpts }));
+notifications
+  .command('read-all')
+  .description('Mark all notifications as read')
+  .action((cmdOpts) => notificationsReadAllCommand({ ...program.opts(), ...cmdOpts }));
+notifications
+  .command('read <id>')
+  .description('Mark one notification as read')
+  .action((id, cmdOpts) => notificationsReadCommand(id, { ...program.opts(), ...cmdOpts }));
+
+const tokens = program.command('tokens').alias('token').description('Inspect current token capabilities, scopes, and PATs');
+tokens
+  .command('info')
+  .description('Show current token info')
+  .action((cmdOpts) => tokenInfoCommand({ ...program.opts(), ...cmdOpts }));
+tokens
+  .command('enclave')
+  .description('Show the current token enclave')
+  .action((cmdOpts) => tokenEnclaveCommand({ ...program.opts(), ...cmdOpts }));
+tokens
+  .command('scopes')
+  .description('List current token scopes')
+  .action((cmdOpts) => tokenScopesCommand({ ...program.opts(), ...cmdOpts }));
+tokens
+  .command('scopes-update <scopes>')
+  .description('Grant or replace token scopes (JSON array or comma-separated list)')
+  .option('--mode <mode>', 'grant (default) or replace')
+  .action((scopes, cmdOpts) => tokenScopesUpdateCommand(scopes, { ...program.opts(), ...cmdOpts }));
+tokens
+  .command('revoke')
+  .description('Revoke the current token')
+  .action((cmdOpts) => tokenRevokeCurrentCommand({ ...program.opts(), ...cmdOpts }));
+
+const pats = program.command('pats').alias('pat').description('Manage personal access tokens');
+pats
+  .command('list')
+  .alias('ls')
+  .description('List personal access tokens')
+  .action((cmdOpts) => patListCommand({ ...program.opts(), ...cmdOpts }));
+pats
+  .command('create <name>')
+  .description('Create a new personal access token')
+  .option('-s, --scopes <list>', 'Comma-separated scopes')
+  .option('--expires-in-days <days>', 'Days until expiry')
+  .action((name, cmdOpts) => patCreateCommand(name, { ...program.opts(), ...cmdOpts }));
+pats
+  .command('revoke <patId>')
+  .description('Revoke a personal access token')
+  .action((patId, cmdOpts) => patRevokeCommand(patId, { ...program.opts(), ...cmdOpts }));
+
+// ── 22. Form Update, Responses & Public Forms ──
+forms
+  .command('update <id> [json]')
+  .description('Update a form title, description, status, or schema')
+  .option('--title <title>', 'Form title')
+  .option('--description <text>', 'Form description')
+  .option('--status <status>', 'Form status')
+  .action((id, json, cmdOpts) => updateFormCommand(id, json, { ...program.opts(), ...cmdOpts }));
+
+forms
+  .command('responses <id>')
+  .description('List responses for a form')
+  .action((id, cmdOpts) => listFormResponsesCommand(id, { ...program.opts(), ...cmdOpts }));
+
+forms
+  .command('submit <id> [json]')
+  .description('Submit a response to a form (authenticated)')
+  .option('--answers <json>', 'Answers object as JSON')
+  .option('--visitor-id <id>', 'Visitor identifier')
+  .option('--response-id <id>', 'Idempotent response identifier')
+  .action((id, json, cmdOpts) => submitFormResponseCommand(id, json, { ...program.opts(), ...cmdOpts }));
+
+forms
+  .command('submission <id>')
+  .description('Get a saved submission for the form')
+  .option('--visitor-id <id>', 'Visitor identifier')
+  .action((id, cmdOpts) => formSubmissionCommand(id, { ...program.opts(), ...cmdOpts }));
+
+forms
+  .command('public <id>')
+  .description('Fetch a public form definition without auth')
+  .action((id, cmdOpts) => publicFormCommand(id, { ...program.opts(), ...cmdOpts }));
+
+forms
+  .command('public-submission <id>')
+  .description('Fetch a public form submission without auth')
+  .option('--visitor-id <id>', 'Visitor identifier')
+  .action((id, cmdOpts) => publicFormSubmissionCommand(id, { ...program.opts(), ...cmdOpts }));
+
+forms
+  .command('submit-public <id> [json]')
+  .description('Submit a response to a public form without auth')
+  .option('--answers <json>', 'Answers object as JSON')
+  .option('--visitor-id <id>', 'Visitor identifier')
+  .option('--response-id <id>', 'Idempotent response identifier')
+  .action((id, json, cmdOpts) => submitPublicFormCommand(id, json, { ...program.opts(), ...cmdOpts }));
+
+// ── 23. Extended Flow Controls ──
+flows
+  .command('shared')
+  .description('List shared flow templates available to install')
+  .action((cmdOpts) => listSharedFlowsCommand({ ...program.opts(), ...cmdOpts }));
+flows
+  .command('install-shared <id>')
+  .description('Install a shared flow template')
+  .action((id, cmdOpts) => installSharedFlowCommand(id, { ...program.opts(), ...cmdOpts }));
+flows
+  .command('uninstall-shared <id>')
+  .description('Uninstall a shared flow template')
+  .action((id, cmdOpts) => uninstallSharedFlowCommand(id, { ...program.opts(), ...cmdOpts }));
+flows
+  .command('installations')
+  .description('List flow installations for the current account')
+  .action((cmdOpts) => listFlowInstallationsCommand({ ...program.opts(), ...cmdOpts }));
+flows
+  .command('bindings <id>')
+  .description('List entity/workspace bindings for a flow')
+  .action((id, cmdOpts) => listFlowBindingsCommand(id, { ...program.opts(), ...cmdOpts }));
+flows
+  .command('bind <id> [json]')
+  .alias('binding-set')
+  .description('Create or update a flow binding')
+  .option('--entity-kind <kind>', 'Entity kind')
+  .option('--entity-id <id>', 'Entity ID')
+  .option('--workspace-id <id>', 'Workspace ID')
+  .option('--enabled <bool>', 'Enable or disable the binding')
+  .option('--surfaces <list>', 'Comma-separated surfaces')
+  .option('--config <json>', 'Binding config JSON')
+  .action((id, json, cmdOpts) => setFlowBindingCommand(id, json, { ...program.opts(), ...cmdOpts }));
+flows
+  .command('unbind <id> [json]')
+  .alias('binding-remove')
+  .description('Remove a flow binding')
+  .option('--entity-kind <kind>', 'Entity kind')
+  .option('--entity-id <id>', 'Entity ID')
+  .option('--workspace-id <id>', 'Workspace ID')
+  .action((id, json, cmdOpts) => removeFlowBindingCommand(id, json, { ...program.opts(), ...cmdOpts }));
+flows
+  .command('activation <id>')
+  .description('Get flow activation state')
+  .action((id, cmdOpts) => getFlowActivationCommand(id, { ...program.opts(), ...cmdOpts }));
+flows
+  .command('activate <id>')
+  .alias('activation-update')
+  .description('Update flow activation state')
+  .option('--enabled <bool>', 'Enable or disable')
+  .option('--surfaces <list>', 'Comma-separated surfaces')
+  .action((id, cmdOpts) => updateFlowActivationCommand(id, { ...program.opts(), ...cmdOpts }));
+flows
+  .command('share <id>')
+  .description('Publish or unpublish a flow share link')
+  .option('--public', 'Make the flow publicly shareable')
+  .option('--guest', 'Make the flow available to guests')
+  .option('--unshare', 'Disable sharing')
+  .option('--expected-updated-at <iso>', 'Optimistic concurrency timestamp')
+  .action((id, cmdOpts) =>
+    shareFlowCommand(id, {
+      ...program.opts(),
+      ...cmdOpts,
+      public: Boolean(cmdOpts.public && !cmdOpts.unshare),
+      guest: Boolean(cmdOpts.guest && !cmdOpts.unshare),
+    })
+  );
+flows
+  .command('publish <id> [json]')
+  .description('Publish a flow into the shared catalog')
+  .action((id, json, cmdOpts) => publishFlowCommand(id, json, { ...program.opts(), ...cmdOpts }));
+flows
+  .command('object-flows')
+  .alias('object')
+  .description('List flows attached to an object')
+  .option('--kind <kind>', 'Object kind')
+  .option('--id <id>', 'Object ID')
+  .option('--workspace-id <id>', 'Workspace ID')
+  .action((cmdOpts) => getObjectFlowsCommand({ ...program.opts(), ...cmdOpts }));
+flows
+  .command('set-object-flow')
+  .description('Enable or disable a flow on an object')
+  .option('--kind <kind>', 'Object kind')
+  .option('--id <id>', 'Object ID')
+  .option('--flow <flowId>', 'Flow ID')
+  .option('--enabled <bool>', 'Enable or disable')
+  .option('--workspace-id <id>', 'Workspace ID')
+  .action((cmdOpts) => setObjectFlowCommand({ ...program.opts(), ...cmdOpts }));
+flows
+  .command('public <id>')
+  .description('Fetch a public flow definition without auth')
+  .action((id, cmdOpts) => getPublicFlowCommand(id, { ...program.opts(), ...cmdOpts }));
+
+// ── 24. Billing Payment Lifecycle ──
+billing
+  .command('payments')
+  .alias('list-payments')
+  .description('List recent billing payments')
+  .option('--status <status>', 'Filter by normalized payment status')
+  .option('-l, --limit <number>', 'Max payments')
+  .action((cmdOpts) => listBillingPaymentsCommand({ ...program.opts(), ...cmdOpts }));
+billing
+  .command('payment <id>')
+  .description('Get a billing payment with lifecycle guidance')
+  .action((id, cmdOpts) => getBillingPaymentCommand(id, { ...program.opts(), ...cmdOpts }));
+billing
+  .command('refresh-payment <id>')
+  .description('Ask the provider for an out-of-band payment status check')
+  .action((id, cmdOpts) => refreshBillingPaymentCommand(id, { ...program.opts(), ...cmdOpts }));
+billing
+  .command('cancel-payment <id>')
+  .description('Cancel a payment locally')
+  .action((id, cmdOpts) => cancelBillingPaymentCommand(id, { ...program.opts(), ...cmdOpts }));
+billing
+  .command('resume-payment <id>')
+  .description('Reopen or restart a payment checkout')
+  .action((id, cmdOpts) => resumeBillingPaymentCommand(id, { ...program.opts(), ...cmdOpts }));
+
+// ── 25. Chat & Inbox Extensions ──
+chats
+  .command('create')
+  .description('Create or ensure a chat conversation')
+  .option('-n, --name <name>', 'Conversation name')
+  .option('--participants <ids>', 'Comma-separated participant IDs')
+  .option('--participant-id <id>', 'Single participant ID for direct chat')
+  .option('--inbox-type <type>', 'Inbox type')
+  .option('--workspace-id <id>', 'Workspace ID')
+  .option('--workspace-name <name>', 'Workspace name')
+  .option('--initial-message <text>', 'Initial message')
+  .option('--json-data <json>', 'Additional JSON payload')
+  .action((cmdOpts) => createChatCommand({ ...program.opts(), ...cmdOpts }));
+chats
+  .command('ensure-inbox')
+  .description('Ensure the workspace or personal inbox conversation exists')
+  .option('--workspace-id <id>', 'Workspace ID')
+  .option('--workspace-name <name>', 'Workspace name')
+  .option('--inbox-type <type>', 'Inbox type')
+  .option('--personal', 'Use the personal inbox')
+  .action((cmdOpts) => ensureWorkspaceInboxCommand({ ...program.opts(), ...cmdOpts }));
+chats
+  .command('delete <conversationId>')
+  .description('Delete a conversation')
+  .action((id, cmdOpts) => deleteChatCommand(id, { ...program.opts(), ...cmdOpts }));
+chats
+  .command('read <conversationId>')
+  .description('Mark a conversation as read')
+  .action((id, cmdOpts) => markChatReadCommand(id, { ...program.opts(), ...cmdOpts }));
+chats
+  .command('inbox-threads <conversationId>')
+  .description('List inbox threads in a conversation')
+  .action((id, cmdOpts) => listInboxThreadsCommand(id, { ...program.opts(), ...cmdOpts }));
+chats
+  .command('create-inbox-thread <conversationId>')
+  .description('Create an inbox thread')
+  .option('--message-id <id>', 'Root message ID')
+  .option('--title <title>', 'Thread title')
+  .option('--json-data <json>', 'Additional JSON payload')
+  .action((id, cmdOpts) => createInboxThreadCommand(id, { ...program.opts(), ...cmdOpts }));
+chats
+  .command('inbox-thread <threadId>')
+  .description('Get an inbox thread')
+  .action((id, cmdOpts) => getInboxThreadCommand(id, { ...program.opts(), ...cmdOpts }));
+chats
+  .command('inbox-thread-messages <threadId>')
+  .description('List messages in an inbox thread')
+  .option('-l, --limit <number>', 'Max messages')
+  .action((id, cmdOpts) => listInboxThreadMessagesCommand(id, { ...program.opts(), ...cmdOpts }));
+chats
+  .command('send-inbox-thread-message <threadId> <content>')
+  .description('Send a message to an inbox thread')
+  .option('--id <messageId>', 'Idempotent message ID')
+  .action((id, content, cmdOpts) => sendInboxThreadMessageCommand(id, content, { ...program.opts(), ...cmdOpts }));
+
+// ── 26. Thread & Comment Extensions ──
+threads
+  .command('get <id>')
+  .description('Get a thread by ID')
+  .action((id, cmdOpts) => getThreadCommand(id, { ...program.opts(), ...cmdOpts }));
+threads
+  .command('ensure')
+  .alias('create')
+  .description('Ensure a thread exists for a parent entity')
+  .option('--parent-kind <kind>', 'Parent resource kind')
+  .option('--parent-id <id>', 'Parent resource ID')
+  .option('--json-data <json>', 'Additional JSON payload')
+  .action((cmdOpts) => ensureThreadCommand({ ...program.opts(), ...cmdOpts }));
+
+const comments = program.command('comments').description('List and add comments on any target');
+comments
+  .command('list <targetType> <targetId>')
+  .alias('ls')
+  .description('List comments for a target')
+  .action((targetType, targetId, cmdOpts) =>
+    listCommentsCommand(targetType, targetId, { ...program.opts(), ...cmdOpts })
+  );
+comments
+  .command('add <targetType> <targetId> <content>')
+  .description('Add a comment to a target')
+  .action((targetType, targetId, content, cmdOpts) =>
+    addCommentCommand(targetType, targetId, content, { ...program.opts(), ...cmdOpts })
+  );
+
+// ── 27. Agent Identity, Memory, Context & Permission Commands ──
+agents
+  .command('identities')
+  .alias('agents-list')
+  .description('List minted agent identities')
+  .option('--include-detached', 'Include detached agent identities')
+  .option('-l, --limit <number>', 'Max identities')
+  .action((cmdOpts) => listAgentIdentitiesCommand({ ...program.opts(), ...cmdOpts }));
+agents
+  .command('identity <agentId>')
+  .description('Get an agent identity')
+  .action((id, cmdOpts) => getAgentIdentityCommand(id, { ...program.opts(), ...cmdOpts }));
+agents
+  .command('mint [json]')
+  .description('Mint a new agent identity')
+  .option('--name <name>', 'Agent name')
+  .option('--harness <harness>', 'Harness name')
+  .action((json, cmdOpts) => mintAgentCommand(json, { ...program.opts(), ...cmdOpts }));
+agents
+  .command('update-identity <agentId> <json>')
+  .description('Update an agent identity')
+  .action((id, json, cmdOpts) => updateAgentCommand(id, json, { ...program.opts(), ...cmdOpts }));
+agents
+  .command('delete-identity <agentId>')
+  .description('Delete an agent identity')
+  .action((id, cmdOpts) => deleteAgentCommand(id, { ...program.opts(), ...cmdOpts }));
+agents
+  .command('init-identity <name> [json]')
+  .description('Initialize a harness-named agent identity')
+  .action((name, json, cmdOpts) => agentInitIdentityCommand(name, json, { ...program.opts(), ...cmdOpts }));
+agents
+  .command('memories <agentId>')
+  .description('List agent memories')
+  .option('--key <key>', 'Filter by key')
+  .option('-l, --limit <number>', 'Max memories')
+  .action((id, cmdOpts) => listAgentMemoriesCommand(id, { ...program.opts(), ...cmdOpts }));
+agents
+  .command('set-memory <agentId> <json>')
+  .description('Set an agent memory')
+  .action((id, json, cmdOpts) => setAgentMemoryCommand(id, json, { ...program.opts(), ...cmdOpts }));
+agents
+  .command('delete-memory <agentId> <json>')
+  .description('Delete an agent memory')
+  .action((id, json, cmdOpts) => deleteAgentMemoryCommand(id, json, { ...program.opts(), ...cmdOpts }));
+agents
+  .command('contexts <agentId>')
+  .description('List agent contexts')
+  .option('--key <key>', 'Filter by key')
+  .option('-l, --limit <number>', 'Max contexts')
+  .action((id, cmdOpts) => listAgentContextsCommand(id, { ...program.opts(), ...cmdOpts }));
+agents
+  .command('set-context <agentId> <json>')
+  .description('Set an agent context')
+  .action((id, json, cmdOpts) => setAgentContextCommand(id, json, { ...program.opts(), ...cmdOpts }));
+agents
+  .command('delete-context <agentId> <json>')
+  .description('Delete an agent context')
+  .action((id, json, cmdOpts) => deleteAgentContextCommand(id, json, { ...program.opts(), ...cmdOpts }));
+agents
+  .command('permissions <agentId>')
+  .description('List agent permissions')
+  .action((id, cmdOpts) => listAgentPermissionsCommand(id, { ...program.opts(), ...cmdOpts }));
+agents
+  .command('grant-permission <agentId> <json>')
+  .description('Grant an agent permission')
+  .action((id, json, cmdOpts) => grantAgentPermissionCommand(id, json, { ...program.opts(), ...cmdOpts }));
+agents
+  .command('revoke-permission <agentId> <json>')
+  .description('Revoke an agent permission')
+  .action((id, json, cmdOpts) => revokeAgentPermissionCommand(id, json, { ...program.opts(), ...cmdOpts }));
+agents
+  .command('ownership <agentId>')
+  .description('List agent ownership records')
+  .action((id, cmdOpts) => listAgentOwnershipCommand(id, { ...program.opts(), ...cmdOpts }));
+agents
+  .command('change-ownership <agentId> <json>')
+  .description('Change agent ownership')
+  .action((id, json, cmdOpts) => changeAgentOwnershipCommand(id, json, { ...program.opts(), ...cmdOpts }));
+agents
+  .command('unlock-keychain <agentId>')
+  .description('Unlock an agent keychain')
+  .action((id, cmdOpts) => unlockAgentKeychainCommand(id, { ...program.opts(), ...cmdOpts }));
+agents
+  .command('rotate-keychain <agentId>')
+  .description('Rotate an agent keychain')
+  .action((id, cmdOpts) => rotateAgentKeychainCommand(id, { ...program.opts(), ...cmdOpts }));
+agents
+  .command('upgrade-standalone <agentId> [json]')
+  .description('Upgrade an agent to a standalone identity')
+  .action((id, json, cmdOpts) => upgradeAgentStandaloneCommand(id, json, { ...program.opts(), ...cmdOpts }));
+agents
+  .command('update-session <sessionId> <json>')
+  .description('Update an agent session')
+  .action((id, json, cmdOpts) => updateAgentSessionCommand(id, json, { ...program.opts(), ...cmdOpts }));
+agents
+  .command('messages <sessionId>')
+  .description('List messages in an agent session')
+  .action((id, cmdOpts) => listAgentSessionMessagesCommand(id, { ...program.opts(), ...cmdOpts }));
+agents
+  .command('post-message <sessionId> <json>')
+  .description('Post a message to an agent session')
+  .action((id, json, cmdOpts) => postAgentSessionMessageCommand(id, json, { ...program.opts(), ...cmdOpts }));
+agents
+  .command('mirror <sessionId> <json>')
+  .description('Append a harness mirror transcript to an agent session')
+  .action((id, json, cmdOpts) => mirrorAgentSessionCommand(id, json, { ...program.opts(), ...cmdOpts }));
+agents
+  .command('create-key [json]')
+  .description('Create an agent key')
+  .option('--agent-id <id>', 'Agent ID')
+  .option('-s, --scopes <list>', 'Comma-separated scopes')
+  .action((json, cmdOpts) => createAgentKeyCommand(json, { ...program.opts(), ...cmdOpts }));
+agents
+  .command('provision [json]')
+  .description('Provision an agent via the provisioning endpoint')
+  .option('--name <name>', 'Agent name')
+  .action((json, cmdOpts) => provisionAgentCommand(json, { ...program.opts(), ...cmdOpts }));
+
+// ── 28. Harnesses, Driver Claims & Instructor Permissions ──
+const harnesses = program.command('harnesses').alias('harness').description('Register harnesses, coordinate driver claims, and grant instructor access');
+harnesses
+  .command('list')
+  .alias('ls')
+  .description('List registered harnesses')
+  .option('-l, --limit <number>', 'Max harnesses')
+  .action((cmdOpts) => harnessListCommand({ ...program.opts(), ...cmdOpts }));
+harnesses
+  .command('overview')
+  .description('Get combined harness, agent, session, and driver overview')
+  .action((cmdOpts) => harnessOverviewCommand({ ...program.opts(), ...cmdOpts }));
+harnesses
+  .command('get <id>')
+  .description('Get a harness by ID')
+  .action((id, cmdOpts) => harnessGetCommand(id, { ...program.opts(), ...cmdOpts }));
+harnesses
+  .command('register [json]')
+  .description('Register or refresh this harness instance')
+  .option('--name <name>', 'Harness name')
+  .option('--version <version>', 'Harness version')
+  .option('--instance-id <id>', 'Per-process instance ID')
+  .option('--machine-id <id>', 'Stable per-machine ID')
+  .option('--machine-label <label>', 'Human machine label')
+  .option('--platform <platform>', 'Platform identifier')
+  .action((json, cmdOpts) => harnessRegisterCommand(json, { ...program.opts(), ...cmdOpts }));
+harnesses
+  .command('claims')
+  .description('List driver claims')
+  .option('--target-type <type>', 'Target type')
+  .option('--target-id <id>', 'Target ID')
+  .option('--harness-id <id>', 'Harness ID')
+  .option('--agent-id <id>', 'Agent ID')
+  .option('--session-id <id>', 'Session ID')
+  .option('--include-inactive', 'Include released/expired claims')
+  .action((cmdOpts) => harnessClaimsListCommand({ ...program.opts(), ...cmdOpts }));
+harnesses
+  .command('claim [json]')
+  .description('Claim a driver target')
+  .option('--target-type <type>', 'Target type')
+  .option('--target-id <id>', 'Target ID')
+  .option('--agent-id <id>', 'Agent ID')
+  .option('--session-id <id>', 'Session ID')
+  .option('--mode <mode>', 'shared or exclusive')
+  .option('--lease-seconds <seconds>', 'Lease duration (30-3600)')
+  .action((json, cmdOpts) => harnessClaimCommand(json, { ...program.opts(), ...cmdOpts }));
+harnesses
+  .command('heartbeat <claimId> [json]')
+  .description('Refresh a driver claim lease')
+  .option('--lease-seconds <seconds>', 'Lease duration (30-3600)')
+  .action((id, json, cmdOpts) => harnessHeartbeatCommand(id, json, { ...program.opts(), ...cmdOpts }));
+harnesses
+  .command('release <claimId> [json]')
+  .description('Release a driver claim')
+  .action((id, json, cmdOpts) => harnessReleaseCommand(id, json, { ...program.opts(), ...cmdOpts }));
+harnesses
+  .command('instructors')
+  .description('List driving instructors')
+  .option('--target-type <type>', 'Target type')
+  .option('--target-id <id>', 'Target ID')
+  .option('--include-revoked', 'Include revoked instructors')
+  .action((cmdOpts) => harnessInstructorsListCommand({ ...program.opts(), ...cmdOpts }));
+harnesses
+  .command('grant-instructor <json>')
+  .description('Grant instructor access to an agent, session, or harness')
+  .action((json, cmdOpts) => harnessGrantInstructorCommand(json, { ...program.opts(), ...cmdOpts }));
+harnesses
+  .command('revoke-instructor <id>')
+  .description('Revoke instructor access')
+  .action((id, cmdOpts) => harnessRevokeInstructorCommand(id, { ...program.opts(), ...cmdOpts }));
+
+// ── 29. Scheduler & Security Manager ──
+const scheduler = program.command('scheduler').alias('schedule').description('Schedule and manage background tool jobs');
+scheduler
+  .command('jobs')
+  .alias('list')
+  .description('List scheduled jobs')
+  .option('-l, --limit <number>', 'Max jobs')
+  .action((cmdOpts) => schedulerJobsCommand({ ...program.opts(), ...cmdOpts }));
+scheduler
+  .command('schedule [json]')
+  .description('Schedule a tool job')
+  .option('--tool-id <id>', 'Tool ID to execute')
+  .option('--params <json>', 'Tool parameters as JSON')
+  .option('--run-at <iso>', 'ISO timestamp for one-shot execution')
+  .option('--interval-seconds <seconds>', 'Repeat interval in seconds')
+  .option('--max-attempts <count>', 'Maximum attempts')
+  .action((json, cmdOpts) => schedulerScheduleCommand(json, { ...program.opts(), ...cmdOpts }));
+scheduler
+  .command('reschedule <id> <runAt>')
+  .description('Change a scheduled job run time')
+  .action((id, runAt, cmdOpts) => schedulerRescheduleCommand(id, runAt, { ...program.opts(), ...cmdOpts }));
+scheduler
+  .command('cancel <id>')
+  .description('Cancel a scheduled job')
+  .action((id, cmdOpts) => schedulerCancelCommand(id, { ...program.opts(), ...cmdOpts }));
+
+const security = program.command('security').description('Security Manager status, key scanning, leak reports, and remote revocation');
+security
+  .command('status')
+  .description('Show security manager status and key inventory')
+  .action((cmdOpts) => securityStatusCommand({ ...program.opts(), ...cmdOpts }));
+security
+  .command('scan')
+  .description('Scan key activity for risky usage')
+  .action((cmdOpts) => securityScanCommand({ ...program.opts(), ...cmdOpts }));
+security
+  .command('revoke <tokenId> [json]')
+  .description('Revoke a key remotely')
+  .action((id, json, cmdOpts) => securityRevokeCommand(id, json, { ...program.opts(), ...cmdOpts }));
+security
+  .command('report-leak <tokenId> [json]')
+  .description('Report a leaked key')
+  .action((id, json, cmdOpts) => securityReportLeakCommand(id, json, { ...program.opts(), ...cmdOpts }));
+security
+  .command('restrict <tokenId> <json>')
+  .description('Restrict key scopes')
+  .action((id, json, cmdOpts) => securityRestrictCommand(id, json, { ...program.opts(), ...cmdOpts }));
+
+// ── 30. Feed, Articles & Public Reads ──
+const feed = program.command('feed').description('Publish and interact with feed items');
+feed
+  .command('list')
+  .alias('ls')
+  .description('List feed items')
+  .option('-l, --limit <number>', 'Max items')
+  .option('--category <category>', 'Filter by category')
+  .option('--source-kind <kind>', 'Filter by source kind')
+  .option('--author <id>', 'Filter by author')
+  .option('--handle <handle>', 'Filter by author handle')
+  .action((cmdOpts) => feedListCommand({ ...program.opts(), ...cmdOpts }));
+feed
+  .command('get <id>')
+  .description('Get a feed item')
+  .action((id, cmdOpts) => feedGetCommand(id, { ...program.opts(), ...cmdOpts }));
+feed
+  .command('publish [json]')
+  .description('Publish content to the public feed')
+  .option('--source-kind <kind>', 'Source object kind (idea, goal, article, etc.)')
+  .option('--source-id <id>', 'Source object ID')
+  .option('--id <id>', 'Source object ID alias')
+  .option('--category <category>', 'Feed category')
+  .option('--title <title>', 'Title override')
+  .option('--content <content>', 'Content override')
+  .option('--kind <kind>', 'Feed item kind')
+  .action((json, cmdOpts) => feedPublishCommand(json, { ...program.opts(), ...cmdOpts }));
+feed
+  .command('unpublish [json]')
+  .description('Remove content from the public feed')
+  .option('--id <feedItemId>', 'Feed item ID')
+  .option('--feed-item-id <id>', 'Feed item ID')
+  .option('--source-kind <kind>', 'Source object kind')
+  .option('--source-id <id>', 'Source object ID')
+  .action((json, cmdOpts) => feedUnpublishCommand(json, { ...program.opts(), ...cmdOpts }));
+feed
+  .command('publishable')
+  .description('List items eligible to be published to the feed')
+  .action((cmdOpts) => feedPublishableCommand({ ...program.opts(), ...cmdOpts }));
+feed
+  .command('create <json>')
+  .description('Create a feed item from JSON')
+  .action((json, cmdOpts) => feedCreateCommand(json, { ...program.opts(), ...cmdOpts }));
+feed
+  .command('update <id> <json>')
+  .description('Update a feed item from JSON')
+  .action((id, json, cmdOpts) => feedUpdateCommand(id, json, { ...program.opts(), ...cmdOpts }));
+feed
+  .command('delete <id>')
+  .description('Delete a feed item')
+  .action((id, cmdOpts) => feedDeleteCommand(id, { ...program.opts(), ...cmdOpts }));
+feed
+  .command('like <id>')
+  .description('Like a feed item')
+  .action((id, cmdOpts) => feedLikeCommand(id, { ...program.opts(), ...cmdOpts }));
+feed
+  .command('repost <id> [json]')
+  .description('Repost a feed item')
+  .action((id, json, cmdOpts) => feedRepostCommand(id, json, { ...program.opts(), ...cmdOpts }));
+feed
+  .command('save <id>')
+  .description('Save a feed item')
+  .action((id, cmdOpts) => feedSaveCommand(id, { ...program.opts(), ...cmdOpts }));
+feed
+  .command('comments <id>')
+  .description('List comments on a feed item')
+  .action((id, cmdOpts) => feedCommentsCommand(id, { ...program.opts(), ...cmdOpts }));
+feed
+  .command('comment <id> [content] [json]')
+  .description('Add a comment to a feed item')
+  .action((id, content, json, cmdOpts) => feedAddCommentCommand(id, content, json, { ...program.opts(), ...cmdOpts }));
+feed
+  .command('delete-comment <id> <commentId>')
+  .description('Delete a comment from a feed item')
+  .action((id, commentId, cmdOpts) => feedDeleteCommentCommand(id, commentId, { ...program.opts(), ...cmdOpts }));
+feed
+  .command('attach-object <id> <json>')
+  .description('Attach an object to a feed item')
+  .action((id, json, cmdOpts) => feedObjectCommand('attach', id, json, { ...program.opts(), ...cmdOpts }));
+feed
+  .command('detach-object <id> <json>')
+  .description('Detach an object from a feed item')
+  .action((id, json, cmdOpts) => feedObjectCommand('detach', id, json, { ...program.opts(), ...cmdOpts }));
+
+const articles = program.command('articles').alias('article').description('Create and manage long-form articles');
+articles
+  .command('list')
+  .alias('ls')
+  .description('List articles')
+  .option('-l, --limit <number>', 'Max articles')
+  .option('--author <id>', 'Filter by author')
+  .option('--handle <handle>', 'Filter by author handle')
+  .action((cmdOpts) => articlesListCommand({ ...program.opts(), ...cmdOpts }));
+articles
+  .command('get <id>')
+  .description('Get an article')
+  .action((id, cmdOpts) => articleGetCommand(id, { ...program.opts(), ...cmdOpts }));
+articles
+  .command('create <json>')
+  .description('Create an article from JSON')
+  .action((json, cmdOpts) => articleCreateCommand(json, { ...program.opts(), ...cmdOpts }));
+articles
+  .command('update <id> <json>')
+  .description('Update an article from JSON')
+  .action((id, json, cmdOpts) => articleUpdateCommand(id, json, { ...program.opts(), ...cmdOpts }));
+articles
+  .command('delete <id>')
+  .description('Delete an article')
+  .action((id, cmdOpts) => articleDeleteCommand(id, { ...program.opts(), ...cmdOpts }));
+articles
+  .command('chapters <id>')
+  .description('List article chapters')
+  .action((id, cmdOpts) => articleChaptersCommand(id, { ...program.opts(), ...cmdOpts }));
+articles
+  .command('add-chapter <id> <json>')
+  .description('Add a chapter to an article')
+  .action((id, json, cmdOpts) => articleAddChapterCommand(id, json, { ...program.opts(), ...cmdOpts }));
+articles
+  .command('update-chapter <id> <chapterId> <json>')
+  .description('Update an article chapter')
+  .action((id, chapterId, json, cmdOpts) => articleUpdateChapterCommand(id, chapterId, json, { ...program.opts(), ...cmdOpts }));
+articles
+  .command('remove-chapter <id> <chapterId>')
+  .description('Remove a chapter from an article')
+  .action((id, chapterId, cmdOpts) => articleRemoveChapterCommand(id, chapterId, { ...program.opts(), ...cmdOpts }));
+articles
+  .command('reorder <id> <json>')
+  .description('Reorder article chapters')
+  .action((id, json, cmdOpts) => articleReorderCommand(id, json, { ...program.opts(), ...cmdOpts }));
+
+const publicApi = program.command('public').description('Read public Kylrix resources without authentication');
+publicApi
+  .command('get <kind> <id>')
+  .description('Fetch a public resource (feed, article, article-chapters, goal, event, flow, idea, form, vault)')
+  .option('--format <format>', 'Vault export format')
+  .option('--pure', 'Return raw secret payload where supported')
+  .option('--share-key <key>', 'Share key for protected public resources')
+  .action((kind, id, cmdOpts) => publicGetCommand(kind, id, { ...program.opts(), ...cmdOpts }));
+publicApi
+  .command('feed')
+  .description('Read the public feed')
+  .option('-l, --limit <number>', 'Max items')
+  .option('--category <category>', 'Filter by category')
+  .option('--source-kind <kind>', 'Filter by source kind')
+  .option('--author <id>', 'Filter by author')
+  .action((cmdOpts) => publicFeedCommand({ ...program.opts(), ...cmdOpts }));
+publicApi
+  .command('report-vault <id>')
+  .description('Report a public vault item')
+  .option('--reason <reason>', 'Report reason')
+  .option('--details <text>', 'Additional details')
+  .action((id, cmdOpts) => publicReportVaultCommand(id, { ...program.opts(), ...cmdOpts }));
+
+// ── 31. Object Moves & Workspace Attach ──
+objects
+  .command('move')
+  .description('Move an object between workspaces or to personal scope')
+  .option('--kind <kind>', 'Object kind')
+  .option('--id <id>', 'Object ID')
+  .option('--target-workspace <id>', 'Target workspace ID (omit for personal)')
+  .option('--source-workspace <id>', 'Source workspace ID')
+  .option('--personal', 'Move to personal scope')
+  .option('--json-data <json>', 'Additional JSON payload')
+  .action((cmdOpts) => moveObjectCommand({ ...program.opts(), ...cmdOpts }));
+
+workspaces
+  .command('attach <workspaceId> [json]')
+  .description('Attach an existing object to a workspace')
+  .option('--kind <kind>', 'Object kind')
+  .option('--id <id>', 'Object ID')
+  .action((id, json, cmdOpts) =>
+    attachWorkspaceObjectCommand(id, json, { ...program.opts(), ...cmdOpts })
+  );
+
+// ── 32. Generic Raw API Escape Hatch ──
+program
+  .command('api <method> <path>')
+  .description('Call any Kylrix HTTP API endpoint directly (path is relative to /api/v1)')
+  .option('--body <json>', 'JSON request body or @file.json')
+  .option('--query <kv>', 'Repeatable key=value query parameter', collectRepeatable, [])
+  .action((method, path, cmdOpts) => apiCommand(method, path, { ...program.opts(), ...cmdOpts }));
 
 async function main() {
   await program.parseAsync(process.argv);

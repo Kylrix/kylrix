@@ -3,7 +3,7 @@
   "name": "io.github.kylrix/cli",
   "title": "Kylrix — Zero-Exposure to Agents & Persistent Memory",
   "description": "Official CLI and native MCP bridge for zero-exposure agent secrets and persistent memory for terminal agents",
-  "version": "1.0.47",
+  "version": "1.0.59",
   "websiteUrl": "https://kylrix.tech",
   "repository": {
     "url": "https://github.com/kylrix/kylrix",
@@ -32,7 +32,7 @@
     {
       "registryType": "npm",
       "identifier": "@kylrix/cli",
-      "version": "1.0.47",
+      "version": "1.0.59",
       "transport": {
         "type": "stdio"
       },

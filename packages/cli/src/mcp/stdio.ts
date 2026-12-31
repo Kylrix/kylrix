@@ -118,6 +118,36 @@ export async function runStdioMcpServer(opts: StdioMcpOptions) {
     process.stdout.write(JSON.stringify(response) + '\n');
   };
 
+  let remoteToolsPromise: Promise<any[] | null> | null = null;
+  const loadTools = async (): Promise<any[]> => {
+    if (!remoteToolsPromise) {
+      remoteToolsPromise = client.mcp
+        .listTools()
+        .then((raw: any) => {
+          const result = raw?.result ?? raw;
+          const tools = result?.tools ?? raw?.tools ?? raw?.data?.tools;
+          return Array.isArray(tools) && tools.length > 0 ? tools : null;
+        })
+        .catch((err: any) => {
+          console.error(`[kylrix-mcp] Remote tools/list unavailable, using bundled catalog: ${err?.message || String(err)}`);
+          return null;
+        });
+    }
+    const remote = await remoteToolsPromise;
+    if (remote) {
+      return remote.map((t: any) => ({
+        name: t.name,
+        description: t.description || '',
+        inputSchema: t.inputSchema || { type: 'object', properties: {} },
+      }));
+    }
+    return MCP_TOOL_ENTRIES.map((t) => ({
+      name: t.name,
+      description: t.description,
+      inputSchema: t.inputSchema,
+    }));
+  };
+
   const sendError = (id: string | number | null, code: number, message: string, data?: any) => {
     sendResponse({
       jsonrpc: '2.0',
@@ -184,12 +214,7 @@ export async function runStdioMcpServer(opts: StdioMcpOptions) {
         }
 
         case 'tools/list': {
-          const tools = MCP_TOOL_ENTRIES.map((t) => ({
-            name: t.name,
-            description: t.description,
-            inputSchema: t.inputSchema,
-          }));
-
+          const tools = await loadTools();
           sendResponse({
             jsonrpc: '2.0',
             id,

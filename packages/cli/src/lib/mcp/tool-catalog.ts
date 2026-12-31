@@ -808,7 +808,7 @@ export const MCP_TOOL_ENTRIES: McpTool[] = [
         workspaceId: { type: 'string', description: 'Optional workspace filter' },
       },
     },
-    outputSchema: { type: 'array', items: { type: 'object' } },
+    outputSchema: { type: 'object', properties: { items: { type: 'array', items: { type: 'object' } } } },
     annotations: { audience: ['user', 'assistant'], readOnly: true, idempotent: true, priority: 0.7 },
   },
   {

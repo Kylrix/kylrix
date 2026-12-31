@@ -84,3 +84,66 @@ export async function sendThreadMessageCommand(
     process.exit(1);
   }
 }
+
+export async function getThreadCommand(id: string, opts: { url?: string; token?: string; json?: boolean }) {
+  try {
+    const res = await requireAuthClient(opts).threads.get(id);
+    if (opts.json) return printJson(res);
+    console.log(JSON.stringify(res, null, 2));
+  } catch (err: any) {
+    printError(`Failed to get thread "${id}"`, err);
+    process.exit(1);
+  }
+}
+
+export async function ensureThreadCommand(
+  opts: { url?: string; token?: string; json?: boolean; parentKind?: string; parentId?: string; jsonData?: string },
+) {
+  try {
+    const data: Record<string, unknown> = opts.jsonData ? JSON.parse(opts.jsonData) : {};
+    if (opts.parentKind) data.parentKind = opts.parentKind;
+    if (opts.parentId) data.parentId = opts.parentId;
+    const res = await requireAuthClient(opts).threads.ensure(data);
+    if (opts.json) return printJson(res);
+    console.log(JSON.stringify(res, null, 2));
+  } catch (err: any) {
+    printError('Failed to ensure thread', err);
+    process.exit(1);
+  }
+}
+
+export async function listCommentsCommand(
+  targetType: string,
+  targetId: string,
+  opts: { url?: string; token?: string; json?: boolean },
+) {
+  try {
+    const res = await requireAuthClient(opts).threads.comments(targetType, targetId);
+    if (opts.json) return printJson(res);
+    printTable((res.items || []).map((c: any) => ({
+      id: c.id,
+      author: c.userId || c.authorId || '',
+      content: c.content || '',
+      createdAt: (c.createdAt || '').slice(0, 10),
+    })), ['id', 'author', 'content', 'createdAt']);
+  } catch (err: any) {
+    printError('Failed to list comments', err);
+    process.exit(1);
+  }
+}
+
+export async function addCommentCommand(
+  targetType: string,
+  targetId: string,
+  content: string,
+  opts: { url?: string; token?: string; json?: boolean },
+) {
+  try {
+    const res = await requireAuthClient(opts).threads.addComment(targetType, targetId, content);
+    if (opts.json) return printJson(res);
+    printSuccess('Comment added');
+  } catch (err: any) {
+    printError('Failed to add comment', err);
+    process.exit(1);
+  }
+}

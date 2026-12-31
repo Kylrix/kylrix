@@ -1,5 +1,5 @@
 import pc from 'picocolors';
-import { getClient, hasAuth } from '../client';
+import { getClient, hasAuth, requireAuthClient } from '../client';
 import { printError, printJson, printSuccess, printTable } from '../formatter';
 import { LocalStore } from '../local/store';
 
@@ -143,6 +143,128 @@ export async function deleteFormCommand(id: string, opts: { url?: string; token?
     printSuccess(`Deleted form "${id}"`);
   } catch (err: any) {
     printError(`Failed to delete form "${id}"`, err);
+    process.exit(1);
+  }
+}
+
+export async function updateFormCommand(
+  id: string,
+  jsonArg: string | undefined,
+  opts: { url?: string; token?: string; json?: boolean; title?: string; description?: string; status?: string },
+) {
+  try {
+    const client = requireAuthClient(opts);
+    const data: Record<string, unknown> = jsonArg ? JSON.parse(jsonArg) : {};
+    if (opts.title !== undefined) data.title = opts.title;
+    if (opts.description !== undefined) data.description = opts.description;
+    if (opts.status !== undefined) data.status = opts.status;
+    const cloudId = resolveCloudId(id);
+    const res = await client.forms.update(cloudId, data);
+    if (opts.json) return printJson(res);
+    printSuccess(`Updated form "${pc.bold(res.title || id)}"`);
+  } catch (err: any) {
+    printError(`Failed to update form "${id}"`, err);
+    process.exit(1);
+  }
+}
+
+export async function listFormResponsesCommand(id: string, opts: { url?: string; token?: string; json?: boolean }) {
+  try {
+    const res = await getClient(opts).forms.listResponses(resolveCloudId(id));
+    if (opts.json) return printJson(res);
+    const items = Array.isArray(res) ? res : res?.items || res?.responses || [];
+    printTable(items.map((r: any) => ({
+      id: r.id,
+      respondent: r.userId || r.visitorId || 'anonymous',
+      createdAt: r.createdAt || '',
+    })), ['id', 'respondent', 'createdAt']);
+  } catch (err: any) {
+    printError(`Failed to list responses for form "${id}"`, err);
+    process.exit(1);
+  }
+}
+
+export async function submitFormResponseCommand(
+  id: string,
+  jsonArg: string | undefined,
+  opts: { url?: string; token?: string; json?: boolean; visitorId?: string; responseId?: string; answers?: string },
+) {
+  try {
+    const data: Record<string, unknown> = jsonArg ? JSON.parse(jsonArg) : {};
+    if (opts.answers) data.answers = JSON.parse(opts.answers);
+    if (opts.visitorId) data.visitorId = opts.visitorId;
+    if (opts.responseId) data.responseId = opts.responseId;
+    const res = await getClient(opts).forms.submitResponse(resolveCloudId(id), {
+      answers: (data.answers as Record<string, string>) || {},
+      visitorId: data.visitorId as string | undefined,
+      responseId: data.responseId as string | undefined,
+    });
+    if (opts.json) return printJson(res);
+    printSuccess(`Submitted response to form "${id}"`);
+  } catch (err: any) {
+    printError(`Failed to submit response to form "${id}"`, err);
+    process.exit(1);
+  }
+}
+
+export async function formSubmissionCommand(
+  id: string,
+  opts: { url?: string; token?: string; json?: boolean; visitorId?: string },
+) {
+  try {
+    const res = await getClient(opts).forms.getSubmission(resolveCloudId(id), opts.visitorId);
+    if (opts.json) return printJson(res);
+    console.log(JSON.stringify(res, null, 2));
+  } catch (err: any) {
+    printError(`Failed to fetch submission for form "${id}"`, err);
+    process.exit(1);
+  }
+}
+
+export async function publicFormCommand(id: string, opts: { url?: string; token?: string; json?: boolean }) {
+  try {
+    const res = await getClient(opts).forms.getPublic(id);
+    if (opts.json) return printJson(res);
+    console.log(JSON.stringify(res, null, 2));
+  } catch (err: any) {
+    printError(`Failed to fetch public form "${id}"`, err);
+    process.exit(1);
+  }
+}
+
+export async function publicFormSubmissionCommand(
+  id: string,
+  opts: { url?: string; token?: string; json?: boolean; visitorId?: string },
+) {
+  try {
+    const res = await getClient(opts).forms.getPublicSubmission(id, opts.visitorId);
+    if (opts.json) return printJson(res);
+    console.log(JSON.stringify(res, null, 2));
+  } catch (err: any) {
+    printError(`Failed to fetch public submission for form "${id}"`, err);
+    process.exit(1);
+  }
+}
+
+export async function submitPublicFormCommand(
+  id: string,
+  jsonArg: string | undefined,
+  opts: { url?: string; token?: string; json?: boolean; visitorId?: string; responseId?: string; answers?: string },
+) {
+  try {
+    const data: Record<string, unknown> = jsonArg ? JSON.parse(jsonArg) : {};
+    if (opts.answers) data.answers = JSON.parse(opts.answers);
+    if (opts.visitorId) data.visitorId = opts.visitorId;
+    if (opts.responseId) data.responseId = opts.responseId;
+    const res = await getClient(opts).forms.submitPublic(id, {
+      answers: (data.answers as Record<string, string>) || {},
+      visitorId: data.visitorId as string | undefined,
+      responseId: data.responseId as string | undefined,
+    });
+    if (opts.json) return printJson(res);
+    printSuccess(`Submitted public response to form "${id}"`);
+  } catch (err: any) {
+    printError(`Failed to submit public response to form "${id}"`, err);
     process.exit(1);
   }
 }
