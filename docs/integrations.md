@@ -149,12 +149,29 @@ Both hit the same **`ApiResources`** in-process.
 
 ## Automate anything mode (personal power-user recipe)
 
-This is how a maintainer ([@nathfavour](https://github.com/nathfavour)) personally uses Kylrix to automate anything and everything — an informal, local setup for letting an agent act across your browser, not a required onboarding step or a Kylrix-managed feature. It pairs Kylrix MCP (memory, workspace state, goals, vault) with a browser MCP so a coding harness like Claude Code or Cursor can automate real web tasks. It can be a light DIY alternative to hosted browser/computer-use bots and assistant services such as Dots or Grok bot (not affiliated or endorsed).
+This is how a maintainer ([@nathfavour](https://github.com/nathfavour)) personally uses Kylrix to automate anything and everything — an informal, local setup for letting an agent act across your browser, not a required onboarding step or a Kylrix-managed feature. It pairs Kylrix MCP (memory, workspace state, goals, vault) with a browser MCP so a coding harness like Claude Code, Cursor, or Qoder can automate real web tasks. It can be a light DIY alternative to hosted browser/computer-use bots and assistant services such as Dots or Grok bot (not affiliated or endorsed).
+
+The same setup is designed to run **24/7 as a persistent operator**, not just one chat at a time: a scheduler wakes the harness on a cadence, the agent checks Kylrix inboxes/DMs and workspace state, takes action, and records a resume point so the next run continues where the last one stopped.
 
 1. In Chrome, open `chrome://inspect/#remote-debugging` and enable **Allow remote debugging**. Prefer a dedicated Chrome profile for automation rather than your everyday profile.
 2. Add the Chrome DevTools MCP server to your harness as a local stdio server — commonly `npx -y chrome-devtools-mcp@latest --browser-url http://127.0.0.1:9222` (check the MCP server's flags for your client).
 3. Add Kylrix MCP at `https://kylrix.tech/mcp` (OAuth or a scoped PAT).
 4. Prompt the harness to use Kylrix for durable memory/context and Chrome DevTools MCP for browser actions.
+5. **Run it continuously.** Give the loop a scheduler: a Kylrix scheduled job (Pro) for Kylrix-native agent/flow work, or a local scheduler such as cron, systemd/launchd timers, or your harness's recurring-task runner on an always-on machine for browser work. Use native Kylrix inboxes/DMs as the control surface so you can steer the agent from the web app, CLI, or MCP. On each tick the agent should:
+   - read unread inbox/DM messages and the relevant agent session or workspace context from Kylrix;
+   - process new work and keep an idempotency ledger of handled message IDs so retries and restarts do not double-reply or duplicate actions;
+   - take browser or API actions, pausing for approval before anything irreversible (spending, posting publicly, deleting data);
+   - write a checkpoint or session message back to Kylrix and report failures so the next run can resume safely.
+
+```text
+Scheduler (every N minutes)
+  -> coding harness
+       -> Kylrix MCP (inboxes/DMs, agent memory, goals, vault, checkpoints)
+       -> Browser MCP (browser actions)
+  -> handled-ID ledger + resume checkpoint
+```
+
+Run the 24/7 loop with a dedicated agent identity and narrowly scoped token, keep the scheduler and browser supervised, and make each run fail safe if the browser or network is down. Durable context in Kylrix is what lets the loop survive harness restarts.
 
 **Risks and cautions:** remote debugging exposes the attached Chrome profile — cookies, logged-in sessions, open tabs, and local storage — to the connected harness. Use a dedicated profile, keep the debugging port loopback-only and never exposed to your network, close remote debugging when finished, scope/revoke Kylrix tokens, and supervise actions that spend money, post publicly, or delete data. Third-party MCP servers are not part of Kylrix and run with the access you grant them.
 
