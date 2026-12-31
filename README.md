@@ -39,6 +39,7 @@
   <a href="https://buttercannfly.github.io/awesome/ai-tools/"><img src="https://img.shields.io/badge/Live_Verified-Awesome_AI_Tools-16a34a?style=flat-square&logo=github" alt="Live-Verified in Awesome AI Tools"></a>
   <a href="https://buttercannfly.github.io/awesome/ai-agents/"><img src="https://img.shields.io/badge/Live_Verified-Awesome_AI_Agents-16a34a?style=flat-square&logo=github" alt="Live-Verified in Awesome AI Agents"></a>
   <a href="https://buttercannfly.github.io/awesome/ai-devtools/"><img src="https://img.shields.io/badge/Live_Verified-Awesome_AI_DevTools-16a34a?style=flat-square&logo=github" alt="Live-Verified in Awesome AI DevTools"></a>
+  <a href="https://snyk.io/"><img src="https://img.shields.io/badge/Security_Scanning-Snyk-4C4A73?style=flat-square&logo=snyk&logoColor=white" alt="Security scanning with Snyk"></a>
 </p>
 
 ---

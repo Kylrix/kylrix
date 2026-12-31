@@ -75,6 +75,12 @@ export function LandingFooter({ onGetStarted }: { onGetStarted: () => void }) {
           <Link to="/terms-of-service" className="inline-flex min-h-[40px] items-center transition-colors hover:text-white">
             Terms of Service
           </Link>
+          <a
+            href="https://snyk.io/"
+            className="inline-flex min-h-[40px] items-center transition-colors hover:text-white"
+          >
+            Security by Snyk
+          </a>
         </nav>
       </div>
     </footer>
