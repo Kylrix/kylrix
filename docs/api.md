@@ -196,6 +196,14 @@ Every endpoint below requires the authenticated account's email in `ADMINS`, a p
 - `POST /admin/ai` — `{ question? }`; aggregate metrics only
 - `GET /admin/audit` (`admin/audit-logs` alias) — requires `security:read` (or `security:write`). Filters: `action`, `actionPrefix`, `workspaceId`, `actorUserId`, `onBehalfOfUserId`, `resourceType`, `resourceId`, `status`, `source`, `before`, `beforeId`, `limit`.
 
+### Harnesses, machines, driver claims, instructors
+
+- Identify harnesses and machines with request headers: `X-Kylrix-Harness: <name>/<version>` (or JSON with `name`, `version`, `instanceId`, `machineId`, `machineLabel`, `platform`) plus `X-Kylrix-Machine-Id`, `X-Kylrix-Instance-Id`, and `X-Kylrix-Machine-Label`. Multiple harnesses/processes and machines get deterministic `hrn_...` ids; background touches are throttled per isolate so identity tracking adds minimal DB load.
+- `POST /harnesses` (alias `/harnesses/register`) registers/refreshes the caller's harness; `GET /harnesses` lists harnesses (`overview=true` includes active claims and instructor grants); `GET /harnesses/:id` reads one.
+- `GET|POST /harnesses/claims` lists/acquires advisory driver leases (`targetType: agent|session`, `mode: shared|exclusive`, `leaseSeconds` 30–3600, `force`); `POST /harnesses/claims/:id/heartbeat` renews; `POST /harnesses/claims/:id/release` or `DELETE /harnesses/claims/:id` releases. Exclusive conflicts are returned with guidance, never silently stolen unless `force=true`.
+- `GET|POST /harnesses/instructors` lists/grants owner-only driving-instructor access for another user, agent, or harness (`principalKind: user|agent|harness`, `permission: read|write`, optional `expiresAt`); `POST /harnesses/instructors/:id/revoke` or `DELETE /harnesses/instructors/:id` revokes.
+- **Isolation:** agents and harnesses accept instructions only from their owner account by default. Workspace membership alone never grants agent-session access, agent context, or shared workspace-inbox access; agent/harness contexts are blocked from workspace inboxes and conversations with external accounts. Other principals require an explicit instructor grant, and agent tokens cannot grant or revoke instructor access.
+
 ### Events, forms, flows, feed, articles, chats, vault, tags, trash, agents
 
 See [api/references/http-api.md](../api/references/http-api.md) for the full route table.

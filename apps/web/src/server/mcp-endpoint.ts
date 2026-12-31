@@ -11,7 +11,7 @@ export { publicOrigin }
 const corsHeaders = {
   'access-control-allow-origin': '*',
   'access-control-allow-headers':
-    'authorization, content-type, accept, x-mek, mcp-protocol-version, mcp-session-id, last-event-id',
+    'authorization, content-type, accept, x-mek, mcp-protocol-version, mcp-session-id, last-event-id, x-kylrix-harness, x-kylrix-harness-name, x-kylrix-harness-version, x-kylrix-harness-instance, x-kylrix-instance-id, x-kylrix-machine-id, x-kylrix-machine, x-kylrix-machine-label, x-kylrix-machine-name, x-kylrix-machine-platform',
   'access-control-allow-methods': 'POST, GET, HEAD, OPTIONS',
   'access-control-expose-headers': 'www-authenticate, retry-after, mcp-protocol-version',
 }

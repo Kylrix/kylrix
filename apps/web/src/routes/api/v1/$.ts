@@ -268,6 +268,19 @@ import {
   reportPublicVaultItem,
 } from '../../../server/public-vault-safety'
 import { trustedClientIp } from '../../../server/client-ip'
+import {
+  claimDriver,
+  getHarness,
+  grantInstructor,
+  heartbeatDriverClaim,
+  listDriverClaims,
+  listHarnesses,
+  listHarnessOverview,
+  listInstructors,
+  registerHarness,
+  releaseDriverClaim,
+  revokeInstructor,
+} from '../../../server/harnesses.server'
 import { claimCouponForUser } from '../../../server/billing/coupons.server'
 import {
   cancelBillingPayment,
@@ -593,6 +606,9 @@ async function handle(request: Request, method: string, splat: string): Promise<
         '/vault',
         '/agents/sessions',
         '/agents/identities',
+        '/harnesses',
+        '/harnesses/claims',
+        '/harnesses/instructors',
         '/tags',
         '/totp',
         '/trash',
@@ -2895,7 +2911,9 @@ async function handle(request: Request, method: string, splat: string): Promise<
         }
         if (method === 'POST') {
           requireScope(auth, 'agents', 'write')
-          return json(await apiCreateAgentSession(auth.userId, await bodyOf(request)), 201)
+          const body = await bodyOf(request)
+          if (!body.harness && auth.harness?.name) body.harness = auth.harness.name
+          return json(await apiCreateAgentSession(auth.userId, body), 201)
         }
       }
       if (sub === 'sessions' && agentId && !leaf) {
@@ -2924,11 +2942,13 @@ async function handle(request: Request, method: string, splat: string): Promise<
       }
       if (sub === 'harness' && !agentId && method === 'POST') {
         requireScope(auth, 'agents', 'write')
-        return json(await apiCreateHarnessSession(auth.userId, await bodyOf(request)), 201)
+        const body = await bodyOf(request)
+        if (!body.harness && !body.name && auth.harness?.name) body.harness = auth.harness.name
+        return json(await apiCreateHarnessSession(auth.userId, body), 201)
       }
       if (sub === 'sessions' && agentId && leaf === 'mirror' && method === 'POST') {
         requireScope(auth, 'agents', 'write')
-        return json(await apiAppendHarnessMirror(auth.userId, agentId, await bodyOf(request)))
+        return json(await apiAppendHarnessMirror(auth.userId, agentId, await bodyOf(request), auth))
       }
       if (sub === 'sessions' && agentId && leaf === 'checkpoints') {
         if (method === 'GET') {
@@ -2940,23 +2960,28 @@ async function handle(request: Request, method: string, splat: string): Promise<
             url.searchParams.get('since')
           const limitRaw = Number(url.searchParams.get('limit'))
           return json(
-            await apiListAgentCheckpoints(auth.userId, agentId, {
-              sinceSeq: sinceRaw ? Number(sinceRaw) : null,
-              limit: limitRaw > 0 ? limitRaw : undefined,
-            }),
+            await apiListAgentCheckpoints(
+              auth.userId,
+              agentId,
+              {
+                sinceSeq: sinceRaw ? Number(sinceRaw) : null,
+                limit: limitRaw > 0 ? limitRaw : undefined,
+              },
+              auth,
+            ),
           )
         }
         if (method === 'POST') {
           requireScope(auth, 'agents', 'write')
           return json(
-            await apiCreateAgentCheckpoint(auth.userId, agentId, await bodyOf(request)),
+            await apiCreateAgentCheckpoint(auth.userId, agentId, await bodyOf(request), auth),
             201,
           )
         }
       }
       if (sub === 'sessions' && agentId && leaf === 'brief' && method === 'GET') {
         requireScope(auth, 'agents', 'read')
-        return json(await apiGetAgentBrief(auth.userId, agentId))
+        return json(await apiGetAgentBrief(auth.userId, agentId, auth))
       }
       if (sub === 'resume' && !agentId && method === 'GET') {
         requireScope(auth, 'agents', 'read')
@@ -2972,9 +2997,141 @@ async function handle(request: Request, method: string, splat: string): Promise<
             repo: url.searchParams.get('repo'),
             workspaceId: url.searchParams.get('workspaceId'),
             sinceSeq: sinceRaw ? Number(sinceRaw) : null,
-          }),
+          }, auth),
         )
       }
+    }
+
+    if (resource === 'harnesses') {
+      const sub = segments[1] ?? ''
+      const subId = segments[2] ?? ''
+      const subAction = segments[3] ?? ''
+      const harnessActor = {
+        userId: auth.userId,
+        agentId: auth.agentId ?? null,
+        harnessId: auth.harness?.id ?? null,
+      }
+      const isAgentActor = Boolean(auth.agentId) || auth.category === 'agent_enclave_token'
+      const withHarnessIdentity = (body: Record<string, unknown>) => {
+        if (!auth.harness) return body
+        if (body.name || body.harness || body.harnessName) return body
+        return {
+          ...body,
+          name: auth.harness.name,
+          version: body.version ?? auth.harness.version,
+          instanceId: body.instanceId ?? auth.harness.instanceId,
+          machineId: body.machineId ?? auth.harness.machineId,
+          machineLabel: body.machineLabel ?? auth.harness.machineLabel,
+          platform: body.platform ?? auth.harness.platform,
+        }
+      }
+
+      if (sub === 'instructors') {
+        if (!subId) {
+          if (method === 'GET') {
+            requireScope(auth, 'agents', 'read')
+            const url = new URL(request.url)
+            return json({
+              instructors: await listInstructors(auth.userId, {
+                targetType: (url.searchParams.get('targetType') as 'agent' | 'session' | 'account' | null) ?? null,
+                targetId: url.searchParams.get('targetId'),
+                includeRevoked:
+                  url.searchParams.get('includeRevoked') === 'true' ||
+                  url.searchParams.get('includeRevoked') === '1',
+              }),
+            })
+          }
+          if (method === 'POST') {
+            requireScope(auth, 'agents', 'write')
+            if (isAgentActor) {
+              throw new ApiError(403, 'Agent tokens cannot grant instructor access')
+            }
+            return json(await grantInstructor(auth.userId, await bodyOf(request)), 201)
+          }
+        }
+        if (subId && subAction === 'revoke' && method === 'POST') {
+          requireScope(auth, 'agents', 'write')
+          if (isAgentActor) {
+            throw new ApiError(403, 'Agent tokens cannot revoke instructor access')
+          }
+          const body = await bodyOf(request)
+          return json(await revokeInstructor(auth.userId, { ...body, id: subId }))
+        }
+        if (subId && !subAction && method === 'DELETE') {
+          requireScope(auth, 'agents', 'write')
+          if (isAgentActor) {
+            throw new ApiError(403, 'Agent tokens cannot revoke instructor access')
+          }
+          return json(await revokeInstructor(auth.userId, { id: subId }))
+        }
+        return json({ error: 'Not found' }, 404)
+      }
+
+      if (sub === 'claims') {
+        if (!subId) {
+          if (method === 'GET') {
+            requireScope(auth, 'agents', 'read')
+            const url = new URL(request.url)
+            const includeInactive =
+              url.searchParams.get('includeInactive') === 'true' ||
+              url.searchParams.get('includeInactive') === '1'
+            return json({
+              claims: await listDriverClaims(auth.userId, {
+                targetType: (url.searchParams.get('targetType') as 'agent' | 'session' | null) ?? null,
+                targetId: url.searchParams.get('targetId'),
+                harnessId: url.searchParams.get('harnessId') ?? auth.harness?.id ?? null,
+                agentId: url.searchParams.get('agentId'),
+                sessionId: url.searchParams.get('sessionId'),
+                includeInactive,
+              }),
+            })
+          }
+          if (method === 'POST') {
+            requireScope(auth, 'agents', 'write')
+            return json(await claimDriver(auth.userId, await bodyOf(request), harnessActor))
+          }
+        }
+        if (subId && subAction === 'heartbeat' && method === 'POST') {
+          requireScope(auth, 'agents', 'write')
+          const body = await bodyOf(request)
+          return json(await heartbeatDriverClaim(auth.userId, { ...body, claimId: subId }, harnessActor))
+        }
+        if (subId && (subAction === 'release' || !subAction) && method === 'POST') {
+          requireScope(auth, 'agents', 'write')
+          const body = await bodyOf(request)
+          return json(await releaseDriverClaim(auth.userId, { ...body, claimId: subId }, harnessActor))
+        }
+        if (subId && !subAction && method === 'DELETE') {
+          requireScope(auth, 'agents', 'write')
+          return json(await releaseDriverClaim(auth.userId, { claimId: subId }, harnessActor))
+        }
+        return json({ error: 'Not found' }, 404)
+      }
+
+      if ((sub === 'register' || !sub) && method === 'POST') {
+        requireScope(auth, 'agents', 'write')
+        return json(await registerHarness(auth.userId, withHarnessIdentity(await bodyOf(request))), 201)
+      }
+      if (!sub && method === 'GET') {
+        requireScope(auth, 'agents', 'read')
+        const url = new URL(request.url)
+        if (url.searchParams.get('overview') === 'true' || url.searchParams.get('overview') === '1') {
+          return json(await listHarnessOverview(auth.userId))
+        }
+        const limitParam = Number(url.searchParams.get('limit'))
+        return json({
+          harnesses: await listHarnesses(auth.userId, {
+            limit: Number.isFinite(limitParam) && limitParam > 0 ? limitParam : undefined,
+          }),
+        })
+      }
+      if (sub && !subId && method === 'GET') {
+        requireScope(auth, 'agents', 'read')
+        const harness = await getHarness(auth.userId, sub)
+        if (!harness) throw new ApiError(404, 'Harness not found', 'harness_not_found')
+        return json(harness)
+      }
+      return json({ error: 'Not found' }, 404)
     }
 
     if (resource === 'flows') {

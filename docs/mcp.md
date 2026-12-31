@@ -101,10 +101,13 @@ npx -y @smithery/cli install kylrix/kylrix --client antigravity
 | **Feed & Articles** | `list_feed`, `get_feed_item`, `create_feed_item`, `update_feed_item`, `delete_feed_item`, `list_feed_publishable`, `publish_to_feed`, `unpublish_from_feed`, `attach_feed_object`, `detach_feed_object`, `create_article`, `list_article_chapters`, `add_article_chapter`, `remove_article_chapter`, `reorder_article_chapters` |
 | **Threads** | `list_thread_messages`, `create_thread_message` |
 | **Agent Sessions** | `list_agent_sessions`, `get_agent_session`, `create_agent_session` |
+| **Harnesses & Drivers** | `register_harness`, `list_harnesses`, `get_harness`, `list_agent_drivers`, `claim_agent_driver`, `heartbeat_agent_driver_claim`, `release_agent_driver_claim`, `list_agent_instructors`, `grant_agent_instructor`, `revoke_agent_instructor` |
 | **Admin** | `list_admin_audit_logs`, `admin_operation` (requires the authenticated account's email in `ADMINS`, `security:read` for audit or `security:write` for operations, and personal user PAT or OAuth credentials; workspace, collaborator, delegated, and agent tokens are rejected) |
 | **Trash** | `list_trash`, `restore_trash`, `purge_trash` |
 
 Call `get_agent_guide` at session start. It returns a versioned onboarding guide with workspace-per-repo guidance and the exact `AGENTS.md` instruction block; when the returned `version` changes, replace the managed `<!-- kylrix:begin -->` block with the new `instructionsBlock`. The same guide is served locally by `kylrix mcp`, even for agent keys that lack profile scopes, and via `GET /api/v1/agent/guide`.
+
+Harness tools identify each harness/machine (headers `X-Kylrix-Harness`/`X-Kylrix-Machine-*`, `register_harness`, with `initialize.clientInfo` fallback), list harnesses/agents/claims before driving, and use advisory claims with heartbeat/release and lease expiry so multiple harnesses and machines can coordinate. By default agents/harnesses accept instructions only from their owner account; another user, agent, or harness needs an owner-only `grant_agent_instructor` grant, and workspace membership never grants agent-session or shared workspace-inbox access. Agent tokens cannot grant or revoke instructor access.
 
 `create_workspace_invite` reuses an existing active invite with the same `scope` and `keychainScope` and only mints a new link when no match exists. Pass `noReuse: true` to explicitly request a brand-new link. Invite links are valid forever unless `expiresAt` or `expiresInDays` is supplied, and the invite list includes tracked viewers/joins (signed-in users or `Anonymous`).
 

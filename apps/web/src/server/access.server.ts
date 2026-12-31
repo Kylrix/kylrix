@@ -374,7 +374,12 @@ export async function userResourcePermission(
       return workspaceRolePermission(member.role, member.accessScope)
     }
   }
-  if (resource.type !== 'workspace') {
+  if (resource.type === 'agent_session') {
+    // Agent sessions are siloed to their owner account. Workspace membership alone
+    // never grants instruction/read access; access requires an explicit session
+    // collaborator grant or an owner-registered instructor record.
+    if (resource.ownerId === userId) return 'admin'
+  } else if (resource.type !== 'workspace') {
     const linked = (resource.workspaceIds ?? []).filter(Boolean)
     if (linked.length > 0) {
       const workspacePermission = await workspaceMembershipPermission(userId, linked)
@@ -504,7 +509,7 @@ export async function resolveResourceAccess(
         if (!access) return makeDecision(null, true, loaded)
         const current = workspaceRolePermission(access.role, access.scope)
         if (PERMISSION_RANK[current] < PERMISSION_RANK[effective]) effective = current
-      } else {
+      } else if (type !== 'agent_session') {
         const linked = (loaded.workspaceIds ?? []).filter(Boolean)
         if (linked.length > 0) {
           const membership = await workspaceMembershipPermission(actor.userId, linked)

@@ -1836,3 +1836,102 @@ export const feedReposts = sqliteTable(
     index('feed_reposts_user_idx').on(table.userId),
   ],
 )
+
+export const harnesses = sqliteTable(
+  'harnesses',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id').notNull(),
+    name: text('name').notNull(),
+    version: text('version').notNull().default(''),
+    instanceId: text('instance_id').notNull().default('default'),
+    machineId: text('machine_id').notNull().default(''),
+    machineLabel: text('machine_label').notNull().default(''),
+    platform: text('platform').notNull().default(''),
+    status: text('status').notNull().default('online'),
+    metadata: text('metadata'),
+    firstSeenAt: text('first_seen_at').notNull(),
+    lastSeenAt: text('last_seen_at').notNull(),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [
+    uniqueIndex('harnesses_identity_idx').on(
+      table.userId,
+      table.name,
+      table.instanceId,
+      table.machineId,
+    ),
+    index('harnesses_user_last_seen_idx').on(table.userId, table.lastSeenAt),
+  ],
+)
+
+export const agentDriverClaims = sqliteTable(
+  'agent_driver_claims',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id').notNull(),
+    harnessId: text('harness_id').notNull(),
+    targetType: text('target_type').notNull().default('agent'),
+    targetId: text('target_id').notNull(),
+    mode: text('mode').notNull().default('shared'),
+    status: text('status').notNull().default('active'),
+    leaseExpiresAt: text('lease_expires_at').notNull(),
+    lastHeartbeatAt: text('last_heartbeat_at').notNull(),
+    releasedAt: text('released_at'),
+    metadata: text('metadata'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [
+    uniqueIndex('agent_driver_claims_identity_idx').on(
+      table.userId,
+      table.harnessId,
+      table.targetType,
+      table.targetId,
+    ),
+    index('agent_driver_claims_target_idx').on(
+      table.userId,
+      table.targetType,
+      table.targetId,
+      table.status,
+    ),
+    index('agent_driver_claims_expiry_idx').on(table.status, table.leaseExpiresAt),
+  ],
+)
+
+export const agentInstructors = sqliteTable(
+  'agent_instructors',
+  {
+    id: text('id').primaryKey(),
+    ownerUserId: text('owner_user_id').notNull(),
+    targetType: text('target_type').notNull().default('account'),
+    targetId: text('target_id').notNull(),
+    principalKind: text('principal_kind').notNull().default('user'),
+    principalId: text('principal_id').notNull(),
+    label: text('label'),
+    permission: text('permission').notNull().default('instruct'),
+    status: text('status').notNull().default('active'),
+    grantedBy: text('granted_by').notNull(),
+    expiresAt: text('expires_at'),
+    metadata: text('metadata'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+    revokedAt: text('revoked_at'),
+  },
+  (table) => [
+    uniqueIndex('agent_instructors_identity_idx').on(
+      table.ownerUserId,
+      table.targetType,
+      table.targetId,
+      table.principalKind,
+      table.principalId,
+    ),
+    index('agent_instructors_lookup_idx').on(
+      table.ownerUserId,
+      table.targetType,
+      table.targetId,
+      table.status,
+    ),
+  ],
+)

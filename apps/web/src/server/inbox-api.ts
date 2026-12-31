@@ -1,4 +1,5 @@
 import type { JsonObject } from '../lib/json-value'
+import { InboxError } from './inbox-errors'
 import { decryptInboxContent } from '../lib/inbox-crypto'
 import type { BearerAuth } from './pats'
 import { resolveManagedMek } from './seal-keys'
@@ -73,6 +74,14 @@ function numberValue(value: unknown): number | undefined {
 
 function authAgentId(auth: BearerAuth): string | null {
   return auth.agentId ?? null
+}
+
+function authHarnessId(auth: BearerAuth): string | null {
+  return auth.harness?.id ?? null
+}
+
+function isAgentContext(auth: BearerAuth): boolean {
+  return Boolean(auth.agentId || auth.harness)
 }
 
 const INBOX_CIPHER_PREFIX = 'inbox-aes-gcm:'
@@ -158,6 +167,9 @@ async function threadMessageView(row: InboxThreadMessage, userId: string, decode
 }
 
 export async function inboxApiEnsureWorkspaceInbox(auth: BearerAuth, body: Record<string, unknown>) {
+  if (isAgentContext(auth)) {
+    throw new InboxError(403, 'Agent and harness contexts cannot access shared workspace inboxes', 'workspace_inbox_forbidden')
+  }
   const conversation = await ensureWorkspaceInbox(auth.userId, {
     workspaceId: optionalStr(body.workspaceId ?? body.projectId, 200),
     workspaceName: optionalStr(body.workspaceName ?? body.name, 120),
@@ -171,7 +183,7 @@ export async function inboxApiListConversations(
 ) {
   const rows = await listInboxConversations(auth.userId, {
     limit: numberValue(opts.limit),
-    authAgentId: authAgentId(auth),
+    authAgentId: authAgentId(auth), harnessId: authHarnessId(auth),
   })
   const decode = createInboxDecoder(auth.userId)
   return Promise.all(rows.map((row) => conversationView(row, decode)))
@@ -179,7 +191,7 @@ export async function inboxApiListConversations(
 
 export async function inboxApiGetConversation(auth: BearerAuth, conversationId: string) {
   const row = await getInboxConversation(auth.userId, conversationId, {
-    authAgentId: authAgentId(auth),
+    authAgentId: authAgentId(auth), harnessId: authHarnessId(auth),
   })
   return conversationView(row, createInboxDecoder(auth.userId))
 }
@@ -215,7 +227,7 @@ export async function inboxApiCreateConversation(auth: BearerAuth, body: Record<
     participants,
     participantId,
     asAgentId: optionalStr(body.asAgentId, 200),
-    authAgentId: authAgentId(auth),
+    authAgentId: authAgentId(auth), harnessId: authHarnessId(auth),
   })
   const initial = str(body.initialMessage ?? body.message ?? body.content, 20_000)
   const sent = initial
@@ -230,13 +242,13 @@ export async function inboxApiCreateConversation(auth: BearerAuth, body: Record<
 
 export async function inboxApiDeleteConversation(auth: BearerAuth, conversationId: string) {
   return deleteInboxConversation(auth.userId, conversationId, {
-    authAgentId: authAgentId(auth),
+    authAgentId: authAgentId(auth), harnessId: authHarnessId(auth),
   })
 }
 
 export async function inboxApiMarkRead(auth: BearerAuth, conversationId: string) {
   return markInboxRead(auth.userId, conversationId, {
-    authAgentId: authAgentId(auth),
+    authAgentId: authAgentId(auth), harnessId: authHarnessId(auth),
   })
 }
 
@@ -255,7 +267,7 @@ export async function inboxApiListMessages(
     before: optionalStr(opts.before, 100),
     limit: numberValue(opts.limit),
     asAgentId: optionalStr(opts.asAgentId, 200),
-    authAgentId: authAgentId(auth),
+    authAgentId: authAgentId(auth), harnessId: authHarnessId(auth),
   })
   const decode = createInboxDecoder(auth.userId)
   return Promise.all(rows.map((row) => messageView(row, auth.userId, decode)))
@@ -279,7 +291,7 @@ export async function inboxApiSendMessage(
       id: optionalStr(body.id, 120),
       isEncrypted: bool(body.isEncrypted),
       asAgentId: asAgentId ?? null,
-      authAgentId: authAgentId(auth),
+      authAgentId: authAgentId(auth), harnessId: authHarnessId(auth),
       replyToMessageId: optionalStr(
         body.replyToMessageId ?? body.replyToId ?? body.replyTo ?? body.reply_to,
         200,
@@ -291,7 +303,7 @@ export async function inboxApiSendMessage(
 
 export async function inboxApiListChannels(auth: BearerAuth, conversationId: string) {
   return listInboxChannels(auth.userId, conversationId, {
-    authAgentId: authAgentId(auth),
+    authAgentId: authAgentId(auth), harnessId: authHarnessId(auth),
   })
 }
 
@@ -307,7 +319,7 @@ export async function inboxApiCreateChannel(
     slug: optionalStr(body.slug, 60),
     kind: optionalStr(body.kind, 30),
     asAgentId: optionalStr(body.asAgentId, 200),
-    authAgentId: authAgentId(auth),
+    authAgentId: authAgentId(auth), harnessId: authHarnessId(auth),
   })
 }
 
@@ -322,7 +334,7 @@ export async function inboxApiRenameChannel(
     channelId,
     name: str(body.name, 60),
     asAgentId: optionalStr(body.asAgentId, 200),
-    authAgentId: authAgentId(auth),
+    authAgentId: authAgentId(auth), harnessId: authHarnessId(auth),
   })
 }
 
@@ -334,18 +346,18 @@ export async function inboxApiDeleteChannel(
   return deleteInboxChannel(auth.userId, {
     conversationId,
     channelId,
-    authAgentId: authAgentId(auth),
+    authAgentId: authAgentId(auth), harnessId: authHarnessId(auth),
   })
 }
 
 export async function inboxApiListThreads(auth: BearerAuth, conversationId: string) {
   return listInboxThreads(auth.userId, conversationId, {
-    authAgentId: authAgentId(auth),
+    authAgentId: authAgentId(auth), harnessId: authHarnessId(auth),
   })
 }
 
 export async function inboxApiGetThread(auth: BearerAuth, threadId: string): Promise<InboxThread> {
-  return getInboxThread(auth.userId, threadId, { authAgentId: authAgentId(auth) })
+  return getInboxThread(auth.userId, threadId, { authAgentId: authAgentId(auth), harnessId: authHarnessId(auth) })
 }
 
 export async function inboxApiCreateThread(auth: BearerAuth, body: Record<string, unknown>) {
@@ -356,7 +368,7 @@ export async function inboxApiCreateThread(auth: BearerAuth, body: Record<string
     messageId,
     title: optionalStr(body.title, 255),
     asAgentId: optionalStr(body.asAgentId, 200),
-    authAgentId: authAgentId(auth),
+    authAgentId: authAgentId(auth), harnessId: authHarnessId(auth),
   })
 }
 
@@ -367,7 +379,7 @@ export async function inboxApiListThreadMessages(
 ) {
   const rows = await listInboxThreadMessages(auth.userId, threadId, {
     limit: numberValue(limit),
-    authAgentId: authAgentId(auth),
+    authAgentId: authAgentId(auth), harnessId: authHarnessId(auth),
   })
   const decode = createInboxDecoder(auth.userId)
   return Promise.all(rows.map((row) => threadMessageView(row, auth.userId, decode)))
@@ -386,7 +398,7 @@ export async function inboxApiSendThreadMessage(
     content,
     isEncrypted: bool(body.isEncrypted),
     asAgentId: optionalStr(body.asAgentId, 200),
-    authAgentId: authAgentId(auth),
+    authAgentId: authAgentId(auth), harnessId: authHarnessId(auth),
   })
   return threadMessageView(row, auth.userId, createInboxDecoder(auth.userId))
 }
@@ -399,7 +411,7 @@ export async function agentApiList(auth: BearerAuth, body: Record<string, unknow
 }
 
 export async function agentApiGet(auth: BearerAuth, agentId: string) {
-  return getAgentIdentity(auth.userId, agentId, { authAgentId: authAgentId(auth) })
+  return getAgentIdentity(auth.userId, agentId, { authAgentId: authAgentId(auth), harnessId: authHarnessId(auth) })
 }
 
 export async function agentApiMint(auth: BearerAuth, body: Record<string, unknown>) {
@@ -424,7 +436,7 @@ export async function agentApiMint(auth: BearerAuth, body: Record<string, unknow
       ? body.capabilities.map((entry) => String(entry))
       : undefined,
     asAgentId: optionalStr(body.asAgentId ?? body.as_agent_id, 200),
-    authAgentId: authAgentId(auth),
+    authAgentId: authAgentId(auth), harnessId: authHarnessId(auth),
   })
   const { keychainMekHex: _mekHex, keychainKeyId: _keyId, ...identity } = result
   return identity
@@ -471,12 +483,12 @@ export async function agentApiUpdate(
     capabilities: Array.isArray(body.capabilities)
       ? body.capabilities.map((entry) => String(entry))
       : undefined,
-    authAgentId: authAgentId(auth),
+    authAgentId: authAgentId(auth), harnessId: authHarnessId(auth),
   })
 }
 
 export async function agentApiDelete(auth: BearerAuth, agentId: string) {
-  return deleteAgentIdentity(auth.userId, agentId, { authAgentId: authAgentId(auth) })
+  return deleteAgentIdentity(auth.userId, agentId, { authAgentId: authAgentId(auth), harnessId: authHarnessId(auth) })
 }
 
 export async function agentApiListMemories(
@@ -487,7 +499,7 @@ export async function agentApiListMemories(
   return listAgentMemories(auth.userId, agentId, {
     key: optionalStr(body.key, 160) ?? undefined,
     limit: numberValue(body.limit),
-    authAgentId: authAgentId(auth),
+    authAgentId: authAgentId(auth), harnessId: authHarnessId(auth),
   })
 }
 
@@ -503,7 +515,7 @@ export async function agentApiSetMemory(
       body.metadata && typeof body.metadata === 'object' && !Array.isArray(body.metadata)
         ? (body.metadata as JsonObject)
         : null,
-    authAgentId: authAgentId(auth),
+    authAgentId: authAgentId(auth), harnessId: authHarnessId(auth),
   })
 }
 
@@ -515,7 +527,7 @@ export async function agentApiDeleteMemory(
   return deleteAgentMemory(auth.userId, agentId, {
     id: optionalStr(body.id, 120) ?? undefined,
     key: optionalStr(body.key, 160) ?? undefined,
-    authAgentId: authAgentId(auth),
+    authAgentId: authAgentId(auth), harnessId: authHarnessId(auth),
   })
 }
 
@@ -527,7 +539,7 @@ export async function agentApiListContexts(
   return listAgentContexts(auth.userId, agentId, {
     key: optionalStr(body.key, 160) ?? undefined,
     limit: numberValue(body.limit),
-    authAgentId: authAgentId(auth),
+    authAgentId: authAgentId(auth), harnessId: authHarnessId(auth),
   })
 }
 
@@ -543,7 +555,7 @@ export async function agentApiSetContext(
       body.metadata && typeof body.metadata === 'object' && !Array.isArray(body.metadata)
         ? (body.metadata as JsonObject)
         : null,
-    authAgentId: authAgentId(auth),
+    authAgentId: authAgentId(auth), harnessId: authHarnessId(auth),
   })
 }
 
@@ -555,12 +567,12 @@ export async function agentApiDeleteContext(
   return deleteAgentContext(auth.userId, agentId, {
     id: optionalStr(body.id, 120) ?? undefined,
     key: optionalStr(body.key, 160) ?? undefined,
-    authAgentId: authAgentId(auth),
+    authAgentId: authAgentId(auth), harnessId: authHarnessId(auth),
   })
 }
 
 export async function agentApiListPermissions(auth: BearerAuth, agentId: string) {
-  return listAgentPermissions(auth.userId, agentId, { authAgentId: authAgentId(auth) })
+  return listAgentPermissions(auth.userId, agentId, { authAgentId: authAgentId(auth), harnessId: authHarnessId(auth) })
 }
 
 export async function agentApiGrantPermission(
@@ -580,7 +592,7 @@ export async function agentApiGrantPermission(
         : str(body.permission, 20).toLowerCase() === 'write'
           ? 'write'
           : 'read',
-    authAgentId: authAgentId(auth),
+    authAgentId: authAgentId(auth), harnessId: authHarnessId(auth),
   })
 }
 
@@ -596,12 +608,12 @@ export async function agentApiRevokePermission(
       str(body.principalKind ?? body.principal_kind, 20).toLowerCase() === 'agent'
         ? 'agent'
         : 'user',
-    authAgentId: authAgentId(auth),
+    authAgentId: authAgentId(auth), harnessId: authHarnessId(auth),
   })
 }
 
 export async function agentApiListOwnershipEvents(auth: BearerAuth, agentId: string) {
-  return listAgentOwnershipEvents(auth.userId, agentId, { authAgentId: authAgentId(auth) })
+  return listAgentOwnershipEvents(auth.userId, agentId, { authAgentId: authAgentId(auth), harnessId: authHarnessId(auth) })
 }
 
 export async function agentApiChangeOwnership(
@@ -614,17 +626,17 @@ export async function agentApiChangeOwnership(
     consentAs: str(body.consentAs ?? body.consent_as, 20).toLowerCase() === 'agent' ? 'agent' : 'owner',
     targetOwnerId: optionalStr(body.targetOwnerId ?? body.target_owner_id, 200),
     asAgentId: optionalStr(body.asAgentId ?? body.as_agent_id, 200),
-    authAgentId: authAgentId(auth),
+    authAgentId: authAgentId(auth), harnessId: authHarnessId(auth),
   })
 }
 
 export async function agentApiUnlockKeychain(auth: BearerAuth, agentId: string) {
-  return unlockAgentKeychain(auth.userId, agentId, { authAgentId: authAgentId(auth) })
+  return unlockAgentKeychain(auth.userId, agentId, { authAgentId: authAgentId(auth), harnessId: authHarnessId(auth) })
 }
 
 export async function agentApiRotateKeychain(auth: BearerAuth, agentId: string) {
   const result = await rotateAgentKeychain(auth.userId, agentId, {
-    authAgentId: authAgentId(auth),
+    authAgentId: authAgentId(auth), harnessId: authHarnessId(auth),
   })
   const { keychainMekHex: _mekHex, keychainKeyId: _keyId, ...identity } = result
   return identity
@@ -639,6 +651,6 @@ export async function agentApiUpgradeStandalone(
     email: optionalStr(body.email, 200),
     username: optionalStr(body.username, 64),
     name: optionalStr(body.name, 120),
-    authAgentId: authAgentId(auth),
+    authAgentId: authAgentId(auth), harnessId: authHarnessId(auth),
   })
 }

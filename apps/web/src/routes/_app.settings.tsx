@@ -53,6 +53,11 @@ import type { Goal } from '../server/goals'
 import type { Idea } from '../server/ideas'
 import type { AgentSession } from '../server/agents'
 import { listAgentSessions } from '../server/agents'
+import { listAgentIdentitiesFn } from '../server/agent-identity'
+import type { AgentIdentity } from '../lib/inbox'
+import type { HarnessOverview } from '../lib/harnesses'
+import { listHarnessOverviewFn } from '../server/harnesses'
+import { HarnessSettings } from '../components/settings/HarnessSettings'
 import { getCurrentSession } from '../server/session'
 import type { SessionUser } from '../server/session'
 import type { ThemeChoice } from '../lib/theme'
@@ -235,6 +240,8 @@ type SettingsData = {
   identities: { identities: LinkedIdentity[]; apps: AuthorizedApp[] }
   schedules: UpcomingJob[]
   agentSessions: AgentSession[]
+  agents: AgentIdentity[]
+  harnessOverview: HarnessOverview
 }
 
 type SettingsLoaderData = SettingsData & {
@@ -253,6 +260,8 @@ const EMPTY_SETTINGS: SettingsData = {
   identities: { identities: [], apps: [] },
   schedules: [],
   agentSessions: [],
+  agents: [],
+  harnessOverview: { harnesses: [], claims: [], instructors: [] },
 }
 
 let settingsLoaderRevision = 0
@@ -271,6 +280,8 @@ function withSettingsDefaults(snapshot: Partial<SettingsData>): SettingsData {
     identities: snapshot.identities ?? EMPTY_SETTINGS.identities,
     schedules: snapshot.schedules ?? EMPTY_SETTINGS.schedules,
     agentSessions: snapshot.agentSessions ?? EMPTY_SETTINGS.agentSessions,
+    agents: snapshot.agents ?? EMPTY_SETTINGS.agents,
+    harnessOverview: snapshot.harnessOverview ?? EMPTY_SETTINGS.harnessOverview,
   }
 }
 
@@ -284,6 +295,8 @@ function settingsDataFrom(loader: SettingsLoaderData): SettingsData {
     identities: loader.identities,
     schedules: loader.schedules,
     agentSessions: loader.agentSessions,
+    agents: loader.agents,
+    harnessOverview: loader.harnessOverview,
   }
 }
 
@@ -330,20 +343,36 @@ export const Route = createFileRoute('/_app/settings')({
       return offlineFallback()
     }
 
-    const [tokens, profile, billing, identities, schedules, agentSessions, mcpClients, oauthClients] =
-      await Promise.all([
-        listTokens().catch((): TokenView[] => []),
-        getMyProfileDetails().catch((): ProfileDetails | null => null),
-        getBillingStatus().catch(() => null),
-        listIdentities().catch((): { identities: LinkedIdentity[]; apps: AuthorizedApp[] } => ({
-          identities: [],
-          apps: [],
-        })),
-        listMyScheduledJobs().catch((): UpcomingJob[] => []),
-        listAgentSessions().catch((): AgentSession[] => []),
-        listMcpClients().catch((): McpClient[] => []),
-        listOAuthClients().catch((): OAuthClientSummary[] => []),
-      ])
+    const [
+      tokens,
+      profile,
+      billing,
+      identities,
+      schedules,
+      agentSessions,
+      mcpClients,
+      oauthClients,
+      agents,
+      harnessOverview,
+    ] = await Promise.all([
+      listTokens().catch((): TokenView[] => []),
+      getMyProfileDetails().catch((): ProfileDetails | null => null),
+      getBillingStatus().catch(() => null),
+      listIdentities().catch((): { identities: LinkedIdentity[]; apps: AuthorizedApp[] } => ({
+        identities: [],
+        apps: [],
+      })),
+      listMyScheduledJobs().catch((): UpcomingJob[] => []),
+      listAgentSessions().catch((): AgentSession[] => []),
+      listMcpClients().catch((): McpClient[] => []),
+      listOAuthClients().catch((): OAuthClientSummary[] => []),
+      listAgentIdentitiesFn({ data: { includeDetached: false, limit: 100 } }).catch(
+        (): AgentIdentity[] => [],
+      ),
+      listHarnessOverviewFn().catch(
+        (): HarnessOverview => ({ harnesses: [], claims: [], instructors: [] }),
+      ),
+    ])
     return {
       user,
       tokens,
@@ -354,6 +383,8 @@ export const Route = createFileRoute('/_app/settings')({
       identities,
       schedules,
       agentSessions,
+      agents,
+      harnessOverview,
       offline: false,
       fromServer: true,
       revision: 0,
@@ -478,6 +509,8 @@ function SettingsPage() {
     identities,
     schedules,
     agentSessions,
+    agents,
+    harnessOverview,
   } = settingsData
   const visibleTabs = SETTINGS_TABS
   const activeTabEntry = visibleTabs.find((entry) => entry.key === activeTab) as (typeof visibleTabs)[number]
@@ -529,6 +562,8 @@ function SettingsPage() {
         listAgentSessions(),
         listMcpClients(),
         listOAuthClients(),
+        listAgentIdentitiesFn({ data: { includeDetached: false, limit: 100 } }),
+        listHarnessOverviewFn(),
       ])
       if (isCancelled()) return
       const base = cached ?? initialFromServer ?? EMPTY_SETTINGS
@@ -561,6 +596,12 @@ function SettingsPage() {
           results[7].status === 'fulfilled'
             ? (results[7].value)
             : base.oauthClients,
+        agents:
+          results[8].status === 'fulfilled' ? (results[8].value) : base.agents,
+        harnessOverview:
+          results[9].status === 'fulfilled'
+            ? (results[9].value)
+            : base.harnessOverview,
       }
       const allRejected = results.every((result) => result.status === 'rejected')
       const online = typeof navigator === 'undefined' || navigator.onLine !== false
@@ -1116,7 +1157,7 @@ function SettingsPage() {
                   Agents
                 </h2>
                 <p className="mt-1 text-xs font-semibold text-white">
-                  Connected MCP clients and shared agent sessions.
+                  Agents, harnesses and machines, driving instructors, connected MCP clients and shared agent sessions.
                 </p>
               </div>
               {!user ? (
@@ -1125,6 +1166,11 @@ function SettingsPage() {
                 <AgentsSettingsTab
                   initialMcpClients={mcpClients}
                   agentSessions={agentSessions}
+                  agents={agents}
+                  harnessOverview={harnessOverview}
+                  onHarnessOverviewChange={(next) =>
+                    setSettingsData((previous) => ({ ...previous, harnessOverview: next }))
+                  }
                 />
               )}
             </div>
@@ -1285,9 +1331,15 @@ function ScheduledReminders({ jobs }: { jobs: UpcomingJob[] }) {
 function AgentsSettingsTab({
   initialMcpClients,
   agentSessions,
+  agents,
+  harnessOverview,
+  onHarnessOverviewChange,
 }: {
   initialMcpClients: McpClient[]
   agentSessions: AgentSession[]
+  agents: AgentIdentity[]
+  harnessOverview: HarnessOverview
+  onHarnessOverviewChange?: (next: HarnessOverview) => void
 }) {
   const [mcpClients, setMcpClients] = useState(initialMcpClients)
   useEffect(() => {
@@ -1323,6 +1375,13 @@ function AgentsSettingsTab({
 
   return (
     <>
+      <HarnessSettings
+        initialOverview={harnessOverview}
+        agents={agents}
+        agentSessions={agentSessions}
+        onOverviewChange={onHarnessOverviewChange}
+      />
+
       <SettingsCard variant="panel">
         <SettingsHeading
           icon={Plug}

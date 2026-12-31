@@ -123,7 +123,13 @@ export async function ownedAgentIds(userId: string): Promise<string[]> {
   const rows = await db
     .select({ id: agents.id })
     .from(agents)
-    .where(and(eq(agents.ownerId, userId), eq(agents.ownerLinked, true)))
+    .where(
+      and(
+        eq(agents.ownerId, userId),
+        eq(agents.ownerLinked, true),
+        isNull(agents.detachedAt),
+      ),
+    )
     .limit(500)
   return rows.map((row) => row.id)
 }
@@ -163,13 +169,15 @@ export async function resolveInboxActor(
   }
 }
 
-async function resolvePrincipalInput(input: PrincipalInput): Promise<{ id: string; kind: 'user' | 'agent' }> {
+async function resolvePrincipalInput(
+  input: PrincipalInput,
+): Promise<{ id: string; kind: 'user' | 'agent'; ownerId?: string }> {
   const id = input.id.trim()
   if (!id) throw new InboxError(400, 'Participant id is required')
   if (input.kind === 'agent') {
     const agent = await loadAgent(id)
     if (!agent) throw new InboxError(404, 'Agent participant not found')
-    return { id, kind: 'agent' }
+    return { id, kind: 'agent', ownerId: agent.ownerId }
   }
   if (input.kind === 'user') {
     const rows = await db.select({ id: user.id }).from(user).where(eq(user.id, id)).limit(1)
@@ -177,7 +185,7 @@ async function resolvePrincipalInput(input: PrincipalInput): Promise<{ id: strin
     return { id, kind: 'user' }
   }
   const agent = await loadAgent(id)
-  if (agent) return { id, kind: 'agent' }
+  if (agent) return { id, kind: 'agent', ownerId: agent.ownerId }
   const rows = await db.select({ id: user.id }).from(user).where(eq(user.id, id)).limit(1)
   if (rows.at(0)) return { id, kind: 'user' }
   throw new InboxError(404, 'Participant not found')
@@ -370,10 +378,12 @@ async function assertConversationAccess(
   conversationId: string,
   requestedAgentId?: string | null,
   authAgentId?: string | null,
+  harnessId?: string | null,
 ): Promise<{
   conversation: ConversationRow
   actor: InboxActor
   allowedPrincipals: string[]
+  agentContext: boolean
 }> {
   await ensureInboxSchema()
   const [conversation, actor] = await Promise.all([
@@ -382,9 +392,19 @@ async function assertConversationAccess(
   ])
   let allowedPrincipals: string[]
   let permitted: boolean
+  const agentContext = actor.kind === 'agent' || Boolean(authAgentId) || Boolean(harnessId)
   if (conversation.inboxType === 'workspace') {
     // Workspace inbox access is always derived from current workspace membership,
     // never from cached conversation_members rows left behind after removal.
+    // Agents and harnesses are strictly siloed from shared workspace inboxes:
+    // shared workspace members can never instruct an owner's agent through chat.
+    if (agentContext) {
+      throw new InboxError(
+        403,
+        'Agent and harness contexts cannot access shared workspace inboxes. Use owner-only direct chats, and register instructors explicitly on the agent or session.',
+        'workspace_inbox_forbidden',
+      )
+    }
     allowedPrincipals = Array.from(new Set([userId, actor.ownerId, actor.id]))
     permitted = Boolean(
       conversation.workspaceId &&
@@ -395,6 +415,27 @@ async function assertConversationAccess(
     if (actor.kind === 'user' && !allowedPrincipals.includes(userId)) allowedPrincipals.unshift(userId)
     if (!allowedPrincipals.includes(actor.id)) allowedPrincipals.unshift(actor.id)
     const creatorAllowed = allowedPrincipals.includes(conversation.creatorId)
+    if (agentContext) {
+      if (!creatorAllowed) {
+        throw new InboxError(
+          403,
+          'Agent and harness contexts only accept conversations from their own owner account.',
+          'cross_owner_conversation_forbidden',
+        )
+      }
+      const members = await db
+        .select({ userId: conversationMembers.userId })
+        .from(conversationMembers)
+        .where(eq(conversationMembers.conversationId, conversationId))
+        .limit(200)
+      if (members.some((member) => !allowedPrincipals.includes(member.userId))) {
+        throw new InboxError(
+          403,
+          'Agent and harness contexts cannot join conversations with external accounts.',
+          'external_participant_forbidden',
+        )
+      }
+    }
     if (creatorAllowed) {
       permitted = true
     } else {
@@ -422,7 +463,7 @@ async function assertConversationAccess(
     }
   }
   if (!permitted) throw new InboxError(403, 'You do not have access to this conversation')
-  return { conversation, actor, allowedPrincipals }
+  return { conversation, actor, allowedPrincipals, agentContext }
 }
 
 async function workspaceParticipantIdsMap(
@@ -1136,6 +1177,7 @@ export async function createInboxConversation(
     participantId?: string | null
     asAgentId?: string | null
     authAgentId?: string | null
+    harnessId?: string | null
   },
 ): Promise<InboxConversation> {
   await ensureInboxSchema()
@@ -1147,6 +1189,58 @@ export async function createInboxConversation(
     for (const id of input.participantIds) rawParticipants.push({ id })
   }
   if (input.participantId) rawParticipants.push({ id: input.participantId })
+  const actorIsAgentContext =
+    actor.kind === 'agent' || Boolean(input.authAgentId) || Boolean(input.harnessId)
+  const ownedPrincipals = new Set(await accessiblePrincipalIds(userId))
+  for (const participant of rawParticipants) {
+    const resolved = await resolvePrincipalInput(participant)
+    if (resolved.kind === 'agent') {
+      if (resolved.ownerId !== userId) {
+        throw new InboxError(
+          403,
+          'This agent belongs to another account. The owner must explicitly register you as an instructor; chat cannot bypass that.',
+          'agent_owner_forbidden',
+        )
+      }
+      if (actorIsAgentContext && !ownedPrincipals.has(resolved.id)) {
+        throw new InboxError(403, 'Agent contexts can only chat with agents on the same account')
+      }
+    }
+    if (actorIsAgentContext) {
+      if (resolved.kind === 'user' && resolved.id !== userId) {
+        throw new InboxError(
+          403,
+          'Agent and harness contexts only accept conversations from their own owner account.',
+          'cross_owner_conversation_forbidden',
+        )
+      }
+      if (!ownedPrincipals.has(resolved.id) && resolved.id !== userId) {
+        throw new InboxError(403, 'Agent contexts can only chat within their owner account')
+      }
+    }
+  }
+  if (
+    rawParticipants.length > 0 &&
+    rawParticipants.some((participant) => {
+      const id = participant.id.trim()
+      return id && id !== userId
+    })
+  ) {
+    // For a group mixing an owner's agent with external humans, block creation
+    // so a random participant can never instruct the agent by chat.
+    const directResolved = await Promise.all(rawParticipants.map((p) => resolvePrincipalInput(p)))
+    const hasExternalHuman = directResolved.some(
+      (p) => p.kind === 'user' && p.id !== userId && p.id !== actor.id,
+    )
+    const hasAnyAgent = directResolved.some((p) => p.kind === 'agent') || actor.kind === 'agent'
+    if (hasExternalHuman && hasAnyAgent) {
+      throw new InboxError(
+        403,
+        'Groups cannot mix agents with external participants. Keep agent conversations owner-only and register any instructor explicitly on the agent or session.',
+        'external_participant_forbidden',
+      )
+    }
+  }
 
   if (type === 'direct') {
     const targets: Array<{ id: string; kind: 'user' | 'agent' }> = []
@@ -1287,6 +1381,7 @@ export async function syncInboxConversation(
     participants?: PrincipalInput[] | null
     asAgentId?: string | null
     authAgentId?: string | null
+    harnessId?: string | null
   },
 ): Promise<InboxConversation> {
   if (input.inboxType === 'workspace' || input.inboxType === 'personal') {
@@ -1301,13 +1396,14 @@ export async function syncInboxConversation(
 export async function deleteInboxConversation(
   userId: string,
   conversationId: string,
-  options: { asAgentId?: string | null; authAgentId?: string | null } = {},
+  options: { asAgentId?: string | null; authAgentId?: string | null; harnessId?: string | null } = {},
 ): Promise<{ id: string; deleted: true }> {
   const { conversation, actor, allowedPrincipals } = await assertConversationAccess(
     userId,
     conversationId,
     options.asAgentId,
     options.authAgentId,
+    options.harnessId,
   )
   if (conversation.inboxType === 'workspace' || conversation.inboxType === 'personal') {
     throw new InboxError(400, 'Workspace and personal inboxes cannot be deleted')
@@ -1333,7 +1429,7 @@ export async function deleteInboxConversation(
 
 export async function listInboxConversations(
   userId: string,
-  options: { limit?: number; authAgentId?: string | null } = {},
+  options: { limit?: number; authAgentId?: string | null; harnessId?: string | null } = {},
 ): Promise<InboxConversation[]> {
   await ensureInboxSchema()
   const limit = clampLimit(options.limit, MAX_CONVERSATIONS)
@@ -1341,7 +1437,8 @@ export async function listInboxConversations(
   if (options.authAgentId && !allowedPrincipals.includes(options.authAgentId)) {
     allowedPrincipals.push(options.authAgentId)
   }
-  const workspaceIds = await accessibleWorkspaceIds(userId)
+  const agentContext = Boolean(options.authAgentId || options.harnessId)
+  const workspaceIds = agentContext ? [] : await accessibleWorkspaceIds(userId)
   const memberRows = await db
     .select({ conversationId: conversationMembers.conversationId })
     .from(conversationMembers)
@@ -1349,7 +1446,7 @@ export async function listInboxConversations(
     .limit(1000)
   const memberConversationIds = Array.from(new Set(memberRows.map((row) => row.conversationId)))
   const nonWorkspaceAccess: SQL[] = []
-  if (memberConversationIds.length > 0) {
+  if (!agentContext && memberConversationIds.length > 0) {
     nonWorkspaceAccess.push(inArray(conversations.id, memberConversationIds))
   }
   nonWorkspaceAccess.push(inArray(conversations.creatorId, allowedPrincipals))
@@ -1376,13 +1473,14 @@ export async function listInboxConversations(
 export async function markInboxRead(
   userId: string,
   conversationId: string,
-  options: { asAgentId?: string | null; authAgentId?: string | null } = {},
+  options: { asAgentId?: string | null; authAgentId?: string | null; harnessId?: string | null } = {},
 ): Promise<{ id: string; lastReadAt: string }> {
   const { conversation, actor } = await assertConversationAccess(
     userId,
     conversationId,
     options.asAgentId,
     options.authAgentId,
+    options.harnessId,
   )
   const member = await ensureConversationMember(conversation.id, {
     id: actor.id,
@@ -1422,13 +1520,14 @@ async function queryInboxChannels(
 export async function listInboxChannels(
   userId: string,
   conversationId: string,
-  options: { asAgentId?: string | null; authAgentId?: string | null } = {},
+  options: { asAgentId?: string | null; authAgentId?: string | null; harnessId?: string | null } = {},
 ): Promise<InboxChannel[]> {
   const { conversation, actor } = await assertConversationAccess(
     userId,
     conversationId,
     options.asAgentId,
     options.authAgentId,
+    options.harnessId,
   )
   return queryInboxChannels(conversation, actor.id)
 }
@@ -1443,6 +1542,7 @@ export async function createInboxChannel(
     kind?: string | null
     asAgentId?: string | null
     authAgentId?: string | null
+    harnessId?: string | null
   },
 ): Promise<InboxChannel> {
   await ensureInboxSchema()
@@ -1451,6 +1551,7 @@ export async function createInboxChannel(
     input.conversationId,
     input.asAgentId,
     input.authAgentId,
+    input.harnessId,
   )
   if (!inboxTypeSupportsChannels(conversation.inboxType || 'direct')) {
     throw new InboxError(400, 'This conversation does not support channels')
@@ -1519,6 +1620,7 @@ export async function renameInboxChannel(
     name: string
     asAgentId?: string | null
     authAgentId?: string | null
+    harnessId?: string | null
   },
 ): Promise<InboxChannel> {
   await ensureInboxSchema()
@@ -1527,6 +1629,7 @@ export async function renameInboxChannel(
     input.conversationId,
     input.asAgentId,
     input.authAgentId,
+    input.harnessId,
   )
   const channel = (
     await db
@@ -1568,6 +1671,7 @@ export async function deleteInboxChannel(
     channelId: string
     asAgentId?: string | null
     authAgentId?: string | null
+    harnessId?: string | null
   },
 ): Promise<{ id: string; deleted: true }> {
   await ensureInboxSchema()
@@ -1576,6 +1680,7 @@ export async function deleteInboxChannel(
     input.conversationId,
     input.asAgentId,
     input.authAgentId,
+    input.harnessId,
   )
   const channel = (
     await db
@@ -1703,6 +1808,7 @@ export async function listInboxMessages(
     limit?: number
     asAgentId?: string | null
     authAgentId?: string | null
+    harnessId?: string | null
   } = {},
 ): Promise<InboxMessage[]> {
   await ensureInboxSchema()
@@ -1711,6 +1817,7 @@ export async function listInboxMessages(
     conversationId,
     options.asAgentId,
     options.authAgentId,
+    options.harnessId,
   )
   return queryInboxMessages(conversation, options)
 }
@@ -1726,6 +1833,7 @@ export async function upsertInboxMessage(
     isEncrypted?: boolean
     asAgentId?: string | null
     authAgentId?: string | null
+    harnessId?: string | null
   },
 ): Promise<InboxMessage> {
   await ensureInboxSchema()
@@ -1735,6 +1843,7 @@ export async function upsertInboxMessage(
     input.conversationId,
     input.asAgentId,
     input.authAgentId,
+    input.harnessId,
   )
   const id = (input.id ?? '').trim() || ulid()
   const [, existingRows] = await Promise.all([
@@ -1934,6 +2043,7 @@ export async function deleteInboxMessage(
     conversationId?: string | null
     asAgentId?: string | null
     authAgentId?: string | null
+    harnessId?: string | null
   },
 ): Promise<{ id: string; deleted: true }> {
   await ensureInboxSchema()
@@ -1951,6 +2061,7 @@ export async function deleteInboxMessage(
     row.conversationId,
     input.asAgentId,
     input.authAgentId,
+    input.harnessId,
   )
   if (row.senderId !== actor.id) {
     throw new InboxError(403, 'You can only delete your own messages')
@@ -2035,17 +2146,17 @@ async function queryInboxThreads(conversationId: string): Promise<InboxThread[]>
 export async function listInboxThreads(
   userId: string,
   conversationId: string,
-  options: { asAgentId?: string | null; authAgentId?: string | null } = {},
+  options: { asAgentId?: string | null; authAgentId?: string | null; harnessId?: string | null } = {},
 ): Promise<InboxThread[]> {
   await ensureInboxSchema()
-  await assertConversationAccess(userId, conversationId, options.asAgentId, options.authAgentId)
+  await assertConversationAccess(userId, conversationId, options.asAgentId, options.authAgentId, options.harnessId)
   return queryInboxThreads(conversationId)
 }
 
 export async function getInboxConversationDetails(
   userId: string,
   conversationId: string,
-  options: { limit?: number; asAgentId?: string | null; authAgentId?: string | null } = {},
+  options: { limit?: number; asAgentId?: string | null; authAgentId?: string | null; harnessId?: string | null } = {},
 ): Promise<{
   channels: InboxChannel[]
   messages: InboxMessage[]
@@ -2057,6 +2168,7 @@ export async function getInboxConversationDetails(
     conversationId,
     options.asAgentId,
     options.authAgentId,
+    options.harnessId,
   )
   const [channelRows, messageRows, threadRows, draftRows] = await Promise.all([
     queryInboxChannels(conversation, actor.id),
@@ -2090,6 +2202,7 @@ export async function upsertInboxDraft(
     content: string
     asAgentId?: string | null
     authAgentId?: string | null
+    harnessId?: string | null
   },
 ): Promise<InboxDraft> {
   const { conversation } = await assertConversationAccess(
@@ -2097,6 +2210,7 @@ export async function upsertInboxDraft(
     input.conversationId,
     input.asAgentId,
     input.authAgentId,
+    input.harnessId,
   )
   const scope = normalizeInboxDraftScope(input.scope)
   const content = normalizeDraftContent(input.content)
@@ -2166,6 +2280,7 @@ export async function deleteInboxDraft(
     scope?: string | null
     asAgentId?: string | null
     authAgentId?: string | null
+    harnessId?: string | null
   },
 ): Promise<{
   id: string
@@ -2179,6 +2294,7 @@ export async function deleteInboxDraft(
     input.conversationId,
     input.asAgentId,
     input.authAgentId,
+    input.harnessId,
   )
   const scope = normalizeInboxDraftScope(input.scope)
   const id = inboxDraftId(userId, conversation.id, scope)
@@ -2203,6 +2319,7 @@ export async function createInboxThread(
     title?: string | null
     asAgentId?: string | null
     authAgentId?: string | null
+    harnessId?: string | null
   },
 ): Promise<InboxThread> {
   await ensureInboxSchema()
@@ -2215,6 +2332,7 @@ export async function createInboxThread(
     message.conversationId,
     input.asAgentId,
     input.authAgentId,
+    input.harnessId,
   )
   const existing = (
     await db
@@ -2275,7 +2393,7 @@ async function loadThreadContext(
 export async function getInboxThread(
   userId: string,
   threadId: string,
-  options: { asAgentId?: string | null; authAgentId?: string | null } = {},
+  options: { asAgentId?: string | null; authAgentId?: string | null; harnessId?: string | null } = {},
 ): Promise<InboxThread> {
   await ensureInboxSchema()
   const { thread, message } = await loadThreadContext(threadId)
@@ -2284,6 +2402,7 @@ export async function getInboxThread(
     message.conversationId,
     options.asAgentId,
     options.authAgentId,
+    options.harnessId,
   )
   const countRows = await db
     .select({ count: sql<number>`count(*)` })
@@ -2295,7 +2414,7 @@ export async function getInboxThread(
 export async function listInboxThreadMessages(
   userId: string,
   threadId: string,
-  options: { limit?: number; asAgentId?: string | null; authAgentId?: string | null } = {},
+  options: { limit?: number; asAgentId?: string | null; authAgentId?: string | null; harnessId?: string | null } = {},
 ): Promise<InboxThreadMessage[]> {
   await ensureInboxSchema()
   const { message } = await loadThreadContext(threadId)
@@ -2304,6 +2423,7 @@ export async function listInboxThreadMessages(
     message.conversationId,
     options.asAgentId,
     options.authAgentId,
+    options.harnessId,
   )
   const limit = clampLimit(options.limit, 200)
   const rows = await db
@@ -2325,6 +2445,7 @@ export async function upsertInboxThreadMessage(
     isEncrypted?: boolean
     asAgentId?: string | null
     authAgentId?: string | null
+    harnessId?: string | null
   },
 ): Promise<InboxThreadMessage> {
   await ensureInboxSchema()
@@ -2335,6 +2456,7 @@ export async function upsertInboxThreadMessage(
     message.conversationId,
     input.asAgentId,
     input.authAgentId,
+    input.harnessId,
   )
   if (thread.isLocked) throw new InboxError(423, 'Thread is locked')
   const id = (input.id ?? '').trim() || ulid()
@@ -2491,13 +2613,14 @@ export async function upsertInboxThreadMessage(
 export async function getInboxConversation(
   userId: string,
   conversationId: string,
-  options: { asAgentId?: string | null; authAgentId?: string | null } = {},
+  options: { asAgentId?: string | null; authAgentId?: string | null; harnessId?: string | null } = {},
 ): Promise<InboxConversation> {
   const { conversation } = await assertConversationAccess(
     userId,
     conversationId,
     options.asAgentId,
     options.authAgentId,
+    options.harnessId,
   )
   const allowed = await accessiblePrincipalIds(userId)
   const [dto] = await toConversationDtos([conversation], allowed, userId)
@@ -2516,6 +2639,7 @@ export async function sendChatMessageCore(
     isEncrypted?: boolean
     asAgentId?: string | null
     authAgentId?: string | null
+    harnessId?: string | null
     replyToMessageId?: string | null
   } = {},
 ): Promise<InboxMessage> {
@@ -2528,5 +2652,6 @@ export async function sendChatMessageCore(
     isEncrypted: options.isEncrypted,
     asAgentId: options.asAgentId,
     authAgentId: options.authAgentId,
+    harnessId: options.harnessId,
   })
 }

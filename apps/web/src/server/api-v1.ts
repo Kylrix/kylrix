@@ -59,7 +59,6 @@ import {
   getSessionBrief,
   listCheckpoints,
   listRecentCheckpoints,
-  loadOwnedSession,
   normalizeCheckpointKind,
   summarizeSessionCheckpoints,
   workspaceTitleFor,
@@ -91,6 +90,7 @@ import type { FlowDraftStep, FlowDraftTrigger } from '../lib/flows/flow-catalog'
 import { draftFlowForUser } from './flow-draft'
 import { parseAnswers, parseFields } from './forms.server'
 import type { AccessDecision } from './access.server'
+import { assertCanInstruct } from './harnesses.server'
 import {
   canonicalCollaboratorType,
   collaboratorAccess,
@@ -2915,8 +2915,9 @@ async function loadAgentSessionForAction(
         .limit(1)
   const row = rows.at(0)
   if (!row) throw new ApiError(404, 'Session not found')
+  const isOwnerAccount = userId === row.userId
   const sessionWorkspaceId = row.workspaceId ?? row.projectId ?? null
-  if (sessionWorkspaceId) {
+  if (sessionWorkspaceId && isOwnerAccount) {
     const capabilities = await getWorkspaceCapabilities(userId)
     const workspaceIds = mode === 'write' ? capabilities.writeIds : capabilities.readIds
     if (!workspaceIds.includes(sessionWorkspaceId)) {
@@ -2924,15 +2925,29 @@ async function loadAgentSessionForAction(
     }
   }
   if (actor) {
-    const resource = {
-      type: 'agent_session',
-      ownerId: row.userId,
-      title: row.sessionTitle ?? '',
-    }
-    if (mode === 'write') {
-      await ensureObjectWrite(actor, 'agent_session', row.id, resource, 'You do not have access to this session')
-    } else {
-      await ensureObjectRead(actor, 'agent_session', row.id, resource, 'Session not found')
+    if (isBoundCollaboratorToken(actor)) {
+      const resource = {
+        type: 'agent_session',
+        ownerId: row.userId,
+        title: row.sessionTitle ?? '',
+      }
+      if (mode === 'write') {
+        await ensureObjectWrite(actor, 'agent_session', row.id, resource, 'You do not have access to this session')
+      } else {
+        await ensureObjectRead(actor, 'agent_session', row.id, resource, 'Session not found')
+      }
+    } else if (!isOwnerAccount) {
+      await assertCanInstruct(
+        row.userId,
+        'session',
+        row.id,
+        {
+          userId,
+          agentId: actor.agentId ?? null,
+          harnessId: actor.harness?.id ?? null,
+        },
+        mode,
+      )
     }
   }
   return row
@@ -3121,9 +3136,9 @@ export async function apiAppendHarnessMirror(
   userId: string,
   sessionId: string,
   body: Record<string, unknown>,
+  actor?: BearerAuth | null,
 ) {
-  const session = await loadOwnedSession(userId, sessionId)
-  if (!session) throw new ApiError(404, 'Session not found')
+  const session = await loadAgentSessionForAction(userId, sessionId, actor, 'write')
   if (!session.harness) throw new ApiError(400, 'Not a harness session')
 
   const transcript = body.transcript
@@ -3175,7 +3190,7 @@ export async function apiAppendHarnessMirror(
     await db.insert(agenticSessionMessages).values({
       id: ulid(),
       sessionId,
-      userId,
+      userId: session.userId,
       role: allowedRoles.has(role) ? role : 'assistant',
       content: content || JSON.stringify(toolCalls),
       source: `harness:${session.harness}`,
@@ -3193,9 +3208,9 @@ export async function apiListAgentCheckpoints(
   userId: string,
   sessionId: string,
   opts: { sinceSeq?: number | null; limit?: number } = {},
+  actor?: BearerAuth | null,
 ) {
-  const session = await loadOwnedSession(userId, sessionId)
-  if (!session) throw new ApiError(404, 'Session not found')
+  await loadAgentSessionForAction(userId, sessionId, actor, 'read')
   return listCheckpoints(sessionId, opts)
 }
 
@@ -3203,9 +3218,9 @@ export async function apiCreateAgentCheckpoint(
   userId: string,
   sessionId: string,
   body: Record<string, unknown>,
+  actor?: BearerAuth | null,
 ) {
-  const session = await loadOwnedSession(userId, sessionId)
-  if (!session) throw new ApiError(404, 'Session not found')
+  const session = await loadAgentSessionForAction(userId, sessionId, actor, 'write')
 
   const summary = str(body.summary) || str(body.content) || str(body.message)
   if (!summary.trim()) throw new ApiError(400, 'summary required')
@@ -3231,7 +3246,7 @@ export async function apiCreateAgentCheckpoint(
 
   const { checkpoint, deduped } = await createCheckpoint({
     sessionId,
-    userId,
+    userId: session.userId,
     workspaceId: session.workspaceId ?? session.projectId ?? null,
     kind: normalizeCheckpointKind(body.kind),
     title: body.title ? String(body.title) : null,
@@ -3254,9 +3269,12 @@ export async function apiCreateAgentCheckpoint(
   return { checkpoint, deduped }
 }
 
-export async function apiGetAgentBrief(userId: string, sessionId: string) {
-  const session = await loadOwnedSession(userId, sessionId)
-  if (!session) throw new ApiError(404, 'Session not found')
+export async function apiGetAgentBrief(
+  userId: string,
+  sessionId: string,
+  actor?: BearerAuth | null,
+) {
+  const session = await loadAgentSessionForAction(userId, sessionId, actor, 'read')
   const brief = getSessionBrief(session)
   return { sessionId, brief, checkpointsThrough: brief?.throughSeq ?? 0 }
 }
@@ -3269,8 +3287,14 @@ export async function apiResumeAgentSession(
     workspaceId?: string | null
     sinceSeq?: number | null
   } = {},
+  actor?: BearerAuth | null,
 ) {
-  let sessionId = opts.sessionId ? String(opts.sessionId) : null
+  const explicitSessionId = opts.sessionId ? String(opts.sessionId) : null
+  const nonOwnerActor = Boolean(actor) && actor?.userId !== userId
+  let sessionId = explicitSessionId
+  if (!sessionId && nonOwnerActor) {
+    throw new ApiError(400, 'sessionId is required when resuming another account session')
+  }
   if (!sessionId && opts.repo) sessionId = await findLatestSessionIdForRepo(userId, opts.repo)
   if (!sessionId && opts.workspaceId) {
     sessionId = await findLatestSessionIdForWorkspace(userId, String(opts.workspaceId))
@@ -3286,14 +3310,13 @@ export async function apiResumeAgentSession(
   }
   if (!sessionId) throw new ApiError(404, 'No agent session found for this repo or workspace')
 
-  let session = await loadOwnedSession(userId, sessionId)
-  if (!session) throw new ApiError(404, 'Session not found')
+  let session = await loadAgentSessionForAction(userId, sessionId, actor, 'read')
 
   let brief = getSessionBrief(session)
   const result = await summarizeSessionCheckpoints(session)
   if (result.brief) brief = result.brief
   let delta = result.summarized
-  if (result.created) session = (await loadOwnedSession(userId, sessionId))!
+  if (result.created) session = await loadAgentSessionForAction(userId, sessionId, actor, 'read')
   if (delta.length === 0) {
     const sinceSeq = Number(opts.sinceSeq) > 0 ? Number(opts.sinceSeq) : (brief?.throughSeq ?? 0)
     delta = await listCheckpoints(sessionId, { sinceSeq, limit: 50 })

@@ -6,6 +6,8 @@ import { recordTokenRequestSignal } from './security-manager.server'
 import { isUserLocked } from './account-lock-store'
 import { enforceApiRateLimit } from './rate-limits'
 import { scheduleBackgroundTask } from './realtime'
+import { harnessIdentityFromHeaders } from '../lib/harnesses'
+import { scheduleHarnessTouch } from './harnesses.server'
 
 function isMcpRequest(request: Request): boolean {
   let pathname = ''
@@ -32,6 +34,11 @@ export async function authenticateBearerRequest(request: Request): Promise<Beare
     if (await isUserLocked(pat.userId)) return null
     scheduleBackgroundTask(recordTokenRequestSignal(pat, request).catch(() => undefined))
     await enforceApiRateLimit(pat)
+    const harness = harnessIdentityFromHeaders(pat.userId, request.headers)
+    if (harness) {
+      pat.harness = harness
+      scheduleHarnessTouch(pat.userId, harness)
+    }
     return pat
   }
   const oauth = await verifyOAuthAccessToken(key).catch(() => null)
@@ -53,6 +60,11 @@ export async function authenticateBearerRequest(request: Request): Promise<Beare
     scopes: [...scopes],
     tokenId: `oauth:${oauth.clientId}`,
     kind: 'oauth',
+  }
+  const harness = harnessIdentityFromHeaders(auth.userId, request.headers)
+  if (harness) {
+    auth.harness = harness
+    scheduleHarnessTouch(auth.userId, harness)
   }
   await enforceApiRateLimit(auth)
   return auth

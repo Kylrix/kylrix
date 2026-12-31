@@ -2,6 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
 import { auth } from './auth'
 import type { PatScope } from './scopes'
+import type { HarnessRequestIdentity } from '../lib/harnesses'
 import {
   createTokenForUser,
   listTokensForUser,
@@ -105,6 +106,7 @@ export type BearerAuth = {
   workspaceId?: string | null
   kind?: 'pat' | 'oauth' | null
   grant?: TokenGrantView | null
+  harness?: HarnessRequestIdentity | null
 }
 
 export type EnclaveEnvelopeView = {

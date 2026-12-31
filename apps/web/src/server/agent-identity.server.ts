@@ -14,6 +14,7 @@ import {
   user,
 } from './db/schema'
 import { decryptAtRestValue, encryptAtRestValue } from './at-rest'
+import { instructorGrantLevel } from './harnesses.server'
 import { InboxError } from './inbox-errors'
 import { normalizeAgentUsername } from '../lib/inbox'
 import type { JsonObject } from '../lib/json-value'
@@ -41,6 +42,7 @@ export type AgentAccessPurpose = 'read' | 'write' | 'admin'
 export type AgentAccessOptions = {
   permission?: AgentAccessPurpose
   authAgentId?: string | null
+  harnessId?: string | null
 }
 
 export type AgentIdentityWithSecret = AgentIdentity & {
@@ -193,6 +195,19 @@ export async function assertAgentAccess(
     }
     if (best && permissionRank(best) >= permissionRank(required)) {
       return { agent, permission: best }
+    }
+  }
+
+  const targetOwner = agent.ownerId || agent.id
+  const grantLevel = await instructorGrantLevel(targetOwner, 'agent', agent.id, {
+    userId: ownerUserId,
+    agentId: options.authAgentId ?? null,
+    harnessId: options.harnessId ?? null,
+  })
+  if (grantLevel) {
+    const effective: AgentAccessPurpose = grantLevel === 'write' ? 'write' : 'read'
+    if (permissionRank(effective) >= permissionRank(required)) {
+      return { agent, permission: effective }
     }
   }
 
@@ -388,6 +403,7 @@ export type MintAgentIdentityInput = {
   capabilities?: string[]
   asAgentId?: string | null
   authAgentId?: string | null
+  harnessId?: string | null
 }
 
 export async function mintAgentIdentity(
@@ -490,6 +506,7 @@ export type UpdateAgentIdentityInput = {
   isPublic?: boolean
   capabilities?: string[]
   authAgentId?: string | null
+  harnessId?: string | null
 }
 
 export async function updateAgentIdentity(
@@ -500,6 +517,7 @@ export async function updateAgentIdentity(
   const { agent } = await assertAgentAccess(ownerUserId, agentId, {
     permission: 'admin',
     authAgentId: input.authAgentId,
+    harnessId: input.harnessId,
   })
   const config = parseConfig(agent.config)
   const now = nowIso()
@@ -581,11 +599,12 @@ export async function updateAgentIdentity(
 export async function deleteAgentIdentity(
   ownerUserId: string,
   agentId: string,
-  options: { authAgentId?: string | null } = {},
+  options: { authAgentId?: string | null; harnessId?: string | null } = {},
 ): Promise<{ deleted: true; id: string }> {
   const { agent } = await assertAgentAccess(ownerUserId, agentId, {
     permission: 'admin',
     authAgentId: options.authAgentId,
+    harnessId: options.harnessId,
   })
   await db.delete(agentMemories).where(eq(agentMemories.agentId, agent.id))
   await db.delete(agentContexts).where(eq(agentContexts.agentId, agent.id))
@@ -599,11 +618,20 @@ export async function deleteAgentIdentity(
 
 async function listAgentRecords(
   table: typeof agentMemories | typeof agentContexts,
-  args: { ownerUserId: string; agentId: string; key?: string; limit?: number; authAgentId?: string | null; permission: AgentAccessPurpose },
+  args: {
+    ownerUserId: string
+    agentId: string
+    key?: string
+    limit?: number
+    authAgentId?: string | null
+    harnessId?: string | null
+    permission: AgentAccessPurpose
+  },
 ): Promise<Array<MemoryRow | ContextRow>> {
   await assertAgentAccess(args.ownerUserId, args.agentId, {
     permission: args.permission,
     authAgentId: args.authAgentId,
+    harnessId: args.harnessId,
   })
   const limit = Math.min(Math.max(args.limit ?? 200, 1), 500)
   const filters = [eq(table.agentId, args.agentId)]
@@ -654,12 +682,19 @@ async function setAgentRecord(
   kind: 'memory' | 'context',
   ownerUserId: string,
   agentId: string,
-  input: { key: string; content: string; metadata?: JsonObject | null; authAgentId?: string | null },
+  input: {
+    key: string
+    content: string
+    metadata?: JsonObject | null
+    authAgentId?: string | null
+    harnessId?: string | null
+  },
 ): Promise<AgentMemoryRecord> {
   await ensureInboxSchema()
   const { agent } = await assertAgentAccess(ownerUserId, agentId, {
     permission: 'write',
     authAgentId: input.authAgentId,
+    harnessId: input.harnessId,
   })
   const key = input.key.trim()
   if (!key) throw new InboxError(400, 'Key is required', 'key_required')
@@ -711,12 +746,13 @@ async function deleteAgentRecord(
   kind: 'memory' | 'context',
   ownerUserId: string,
   agentId: string,
-  input: { id?: string; key?: string; authAgentId?: string | null },
+  input: { id?: string; key?: string; authAgentId?: string | null; harnessId?: string | null },
 ): Promise<{ deleted: boolean; id?: string; key?: string }> {
   await ensureInboxSchema()
   await assertAgentAccess(ownerUserId, agentId, {
     permission: 'write',
     authAgentId: input.authAgentId,
+    harnessId: input.harnessId,
   })
   const table = kind === 'memory' ? agentMemories : agentContexts
   if (input.id) {
@@ -735,12 +771,13 @@ export type AgentKeyValueInput = {
   content: string
   metadata?: JsonObject | null
   authAgentId?: string | null
+  harnessId?: string | null
 }
 
 export async function listAgentMemories(
   ownerUserId: string,
   agentId: string,
-  options: { key?: string; limit?: number; authAgentId?: string | null } = {},
+  options: { key?: string; limit?: number; authAgentId?: string | null; harnessId?: string | null } = {},
 ): Promise<AgentMemoryRecord[]> {
   await ensureInboxSchema()
   const rows = await listAgentRecords(agentMemories, {
@@ -749,6 +786,7 @@ export async function listAgentMemories(
     key: options.key,
     limit: options.limit,
     authAgentId: options.authAgentId,
+    harnessId: options.harnessId,
     permission: 'read',
   })
   return rows.map(toMemoryRecord)
@@ -765,7 +803,7 @@ export async function setAgentMemory(
 export async function deleteAgentMemory(
   ownerUserId: string,
   agentId: string,
-  input: { id?: string; key?: string; authAgentId?: string | null },
+  input: { id?: string; key?: string; authAgentId?: string | null; harnessId?: string | null },
 ): Promise<{ deleted: boolean; id?: string; key?: string }> {
   return deleteAgentRecord('memory', ownerUserId, agentId, input)
 }
@@ -773,7 +811,7 @@ export async function deleteAgentMemory(
 export async function listAgentContexts(
   ownerUserId: string,
   agentId: string,
-  options: { key?: string; limit?: number; authAgentId?: string | null } = {},
+  options: { key?: string; limit?: number; authAgentId?: string | null; harnessId?: string | null } = {},
 ): Promise<AgentMemoryRecord[]> {
   await ensureInboxSchema()
   const rows = await listAgentRecords(agentContexts, {
@@ -782,6 +820,7 @@ export async function listAgentContexts(
     key: options.key,
     limit: options.limit,
     authAgentId: options.authAgentId,
+    harnessId: options.harnessId,
     permission: 'read',
   })
   return rows.map(toMemoryRecord)
@@ -798,7 +837,7 @@ export async function setAgentContext(
 export async function deleteAgentContext(
   ownerUserId: string,
   agentId: string,
-  input: { id?: string; key?: string; authAgentId?: string | null },
+  input: { id?: string; key?: string; authAgentId?: string | null; harnessId?: string | null },
 ): Promise<{ deleted: boolean; id?: string; key?: string }> {
   return deleteAgentRecord('context', ownerUserId, agentId, input)
 }
@@ -819,12 +858,13 @@ function toPermissionRecord(row: PermissionRow): AgentPermissionRecord {
 export async function listAgentPermissions(
   ownerUserId: string,
   agentId: string,
-  options: { authAgentId?: string | null } = {},
+  options: { authAgentId?: string | null; harnessId?: string | null } = {},
 ): Promise<AgentPermissionRecord[]> {
   await ensureInboxSchema()
   await assertAgentAccess(ownerUserId, agentId, {
     permission: 'read',
     authAgentId: options.authAgentId,
+    harnessId: options.harnessId,
   })
   const rows = await db
     .select()
@@ -843,12 +883,14 @@ export async function grantAgentPermission(
     principalKind?: 'user' | 'agent'
     permission?: 'read' | 'write' | 'admin'
     authAgentId?: string | null
+    harnessId?: string | null
   },
 ): Promise<AgentPermissionRecord> {
   await ensureInboxSchema()
   await assertAgentAccess(ownerUserId, agentId, {
     permission: 'admin',
     authAgentId: input.authAgentId,
+    harnessId: input.harnessId,
   })
   const principalId = input.principalId.trim()
   if (!principalId) throw new InboxError(400, 'Principal id is required', 'principal_required')
@@ -903,12 +945,19 @@ export async function grantAgentPermission(
 export async function revokeAgentPermission(
   ownerUserId: string,
   agentId: string,
-  target: { id?: string; principalId?: string; principalKind?: 'user' | 'agent'; authAgentId?: string | null },
+  target: {
+    id?: string
+    principalId?: string
+    principalKind?: 'user' | 'agent'
+    authAgentId?: string | null
+    harnessId?: string | null
+  },
 ): Promise<{ revoked: true; id?: string }> {
   await ensureInboxSchema()
   await assertAgentAccess(ownerUserId, agentId, {
     permission: 'admin',
     authAgentId: target.authAgentId,
+    harnessId: target.harnessId,
   })
   if (target.id) {
     await db
@@ -954,12 +1003,13 @@ function toOwnershipEvent(row: OwnershipEventRow): AgentOwnershipEventRecord {
 export async function listAgentOwnershipEvents(
   ownerUserId: string,
   agentId: string,
-  options: { authAgentId?: string | null } = {},
+  options: { authAgentId?: string | null; harnessId?: string | null } = {},
 ): Promise<AgentOwnershipEventRecord[]> {
   await ensureInboxSchema()
   await assertAgentAccess(ownerUserId, agentId, {
     permission: 'read',
     authAgentId: options.authAgentId,
+    harnessId: options.harnessId,
   })
   const rows = await db
     .select()
@@ -979,6 +1029,7 @@ export async function changeAgentOwnership(
     targetOwnerId?: string | null
     asAgentId?: string | null
     authAgentId?: string | null
+    harnessId?: string | null
   },
 ): Promise<{ event: AgentOwnershipEventRecord; agent: AgentIdentity }> {
   await ensureInboxSchema()
@@ -1138,7 +1189,7 @@ export async function changeAgentOwnership(
 export async function unlockAgentKeychain(
   ownerUserId: string,
   agentId: string,
-  options: { authAgentId?: string | null } = {},
+  options: { authAgentId?: string | null; harnessId?: string | null } = {},
 ): Promise<{
   keyId: string
   publicKey: string
@@ -1150,6 +1201,7 @@ export async function unlockAgentKeychain(
   await assertAgentAccess(ownerUserId, agentId, {
     permission: 'admin',
     authAgentId: options.authAgentId,
+    harnessId: options.harnessId,
   })
   const keychain = (await latestKeychainMap([agentId])).get(agentId)
   if (!keychain) throw new InboxError(404, 'Agent keychain not found', 'keychain_not_found')
@@ -1166,12 +1218,13 @@ export async function unlockAgentKeychain(
 export async function rotateAgentKeychain(
   ownerUserId: string,
   agentId: string,
-  options: { authAgentId?: string | null } = {},
+  options: { authAgentId?: string | null; harnessId?: string | null } = {},
 ): Promise<AgentIdentityWithSecret> {
   await ensureInboxSchema()
   await assertAgentAccess(ownerUserId, agentId, {
     permission: 'admin',
     authAgentId: options.authAgentId,
+    harnessId: options.harnessId,
   })
   const now = nowIso()
   await db
@@ -1198,12 +1251,14 @@ export async function upgradeAgentToStandalone(
     username?: string | null
     name?: string | null
     authAgentId?: string | null
+    harnessId?: string | null
   } = {},
 ): Promise<AgentIdentity> {
   await ensureInboxSchema()
   const { agent } = await assertAgentAccess(ownerUserId, agentId, {
     permission: 'admin',
     authAgentId: input.authAgentId,
+    harnessId: input.harnessId,
   })
   if (agent.isStandalone) {
     const keychain = (await latestKeychainMap([agent.id])).get(agent.id)

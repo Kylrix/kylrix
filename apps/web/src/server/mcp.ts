@@ -1,4 +1,19 @@
 import { AGENT_GUIDE_SERVER_INSTRUCTIONS } from '@kylrix/protocol'
+import { harnessIdentityFromHeaders, normalizeHarnessRequestIdentity } from '../lib/harnesses'
+import {
+  claimDriver,
+  getHarness,
+  grantInstructor,
+  heartbeatDriverClaim,
+  listDriverClaims,
+  listHarnesses,
+  listHarnessOverview,
+  listInstructors,
+  registerHarness,
+  releaseDriverClaim,
+  revokeInstructor,
+  scheduleHarnessTouch,
+} from './harnesses.server'
 import {
   apiAuthStatus,
   apiBillingStatus,
@@ -2721,7 +2736,11 @@ const TOOLS: ToolDef[] = [
         harness: stringProp('Harness label, e.g. claude-code'),
       },
     },
-    run: (auth, args) => apiCreateAgentSession(auth.userId, args),
+    run: (auth, args) => {
+      const input: Record<string, unknown> = { ...args }
+      if (!input.harness && auth.harness?.name) input.harness = auth.harness.name
+      return apiCreateAgentSession(auth.userId, input)
+    },
   },
   {
     name: 'get_agent_session',
@@ -2784,7 +2803,7 @@ const TOOLS: ToolDef[] = [
         repo: args.repo ? String(args.repo) : null,
         workspaceId: args.workspaceId ? String(args.workspaceId) : null,
         sinceSeq: typeof args.sinceSeq === 'number' ? args.sinceSeq : null,
-      }),
+      }, auth),
   },
   {
     name: 'checkpoint_agent_session',
@@ -2817,6 +2836,7 @@ const TOOLS: ToolDef[] = [
         auth.userId,
         String(args.sessionId),
         args,
+        auth,
       )
       return checkpoint
     },
@@ -2836,10 +2856,15 @@ const TOOLS: ToolDef[] = [
       required: ['sessionId'],
     },
     run: (auth, args) =>
-      apiListAgentCheckpoints(auth.userId, String(args.sessionId), {
-        sinceSeq: typeof args.sinceSeq === 'number' ? args.sinceSeq : null,
-        limit: typeof args.limit === 'number' ? args.limit : 100,
-      }),
+      apiListAgentCheckpoints(
+        auth.userId,
+        String(args.sessionId),
+        {
+          sinceSeq: typeof args.sinceSeq === 'number' ? args.sinceSeq : null,
+          limit: typeof args.limit === 'number' ? args.limit : 100,
+        },
+        auth,
+      ),
   },
   {
     name: 'get_agent_session_brief',
@@ -2851,7 +2876,7 @@ const TOOLS: ToolDef[] = [
       properties: { sessionId: stringProp('Session id') },
       required: ['sessionId'],
     },
-    run: (auth, args) => apiGetAgentBrief(auth.userId, String(args.sessionId)),
+    run: (auth, args) => apiGetAgentBrief(auth.userId, String(args.sessionId), auth),
   },
   {
     name: 'list_collaborator_tokens',
@@ -4471,7 +4496,11 @@ const TOOLS: ToolDef[] = [
         workspaceId: stringProp('Optional workspace id'),
       },
     },
-    run: (auth, args) => apiCreateHarnessSession(auth.userId, args),
+    run: (auth, args) => {
+      const input: Record<string, unknown> = { ...args }
+      if (!input.harness && !input.name && auth.harness?.name) input.harness = auth.harness.name
+      return apiCreateHarnessSession(auth.userId, input)
+    },
   },
   {
     name: 'append_agent_session_mirror',
@@ -4493,7 +4522,259 @@ const TOOLS: ToolDef[] = [
     run: (auth, args) => {
       const sessionId = String(args.id ?? args.sessionId ?? '').trim()
       if (!sessionId) throw new Error('id required')
-      return apiAppendHarnessMirror(auth.userId, sessionId, args)
+      return apiAppendHarnessMirror(auth.userId, sessionId, args, auth)
+    },
+  },
+  {
+    name: 'register_harness',
+    description:
+      'Register or refresh this harness and machine identity. Call at session start with name/version plus stable machineId/instanceId (or set X-Kylrix-Harness / X-Kylrix-Harness-* / X-Kylrix-Machine-* headers) so multiple harnesses and machines are differentiated deterministically with minimal database overhead.',
+    resource: 'agents',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: stringProp('Harness name, e.g. qoder, claude-code, cursor'),
+        version: stringProp('Harness version'),
+        instanceId: stringProp('Stable process/instance id on this machine'),
+        machineId: stringProp('Stable machine id (hostname or hardware id)'),
+        machineLabel: stringProp('Human-readable machine label'),
+        platform: stringProp('Operating system or platform'),
+        metadata: { type: 'object', description: 'Optional metadata merged into the harness record' },
+      },
+    },
+    run: (auth, args) => {
+      const input: Record<string, unknown> = { ...args }
+      if (!input.name && !input.harness && !input.harnessName && auth.harness) {
+        input.name = auth.harness.name
+        if (!input.version) input.version = auth.harness.version
+        if (!input.instanceId) input.instanceId = auth.harness.instanceId
+        if (!input.machineId) input.machineId = auth.harness.machineId
+        if (!input.machineLabel) input.machineLabel = auth.harness.machineLabel
+        if (!input.platform) input.platform = auth.harness.platform
+      }
+      return registerHarness(auth.userId, input)
+    },
+  },
+  {
+    name: 'list_harnesses',
+    description:
+      'List harnesses and machines registered for this account. Use overview=true for harnesses plus active driver claims and instructor grants.',
+    resource: 'agents',
+    field: 'read',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        overview: booleanProp('Include active driver claims and instructor grants'),
+        limit: numberProp('Maximum harnesses to return'),
+      },
+    },
+    run: async (auth, args) => {
+      if (args.overview === true) return listHarnessOverview(auth.userId)
+      return {
+        harnesses: await listHarnesses(auth.userId, {
+          limit: typeof args.limit === 'number' ? args.limit : undefined,
+        }),
+      }
+    },
+  },
+  {
+    name: 'get_harness',
+    description: 'Read one harness/machine record by its stable harnessId.',
+    resource: 'agents',
+    field: 'read',
+    inputSchema: {
+      type: 'object',
+      properties: { harnessId: stringProp('Stable harness id (hrn_...)') },
+      required: ['harnessId'],
+    },
+    run: async (auth, args) => {
+      const harness = await getHarness(auth.userId, String(args.harnessId))
+      if (!harness) throw new Error('Harness not found')
+      return harness
+    },
+  },
+  {
+    name: 'list_agent_drivers',
+    description:
+      'List harnesses currently driving your agents or sessions (advisory lease claims). Check this before driving an agent; by default leave agents driven exclusively by another harness alone.',
+    resource: 'agents',
+    field: 'read',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        targetType: { type: 'string', enum: ['agent', 'session'] },
+        targetId: stringProp('Agent or session id'),
+        agentId: stringProp('Filter to claims on this agent'),
+        sessionId: stringProp('Filter to claims on this session'),
+        harnessId: stringProp('Filter to one harness'),
+        includeInactive: booleanProp('Include released and expired claims'),
+      },
+    },
+    run: async (auth, args) => ({
+      claims: await listDriverClaims(auth.userId, {
+        targetType:
+          args.targetType === 'agent' || args.targetType === 'session'
+            ? args.targetType
+            : null,
+        targetId: typeof args.targetId === 'string' ? args.targetId : null,
+        agentId: typeof args.agentId === 'string' ? args.agentId : null,
+        sessionId: typeof args.sessionId === 'string' ? args.sessionId : null,
+        harnessId: typeof args.harnessId === 'string' ? args.harnessId : null,
+        includeInactive: args.includeInactive === true,
+      }),
+    }),
+  },
+  {
+    name: 'claim_agent_driver',
+    description:
+      'Claim that this harness is driving an agent or session with an advisory lease. Default mode=exclusive returns conflicts without stealing another harness claim; use mode=shared only after coordinating via harness inboxes, or force=true to reclaim.',
+    resource: 'agents',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        targetType: { type: 'string', enum: ['agent', 'session'] },
+        targetId: stringProp('Agent or session id'),
+        agentId: stringProp('Agent id alias for targetId with targetType=agent'),
+        sessionId: stringProp('Session id alias for targetId with targetType=session'),
+        harnessId: stringProp('Harness id (defaults to the authenticated harness identity)'),
+        mode: { type: 'string', enum: ['exclusive', 'shared'] },
+        leaseSeconds: numberProp('Lease duration in seconds (30-3600, default 300)'),
+        force: booleanProp('Release other active claims and take over'),
+        metadata: { type: 'object', description: 'Optional claim metadata' },
+      },
+    },
+    run: (auth, args) =>
+      claimDriver(auth.userId, args, {
+        userId: auth.userId,
+        agentId: auth.agentId ?? null,
+        harnessId: auth.harness?.id ?? null,
+      }),
+  },
+  {
+    name: 'heartbeat_agent_driver_claim',
+    description: 'Renew an active driver claim lease so other harnesses leave the agent alone.',
+    resource: 'agents',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        claimId: stringProp('Claim id (or id alias)'),
+        id: stringProp('Alias for claimId'),
+        leaseSeconds: numberProp('Lease duration in seconds (30-3600, default 300)'),
+        mode: { type: 'string', enum: ['exclusive', 'shared'] },
+        force: booleanProp('Reclaim if the lease expired and conflicts exist'),
+      },
+    },
+    run: (auth, args) =>
+      heartbeatDriverClaim(auth.userId, args, {
+        userId: auth.userId,
+        agentId: auth.agentId ?? null,
+        harnessId: auth.harness?.id ?? null,
+      }),
+  },
+  {
+    name: 'release_agent_driver_claim',
+    description: 'Release a driver claim when finished so another harness can take over.',
+    resource: 'agents',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        claimId: stringProp('Claim id (or id alias)'),
+        id: stringProp('Alias for claimId'),
+        targetType: { type: 'string', enum: ['agent', 'session'] },
+        targetId: stringProp('Agent or session id when releasing by target'),
+        agentId: stringProp('Agent id alias'),
+        sessionId: stringProp('Session id alias'),
+        harnessId: stringProp('Harness id (defaults to the authenticated harness identity)'),
+      },
+    },
+    run: (auth, args) =>
+      releaseDriverClaim(auth.userId, args, {
+        userId: auth.userId,
+        agentId: auth.agentId ?? null,
+        harnessId: auth.harness?.id ?? null,
+      }),
+  },
+  {
+    name: 'list_agent_instructors',
+    description:
+      'List manually registered driving instructors for your account, agent, or session. By default only the owner account may instruct agents; external users, agents, or harnesses need an explicit grant.',
+    resource: 'agents',
+    field: 'read',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        targetType: { type: 'string', enum: ['agent', 'session', 'account'] },
+        targetId: stringProp('Target id (omit for account)'),
+        includeRevoked: booleanProp('Include revoked grants'),
+      },
+    },
+    run: async (auth, args) => ({
+      instructors: await listInstructors(auth.userId, {
+        targetType:
+          args.targetType === 'agent' ||
+          args.targetType === 'session' ||
+          args.targetType === 'account'
+            ? args.targetType
+            : null,
+        targetId: typeof args.targetId === 'string' ? args.targetId : null,
+        includeRevoked: args.includeRevoked === true,
+      }),
+    }),
+  },
+  {
+    name: 'grant_agent_instructor',
+    description:
+      'Owner-only: explicitly register a user, agent, or harness as a driving instructor for your account, agent, or session. Required before another principal can instruct/read/write it. Agent tokens cannot call this.',
+    resource: 'agents',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        targetType: { type: 'string', enum: ['account', 'agent', 'session'] },
+        targetId: stringProp('Agent or session id (omit for account)'),
+        agentId: stringProp('Agent id alias'),
+        sessionId: stringProp('Session id alias'),
+        principalKind: { type: 'string', enum: ['user', 'agent', 'harness'] },
+        principalId: stringProp('User id, agent id, or harness id to authorize'),
+        label: stringProp('Optional label'),
+        permission: { type: 'string', enum: ['read', 'write'] },
+        expiresAt: stringProp('Optional ISO expiry timestamp'),
+      },
+      required: ['principalId'],
+    },
+    run: (auth, args) => {
+      if (auth.agentId || auth.category === 'agent_enclave_token') {
+        throw new Error('Agent tokens cannot grant instructor access')
+      }
+      return grantInstructor(auth.userId, args)
+    },
+  },
+  {
+    name: 'revoke_agent_instructor',
+    description:
+      'Owner-only: revoke a previously granted driving instructor. Agent tokens cannot call this.',
+    resource: 'agents',
+    field: 'write',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: stringProp('Instructor grant id'),
+        instructorId: stringProp('Alias for id'),
+        targetType: { type: 'string', enum: ['account', 'agent', 'session'] },
+        targetId: stringProp('Target id when revoking by target + principal'),
+        principalKind: { type: 'string', enum: ['user', 'agent', 'harness'] },
+        principalId: stringProp('Principal id when revoking by target + principal'),
+      },
+    },
+    run: (auth, args) => {
+      if (auth.agentId || auth.category === 'agent_enclave_token') {
+        throw new Error('Agent tokens cannot revoke instructor access')
+      }
+      return revokeInstructor(auth.userId, args)
     },
   },
   {
@@ -4808,6 +5089,8 @@ const AGENT_BLOCKED_TOOLS = new Set<string>([
   'verify_actor_email',
   'claim_actor_username',
   'set_actor_master_password',
+  'grant_agent_instructor',
+  'revoke_agent_instructor',
 ])
 
 type AgentToolShape = {
@@ -4915,12 +5198,35 @@ function clientInfoFrom(params: JsonObject | undefined): {
   }
 }
 
+function attachMcpHarness(
+  request: Request,
+  auth: BearerAuth | null,
+  clientInfo: { name: string | null; version: string | null },
+) {
+  if (!auth) return null
+  if (auth.harness) return auth.harness
+  if (!clientInfo.name) return null
+  const headerIdentity = harnessIdentityFromHeaders(auth.userId, request.headers)
+  const identity = normalizeHarnessRequestIdentity(auth.userId, {
+    name: clientInfo.name,
+    version: clientInfo.version ?? headerIdentity?.version,
+    instanceId: headerIdentity?.instanceId,
+    machineId: headerIdentity?.machineId,
+    machineLabel: headerIdentity?.machineLabel,
+    platform: headerIdentity?.platform,
+  })
+  if (!identity) return null
+  auth.harness = identity
+  scheduleHarnessTouch(auth.userId, identity)
+  return identity
+}
+
 export async function handleMcp(request: Request, auth: BearerAuth | null): Promise<Response> {
   const headers = {
     'content-type': 'application/json',
     'access-control-allow-origin': '*',
     'access-control-allow-headers':
-      'authorization, content-type, accept, x-mek, mcp-protocol-version, mcp-session-id, last-event-id',
+      'authorization, content-type, accept, x-mek, mcp-protocol-version, mcp-session-id, last-event-id, x-kylrix-harness, x-kylrix-harness-name, x-kylrix-harness-version, x-kylrix-harness-instance, x-kylrix-instance-id, x-kylrix-machine-id, x-kylrix-machine, x-kylrix-machine-label, x-kylrix-machine-name, x-kylrix-machine-platform',
     'access-control-allow-methods': 'POST, GET, HEAD, OPTIONS',
     'access-control-expose-headers': 'www-authenticate, retry-after, mcp-protocol-version',
   }
@@ -4969,6 +5275,7 @@ export async function handleMcp(request: Request, auth: BearerAuth | null): Prom
         `${AGENT_GUIDE_SERVER_INSTRUCTIONS} Actors are agnostic (human, agent, or service). Authentication mirrors the web app's closed methods: there is no bootstrap, password signup, or Telegram signup, and no public account-password setup or masterPass recovery. Start by calling actor_auth_status (or GET /api/v1/auth/status?email=...) to discover available signup/signin methods and per-email availability, then choose one. Sign up or sign in with email OTP via send_email_otp then verify_email_otp (unknown emails create a verified account with personal workspace, managed vault, auto username, and token; existing emails sign in). Existing accounts with a verified Telegram connection and a configured bot can sign in with send_telegram_otp then verify_telegram_otp. Existing email/password sign-in is available only when actor_auth_status reports it enabled, and there is no password signup UI or API. OAuth 2.1 / OIDC and owner-approved device pairing provide human-approved signup/signin and recovery. Recovery uses email OTP or owner-approved pairing/OAuth; no public bootstrap/recover endpoint exists. New email-OTP accounts are created verified with an auto-assigned username; existing authenticated accounts can update email verification with send_actor_email_verification then verify_actor_email and set a preferred username with claim_actor_username. Legacy unverified accounts, if any, are limited to 8 req/min and 125/day and wiped after 6 months of inactivity. Billing is fully manageable over HTTP/MCP: get_billing_status shows tier and payments; claim_billing_coupon applies fully discounted passes immediately; create_billing_checkout starts a provider-hosted card/crypto checkout and returns normalized payment state with paymentId, status, nextAction, hosted url/instructions, amountRemainingUsd, expiresAt, and pollAfterMs. The signed provider webhook is authoritative; agents should follow nextAction and poll get_billing_payment (or POST /api/v1/billing/payments/:id/refresh) using pollAfterMs until status is completed/expired/underpaid/failed/cancelled. cancel_billing_payment marks the local intent cancelled, and resume_billing_payment reopens or starts a fresh checkout for expired/cancelled payments. No client can mark a payment paid. Pass the returned token via Authorization: Bearer or as bearerToken alongside subsequent MCP tool arguments on this stateless endpoint. Kylrix is a local-first workspace for zero-exposure agent secrets (raw values never enter prompts; personal-keychain vaults are zero-knowledge; default managed accounts can be server-unwrapped until personal setup) and persistent memory. Use tools/list to discover available tools for ideas, goals, events, forms, flows, chats, feed/articles, workspaces, tags, vault, and trash. Use workspaceId arguments when working inside a workspace; omit it for personal items. Free plans include personal vault, sync, persistent memory, unlimited share links, and basic MCP/API access (30 req/min, 500/day), plus up to 3 workspaces, 2 people per workspace (owner + 1 member), and 1 active agent key. Pro raises limits (600 req/min, 50k/day), unlocks unlimited workspaces, agent keys, and share links, background flows, scheduled agent/flow jobs, managed AI agents, scoped keys, and up to 3 people per workspace (owner + 2 members). Scoped keys (create_collaborator_token / list_collaborator_tokens / update_collaborator_token / revoke_collaborator_token) access one or more selected objects (for example a note and a goal) with one shared read, write, or admin permission level on Pro and Teams plans, and multiple keys can exist per object. prune_vault_env prunes secret variables absent from a sample env list. Teams plans ($60/mo base with 5 seats total including the owner, +$10/mo per extra seat) unlock 3,000 req/min, roles, shared vaults, audit logs, and Security Manager tools (get_security_manager, scan_key_activity, report_leaked_key, restrict_key_scopes, revoke_key_remotely) for leak detection, automatic scope restriction, and instant remote revocation.`,
     }
     const clientInfo = clientInfoFrom(payload.params)
+    attachMcpHarness(request, auth, clientInfo)
     try {
       const actor = auditActorFromBearer(auth)
       const requestMeta = auditRequestMetaFromRequest(request)
@@ -5018,6 +5325,7 @@ export async function handleMcp(request: Request, auth: BearerAuth | null): Prom
     const actor = auditActorFromBearer(auth)
     const requestMeta = auditRequestMetaFromRequest(request)
     const requestClient = clientInfoFrom(params)
+    attachMcpHarness(request, auth, requestClient)
     const auditToolCall = async (
       status: string,
       detail?: { error?: string; toolName?: string },
