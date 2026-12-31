@@ -162,6 +162,7 @@ The same setup is designed to run **24/7 as a persistent operator**, not just on
    - process new work and keep an idempotency ledger of handled message IDs so retries and restarts do not double-reply or duplicate actions;
    - take browser or API actions, pausing for approval before anything irreversible (spending, posting publicly, deleting data);
    - write a checkpoint or session message back to Kylrix and report failures so the next run can resume safely.
+6. **Create a separate agent per role.** Give each responsibility its own named Kylrix agent identity and scoped token — for example distribution, opportunities, engineering, research, or bounties — instead of one agent juggling everything. Immediately after creating an agent, ask it to DM you a short capabilities report covering what it owns, what it can do, what it cannot do, which workspaces/channels it watches, and what approvals it needs. Then you can DM the relevant agent directly for that kind of work while each keeps its own memory, inbox, and audit trail.
 
 ```text
 Scheduler (every N minutes)
