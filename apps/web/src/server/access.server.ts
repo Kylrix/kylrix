@@ -38,6 +38,7 @@ import type {
 import { recordAuditEvent } from './audit'
 import { assertProFeature, resolveUserPlanContext } from './billing/entitlements'
 import { getWorkspaceAccess } from './workspaces.server'
+import { oauthActorWorkspaceRestricted, oauthGrantAllowsResource } from './oauth-workspace-grants.server'
 import { resolveObjectWorkspaceContext } from './workspace-object-keys'
 
 export class AccessError extends Error {
@@ -232,7 +233,12 @@ export async function loadCollabResource(
             .limit(1)
         ).at(0)
         return row
-          ? { type, ownerId: row.ownerId ?? row.creatorId, title: row.title }
+          ? {
+              type,
+              ownerId: row.ownerId ?? row.creatorId,
+              title: row.title,
+              workspaceIds: [resourceId],
+            }
           : null
       }
       case 'flow': {
@@ -431,6 +437,7 @@ export type AccessDecision = {
   canRead: boolean
   canWrite: boolean
   canManage: boolean
+  workspaceRestricted?: boolean
   resource: CollabResource | null
 }
 
@@ -477,12 +484,43 @@ function grantPrimary(grant: TokenGrantView): TokenGrantResource {
   return grantResources(grant)[0]
 }
 
+async function actorAllowsGrant(
+  actor: BearerAuth | null | undefined,
+  grant: TokenGrantView,
+): Promise<boolean> {
+  if (!oauthActorWorkspaceRestricted(actor)) return true
+  for (const target of grantResources(grant)) {
+    const type = canonicalCollaboratorType(target.resourceType)
+    const loaded = await loadCollabResource(type, target.resourceId)
+    if (!loaded) return false
+    if (!oauthGrantAllowsResource(actor?.workspaceGrant, loaded, target.resourceId)) return false
+  }
+  return true
+}
+
 function grantHasResource(grant: TokenGrantView, resourceType: string, resourceId: string): boolean {
   const type = canonicalCollaboratorType(resourceType)
   return grantResources(grant).some(
     (resource) =>
       canonicalCollaboratorType(resource.resourceType) === type && resource.resourceId === resourceId,
   )
+}
+
+function restrictDecisionForWorkspaceGrant(
+  actor: BearerAuth,
+  decision: AccessDecision,
+  resourceId: string,
+): AccessDecision {
+  if (!oauthActorWorkspaceRestricted(actor) || !decision.resource) return decision
+  if (oauthGrantAllowsResource(actor.workspaceGrant, decision.resource, resourceId)) return decision
+  return {
+    ...decision,
+    allowed: false,
+    canRead: false,
+    canWrite: false,
+    canManage: false,
+    workspaceRestricted: true,
+  }
 }
 
 export async function resolveResourceAccess(
@@ -518,9 +556,14 @@ export async function resolveResourceAccess(
         }
       }
     }
-    return makeDecision(effective, true, loaded ?? null)
+    return restrictDecisionForWorkspaceGrant(
+      actor,
+      makeDecision(effective, true, loaded ?? null),
+      resourceId,
+    )
   }
-  return resolveUserResourceAccess(actor.userId, type, resourceId, resource)
+  const decision = await resolveUserResourceAccess(actor.userId, type, resourceId, resource)
+  return restrictDecisionForWorkspaceGrant(actor, decision, resourceId)
 }
 
 export async function assertResourceAccess(
@@ -538,6 +581,13 @@ export async function assertResourceAccess(
         ? decision.canWrite
         : decision.canManage
   if (!ok) {
+    if (decision.workspaceRestricted) {
+      throw new AccessError(
+        403,
+        'This OAuth client is not allowed to access that workspace',
+        'workspace_not_allowed',
+      )
+    }
     if (decision.bound) {
       throw new AccessError(
         403,
@@ -584,7 +634,7 @@ function scopesForGrants(
 
 const GRANT_RESOURCE_TYPES = Object.keys(RESOURCE_SCOPE)
 
-type CollaboratorAuditOptions = { source?: string }
+type CollaboratorAuditOptions = { source?: string; actor?: BearerAuth | null }
 
 async function auditCollaboratorAction(
   userId: string,
@@ -678,6 +728,12 @@ export async function apiCreateCollaboratorToken(
 
     let selected: { type: string; resource: CollabResource } | null = null
     for (const match of matches) {
+      if (
+        oauthActorWorkspaceRestricted(opts.actor) &&
+        !oauthGrantAllowsResource(opts.actor?.workspaceGrant, match.resource, request.resourceId)
+      ) {
+        continue
+      }
       const access = await resolveUserResourceAccess(
         userId,
         match.type,
@@ -896,7 +952,7 @@ async function grantIncludesFilter(
 
 export async function apiListCollaboratorTokens(
   userId: string,
-  opts: { resourceType?: string | null; resourceId?: string | null } = {},
+  opts: { resourceType?: string | null; resourceId?: string | null; actor?: BearerAuth | null } = {},
 ) {
   const resourceType = opts.resourceType ? canonicalCollaboratorType(opts.resourceType) : null
   const resourceId = opts.resourceId?.trim() || null
@@ -905,6 +961,7 @@ export async function apiListCollaboratorTokens(
   for (const token of all) {
     if (token.category !== 'collaborator_token' || !token.grant) continue
     if (!(await grantIncludesFilter(token.grant, resourceType, resourceId))) continue
+    if (!(await actorAllowsGrant(opts.actor, token.grant))) continue
     tokens.push(token)
   }
   return { tokens, items: tokens, count: tokens.length }
@@ -913,10 +970,14 @@ export async function apiListCollaboratorTokens(
 export async function apiGetCollaboratorToken(
   userId: string,
   tokenId: string,
+  opts: CollaboratorAuditOptions = {},
 ): Promise<TokenView> {
   const token = await getOwnedToken(userId, tokenId)
   if (!token || token.category !== 'collaborator_token' || !token.grant) {
     throw new AccessError(404, 'Scoped key not found')
+  }
+  if (!(await actorAllowsGrant(opts.actor, token.grant))) {
+    throw new AccessError(403, 'This OAuth client is not allowed to access that workspace', 'workspace_not_allowed')
   }
   return token
 }
@@ -929,6 +990,9 @@ export async function apiRevokeCollaboratorToken(
   const token = await getOwnedToken(userId, tokenId)
   if (!token || token.category !== 'collaborator_token' || !token.grant) {
     throw new AccessError(404, 'Scoped key not found')
+  }
+  if (!(await actorAllowsGrant(opts.actor, token.grant))) {
+    throw new AccessError(403, 'This OAuth client is not allowed to access that workspace', 'workspace_not_allowed')
   }
   const primary = grantPrimary(token.grant)
   const result = await revokeTokenForUser(userId, tokenId)
@@ -958,6 +1022,9 @@ export async function apiUpdateCollaboratorToken(
   const token = await getOwnedToken(userId, tokenId)
   if (!token || token.category !== 'collaborator_token' || !token.grant) {
     throw new AccessError(404, 'Scoped key not found')
+  }
+  if (!(await actorAllowsGrant(opts.actor, token.grant))) {
+    throw new AccessError(403, 'This OAuth client is not allowed to access that workspace', 'workspace_not_allowed')
   }
   if (token.status === 'revoked') {
     throw new AccessError(400, 'This scoped key is revoked')

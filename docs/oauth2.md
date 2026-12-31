@@ -48,3 +48,14 @@ Integrate third-party applications and services with Kylrix using the OpenID Con
 
 4. **Call Protected Kylrix APIs**:
    Pass the returned `access_token` in the `Authorization: Bearer <access_token>` header on any `/api/v1/*` or `/api/v1/mcp` endpoint.
+
+
+## Workspace authorization
+
+OAuth approval is workspace-scoped. On the Kylrix consent screen the user must choose workspace access before approving:
+
+- **All workspaces (default)** — grants access to every workspace the user currently has and every workspace created later.
+- **Selected workspaces** — grants access to one or more chosen workspaces only.
+- **Create workspaces (default on)** — lets the OAuth client create new workspaces. Workspaces created by that client are automatically added to its own allowed set, even when it was approved with selected workspaces only.
+
+The consent submission sends `workspace_access` (`"all"` or an array of workspace IDs) and `create_workspaces` alongside the OAuth query. Grants are stored per client and user, and are enforced across the web application, REST API, and MCP. Restricted clients receive `403 workspace_not_allowed` for out-of-scope resources and cannot use account-wide exports, notifications, scheduler jobs, or unscoped flow installation/binding listings. Tokens issued before workspace grants were introduced remain unrestricted (`all`) until re-consented.

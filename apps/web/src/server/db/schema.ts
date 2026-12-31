@@ -1501,6 +1501,31 @@ export const oauthConsent = sqliteTable(
   ],
 )
 
+export const oauthWorkspaceGrant = sqliteTable(
+  'oauth_workspace_grant',
+  {
+    id: text('id').primaryKey(),
+    clientId: text('client_id')
+      .notNull()
+      .references(() => oauthClient.clientId, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    accessMode: text('access_mode').notNull().default('all'),
+    workspaceIds: text('workspace_ids', { mode: 'json' }).notNull(),
+    createdWorkspaceIds: text('created_workspace_ids', { mode: 'json' }).notNull(),
+    canCreateWorkspaces: integer('can_create_workspaces', { mode: 'boolean' })
+      .notNull()
+      .default(true),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (table) => [
+    uniqueIndex('oauthWorkspaceGrant_clientId_userId_uidx').on(table.clientId, table.userId),
+    index('oauthWorkspaceGrant_userId_idx').on(table.userId),
+  ],
+)
+
 export const oauthClientAssertion = sqliteTable('oauth_client_assertion', {
   id: text('id').primaryKey(),
   expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),

@@ -46,6 +46,9 @@ import type {
   UpdateFeedItemInput,
 } from '../lib/feed'
 import { EXCLUDED_PUBLISH_KINDS } from '../lib/feed'
+import { loadCollabResource } from './access.server'
+import { oauthActorAllowsWorkspace, oauthActorWorkspaceRestricted, oauthGrantAllowsResource } from './oauth-workspace-grants.server'
+import type { BearerAuth } from './pats'
 
 const FEED_LIMIT = 60
 const OBJECT_LIMIT = 120
@@ -2135,7 +2138,10 @@ export const __serverFn_unpublishObject_handler = async ({
   return unpublishObjectForUser(userId, data.sourceKind, data.sourceId)
 }
 
-export async function listPublishableObjectsForUser(userId: string): Promise<PublishableObject[]> {
+export async function listPublishableObjectsForUser(
+  userId: string,
+  actor?: BearerAuth | null,
+): Promise<PublishableObject[]> {
   await ensureFeedSchema()
   const publishedFeedRows = await db
     .select({ sourceKind: feedItems.sourceKind, sourceId: feedItems.sourceId })
@@ -2348,9 +2354,36 @@ export async function listPublishableObjectsForUser(userId: string): Promise<Pub
       updatedAt: row.updatedAt,
     })
   }
-  return items
-    .sort((a, b) => String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? '')))
-    .slice(0, OBJECT_LIMIT)
+  const sorted = items.sort((a, b) =>
+    String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? '')),
+  )
+  if (!oauthActorWorkspaceRestricted(actor)) return sorted.slice(0, OBJECT_LIMIT)
+  const typeMap: Record<string, string> = {
+    idea: 'note',
+    goal: 'goal',
+    event: 'event',
+    form: 'form',
+    flow: 'flow',
+    agent_session: 'agent_session',
+  }
+  const visible: PublishableObject[] = []
+  for (const item of sorted) {
+    if (visible.length >= OBJECT_LIMIT) break
+    if (item.kind === 'agent') {
+      if (oauthActorAllowsWorkspace(actor, userId)) visible.push(item)
+      continue
+    }
+    const type = typeMap[item.kind]
+    if (!type) continue
+    const resource = await loadCollabResource(type, item.id)
+    if (
+      resource &&
+      oauthGrantAllowsResource(actor?.workspaceGrant, resource, item.id)
+    ) {
+      visible.push(item)
+    }
+  }
+  return visible
 }
 
 export async function getObjectFeedPublicationForUser(

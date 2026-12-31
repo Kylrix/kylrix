@@ -1,6 +1,8 @@
 import { ulid } from '@kylrix/protocol'
 import { createServerFn } from '@tanstack/react-start'
 import type { JsonObject } from '../lib/json-value'
+import type { BearerAuth } from './pats'
+import { oauthActorAllowsWorkspace } from './oauth-workspace-grants.server'
 import { normalizeFormClosesAt } from '../lib/form-closure'
 import { ensureFormResponseMetaSchema } from './db/migrate-form-response-meta'
 import { getRequestHeaders } from '@tanstack/react-start/server'
@@ -854,6 +856,7 @@ export const __serverFn_moveObjectToWorkspace_validator = (input: MoveObjectInpu
 export async function moveObjectForUser(
   userId: string,
   input: MoveObjectInput,
+  actor?: BearerAuth | null,
 ): Promise<MoveObjectResult> {
     const data = __serverFn_moveObjectToWorkspace_validator(input)
     if (!userId) throw new Error('Sign in to move this item')
@@ -861,6 +864,13 @@ export async function moveObjectForUser(
     if (!canonicalKind) throw new Error('Unsupported object type')
     if (!data.id) throw new Error('Missing object id')
     const targetWorkspaceId = normalizeTargetWorkspace(data.targetWorkspaceId, userId)
+    if (!oauthActorAllowsWorkspace(actor, targetWorkspaceId ?? userId)) {
+      throw new Error(
+        targetWorkspaceId
+          ? 'This OAuth client is not allowed to access that workspace'
+          : 'This OAuth client is not allowed to access your personal workspace',
+      )
+    }
     if (targetWorkspaceId) {
       const needsKeychain = canonicalKind === 'credential' || canonicalKind === 'totp'
       const permitted = needsKeychain
@@ -887,6 +897,24 @@ export async function moveObjectForUser(
       canonicalKind,
       data.sourceWorkspaceId,
     )
+    const sourceWorkspaceIds = new Set<string>(
+      [
+        previousKnown,
+        data.sourceWorkspaceId,
+        ...(await linkedWorkspaceIdsForObject(data.id, canonicalKind)),
+      ].filter((value): value is string => Boolean(value)),
+    )
+    if (sourceWorkspaceIds.size === 0) {
+      if (!oauthActorAllowsWorkspace(actor, userId)) {
+        throw new Error('This OAuth client is not allowed to access your personal workspace')
+      }
+    } else {
+      for (const sourceWorkspaceId of sourceWorkspaceIds) {
+        if (!oauthActorAllowsWorkspace(actor, sourceWorkspaceId)) {
+          throw new Error('This OAuth client is not allowed to access that workspace')
+        }
+      }
+    }
 
     const entity = await moveWorkspaceObjectRow(
       canonicalKind,

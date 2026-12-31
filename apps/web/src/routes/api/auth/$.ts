@@ -4,6 +4,8 @@ import { isUserLocked } from '../../../server/account-lock-store'
 import { isAuthorizeGateFresh } from '../../../server/authorize-gate-store'
 import { auditRequestMetaFromRequest, recordAuditEvent } from '../../../server/audit'
 import { cloudOriginsForDeployment, configuredPublicOrigin } from '../../../lib/deployment-mode'
+import { saveOAuthWorkspaceGrant } from '../../../server/oauth-workspace-grants.server'
+import { listWorkspacesForUser } from '../../../server/workspaces.server'
 
 function trustedAuthOrigins(): Set<string> {
   const isProduction = process.env.NODE_ENV === 'production'
@@ -153,6 +155,215 @@ async function consentBodyAccepts(request: Request): Promise<boolean | null> {
   }
 }
 
+type ConsentWorkspacePlan = {
+  userId: string
+  clientId: string
+  mode: 'all' | 'selected'
+  workspaceIds: string[]
+  canCreateWorkspaces: boolean
+}
+
+type ConsentWorkspaceParse =
+  | { kind: 'skip' }
+  | { kind: 'reject'; response: Response }
+  | { kind: 'save'; plan: ConsentWorkspacePlan }
+
+function consentJsonError(status: number, error: string, message: string): Response {
+  return new Response(JSON.stringify({ error, message }), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  })
+}
+
+function parseWorkspaceSelectionValue(raw: unknown): 'all' | string[] | null {
+  if (typeof raw === 'string') {
+    const value = raw.trim()
+    if (!value) return null
+    if (value.toLowerCase() === 'all') return 'all'
+    if (value.startsWith('[')) {
+      try {
+        return parseWorkspaceSelectionValue(JSON.parse(value))
+      } catch {
+        return null
+      }
+    }
+    return [value]
+  }
+  if (Array.isArray(raw)) {
+    const ids = raw
+      .flatMap((entry) => {
+        if (typeof entry !== 'string') return []
+        const trimmed = entry.trim()
+        if (!trimmed) return []
+        if (trimmed.startsWith('[')) {
+          try {
+            return parseWorkspaceSelectionValue(JSON.parse(trimmed)) === 'all'
+              ? []
+              : (parseWorkspaceSelectionValue(JSON.parse(trimmed)) as string[])
+          } catch {
+            return []
+          }
+        }
+        return [trimmed]
+      })
+    return ids.length > 0 ? Array.from(new Set(ids)) : null
+  }
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    const record = raw as { workspace_access?: unknown; mode?: unknown; workspaceIds?: unknown; workspace_ids?: unknown }
+    if (record.workspace_access !== undefined) return parseWorkspaceSelectionValue(record.workspace_access)
+    if (record.mode === 'all') return 'all'
+    if (record.mode === 'selected') {
+      return parseWorkspaceSelectionValue(record.workspaceIds ?? record.workspace_ids)
+    }
+  }
+  return null
+}
+
+async function parseConsentWorkspacePlan(request: Request): Promise<ConsentWorkspaceParse> {
+  if (request.method !== 'POST') return { kind: 'skip' }
+  const contentType = (request.headers.get('content-type') || '').toLowerCase()
+  let accept: boolean | null = null
+  let clientId = ''
+  let workspaceRaw: unknown
+  let createRaw: unknown
+  try {
+    if (
+      contentType.includes('application/x-www-form-urlencoded') ||
+      contentType.includes('multipart/form-data')
+    ) {
+      const form = await request.clone().formData()
+      const acceptRaw = form.get('accept')
+      const acceptValue = acceptRaw == null ? '' : String(acceptRaw).trim().toLowerCase()
+      accept = acceptValue === 'true' || acceptValue === '1'
+      const clientField = form.get('client_id') ?? form.get('clientId')
+      const bodyClientId = typeof clientField === 'string' ? clientField.trim() : ''
+      const oauthQueryField = form.get('oauth_query')
+      const oauthQuery =
+        typeof oauthQueryField === 'string'
+          ? oauthQueryField.replace(/^\?/, '')
+          : new URLSearchParams(request.url.split('?')[1] ?? '').toString()
+      const queryClientId = oauthQuery
+        ? new URLSearchParams(oauthQuery).get('client_id') ||
+          new URLSearchParams(oauthQuery).get('clientId') ||
+          ''
+        : ''
+      if (bodyClientId && queryClientId && bodyClientId !== queryClientId) {
+        return {
+          kind: 'reject',
+          response: consentJsonError(
+            400,
+            'client_id_mismatch',
+            'The authorization request client does not match the consent response.',
+          ),
+        }
+      }
+      clientId = queryClientId || bodyClientId
+      const workspaceEntries = form.getAll('workspace_access')
+      workspaceRaw = workspaceEntries.length > 1 ? workspaceEntries : form.get('workspace_access')
+      createRaw = form.get('create_workspaces')
+    } else {
+      const body = (await request.clone().json()) as Record<string, unknown> | null
+      if (!body || typeof body !== 'object') return { kind: 'skip' }
+      const acceptValue = body.accept
+      accept =
+        acceptValue === true ||
+        acceptValue === 'true' ||
+        acceptValue === 1 ||
+        acceptValue === '1'
+      const clientField = body.client_id ?? body.clientId
+      const bodyClientId = typeof clientField === 'string' ? clientField.trim() : ''
+      const oauthQuery =
+        typeof body.oauth_query === 'string'
+          ? body.oauth_query.replace(/^\?/, '')
+          : new URLSearchParams(request.url.split('?')[1] ?? '').toString()
+      const queryClientId = oauthQuery
+        ? new URLSearchParams(oauthQuery).get('client_id') ||
+          new URLSearchParams(oauthQuery).get('clientId') ||
+          ''
+        : ''
+      if (bodyClientId && queryClientId && bodyClientId !== queryClientId) {
+        return {
+          kind: 'reject',
+          response: consentJsonError(
+            400,
+            'client_id_mismatch',
+            'The authorization request client does not match the consent response.',
+          ),
+        }
+      }
+      clientId = queryClientId || bodyClientId
+      workspaceRaw = body.workspace_access ?? body.workspaceAccess
+      createRaw = body.create_workspaces ?? body.createWorkspaces
+    }
+  } catch {
+    return { kind: 'skip' }
+  }
+  if (accept === false) return { kind: 'skip' }
+  if (!clientId) {
+    return {
+      kind: 'reject',
+      response: consentJsonError(
+        400,
+        'client_id_required',
+        'The authorization request is missing its client id. Reopen the consent page from the app.',
+      ),
+    }
+  }
+  const parsedSelection = parseWorkspaceSelectionValue(workspaceRaw)
+  if (!parsedSelection) {
+    return {
+      kind: 'reject',
+      response: consentJsonError(
+        400,
+        'workspace_selection_required',
+        'Select at least one workspace, or choose all workspaces, before allowing this app.',
+      ),
+    }
+  }
+  let userId = ''
+  try {
+    const session = (await rawAuth!.api.getSession({ headers: request.headers })) as unknown as {
+      user?: { id?: string | null }
+    } | null
+    userId = session?.user?.id ?? ''
+  } catch {
+    userId = ''
+  }
+  if (!userId) {
+    return {
+      kind: 'reject',
+      response: consentJsonError(401, 'unauthorized', 'Sign in to approve this authorization request.'),
+    }
+  }
+  let mode: 'all' | 'selected' = 'all'
+  let workspaceIds: string[] = []
+  if (parsedSelection !== 'all') {
+    const available = await listWorkspacesForUser(userId).catch(() => [])
+    const availableIds = new Set(available.map((workspace) => workspace.id))
+    workspaceIds = parsedSelection.filter((id) => availableIds.has(id))
+    if (workspaceIds.length !== parsedSelection.length || workspaceIds.length === 0) {
+      return {
+        kind: 'reject',
+        response: consentJsonError(
+          400,
+          'invalid_workspace_selection',
+          'One or more selected workspaces are not available for this account. Reload the consent page and choose again.',
+        ),
+      }
+    }
+    mode = 'selected'
+  }
+  const createRawText =
+    createRaw === undefined || createRaw === null
+      ? ''
+      : String(createRaw).trim().toLowerCase()
+  const canCreateWorkspaces = !(createRaw === false || createRawText === 'false' || createRawText === '0')
+  return {
+    kind: 'save',
+    plan: { userId, clientId, mode, workspaceIds, canCreateWorkspaces },
+  }
+}
+
 async function authorizeGateRejection(request: Request, path: string): Promise<Response | null> {
   if (request.method !== 'POST' || path.toLowerCase() !== 'oauth2/consent') return null
   if (!request.headers.get('cookie')) return null
@@ -191,6 +402,11 @@ async function auditedAuthHandler(request: Request): Promise<Response> {
   if (rejection) return rejection
   const gateRejection = await authorizeGateRejection(request, path)
   if (gateRejection) return gateRejection
+  const consentWorkspace =
+    request.method === 'POST' && path.toLowerCase() === 'oauth2/consent'
+      ? await parseConsentWorkspacePlan(request)
+      : ({ kind: 'skip' } as const)
+  if (consentWorkspace.kind === 'reject') return consentWorkspace.response
 
   const shouldAudit =
     request.method !== 'GET' || path.includes('callback') || path.includes('verify')
@@ -245,6 +461,22 @@ async function auditedAuthHandler(request: Request): Promise<Response> {
     throw error
   }
 
+  if (consentWorkspace.kind === 'save') {
+    const redirectError = redirectErrorFromResponse(response, request.url)
+    const allowed =
+      response.ok || (response.status >= 300 && response.status < 400 && !redirectError)
+    if (allowed) {
+      try {
+        await saveOAuthWorkspaceGrant(consentWorkspace.plan)
+      } catch {
+        return consentJsonError(
+          500,
+          'workspace_grant_failed',
+          'Could not save the workspace permission for this authorization. Try again.',
+        )
+      }
+    }
+  }
   try {
     const contentType = response.headers.get('content-type') || ''
     if (response.ok && contentType.includes('application/json')) {

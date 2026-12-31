@@ -3,6 +3,10 @@ import { InboxError } from './inbox-errors'
 import { decryptInboxContent } from '../lib/inbox-crypto'
 import type { BearerAuth } from './pats'
 import { resolveManagedMek } from './seal-keys'
+import {
+  oauthActorAllowedWorkspaceIds,
+  oauthActorAllowsWorkspace,
+} from './oauth-workspace-grants.server'
 import type {
   InboxChannel,
   InboxConversation,
@@ -26,6 +30,7 @@ import {
   listInboxThreads,
   markInboxRead,
   renameInboxChannel,
+  resolveInboxMessageConversationId,
   sendChatMessageCore,
   upsertInboxThreadMessage,
 } from './inbox.server'
@@ -124,6 +129,33 @@ async function conversationView(row: InboxConversation, decode: InboxDecoder) {
   }
 }
 
+function assertInboxScopeAllowed(auth: BearerAuth, workspaceId: string | null | undefined) {
+  if (oauthActorAllowsWorkspace(auth, workspaceId ?? auth.userId)) return
+  throw new InboxError(
+    403,
+    'This OAuth client is not allowed to access that conversation workspace',
+    'workspace_not_allowed',
+  )
+}
+
+async function assertConversationGrant(auth: BearerAuth, conversationId: string) {
+  const conversation = await getInboxConversation(auth.userId, conversationId, {
+    authAgentId: authAgentId(auth),
+    harnessId: authHarnessId(auth),
+  })
+  assertInboxScopeAllowed(auth, conversation.workspaceId)
+  return conversation
+}
+
+async function assertThreadGrant(auth: BearerAuth, threadId: string) {
+  const thread = await getInboxThread(auth.userId, threadId, {
+    authAgentId: authAgentId(auth),
+    harnessId: authHarnessId(auth),
+  })
+  await assertConversationGrant(auth, thread.conversationId)
+  return thread
+}
+
 type ParticipantInput = { id: string; kind?: 'user' | 'agent' }
 
 function parseParticipants(raw: unknown): ParticipantInput[] | null {
@@ -170,8 +202,10 @@ export async function inboxApiEnsureWorkspaceInbox(auth: BearerAuth, body: Recor
   if (isAgentContext(auth)) {
     throw new InboxError(403, 'Agent and harness contexts cannot access shared workspace inboxes', 'workspace_inbox_forbidden')
   }
+  const workspaceId = optionalStr(body.workspaceId ?? body.projectId, 200)
+  assertInboxScopeAllowed(auth, workspaceId || null)
   const conversation = await ensureWorkspaceInbox(auth.userId, {
-    workspaceId: optionalStr(body.workspaceId ?? body.projectId, 200),
+    workspaceId,
     workspaceName: optionalStr(body.workspaceName ?? body.name, 120),
   })
   return conversationView(conversation, createInboxDecoder(auth.userId))
@@ -181,18 +215,23 @@ export async function inboxApiListConversations(
   auth: BearerAuth,
   opts: { limit?: number } = {},
 ) {
+  const allowed = oauthActorAllowedWorkspaceIds(auth)
   const rows = await listInboxConversations(auth.userId, {
     limit: numberValue(opts.limit),
     authAgentId: authAgentId(auth), harnessId: authHarnessId(auth),
+    allowedWorkspaceIds: allowed,
+    allowPersonal: !allowed || allowed.has(auth.userId),
   })
   const decode = createInboxDecoder(auth.userId)
-  return Promise.all(rows.map((row) => conversationView(row, decode)))
+  return Promise.all(
+    rows
+      .filter((row) => oauthActorAllowsWorkspace(auth, row.workspaceId ?? auth.userId))
+      .map((row) => conversationView(row, decode)),
+  )
 }
 
 export async function inboxApiGetConversation(auth: BearerAuth, conversationId: string) {
-  const row = await getInboxConversation(auth.userId, conversationId, {
-    authAgentId: authAgentId(auth), harnessId: authHarnessId(auth),
-  })
+  const row = await assertConversationGrant(auth, conversationId)
   return conversationView(row, createInboxDecoder(auth.userId))
 }
 
@@ -214,6 +253,13 @@ export async function inboxApiCreateConversation(auth: BearerAuth, body: Record<
     return inboxApiEnsureWorkspaceInbox(auth, body)
   }
 
+  if (!oauthActorAllowsWorkspace(auth, auth.userId)) {
+    throw new InboxError(
+      403,
+      'This OAuth client is not allowed to access personal conversations',
+      'workspace_not_allowed',
+    )
+  }
   const participants = parseParticipants(body.participants)
   const participantId =
     optionalStr(body.participantId ?? body.recipientId ?? body.userId, 200) ?? participants?.[0]?.id ?? null
@@ -241,12 +287,14 @@ export async function inboxApiCreateConversation(auth: BearerAuth, body: Record<
 }
 
 export async function inboxApiDeleteConversation(auth: BearerAuth, conversationId: string) {
+  await assertConversationGrant(auth, conversationId)
   return deleteInboxConversation(auth.userId, conversationId, {
     authAgentId: authAgentId(auth), harnessId: authHarnessId(auth),
   })
 }
 
 export async function inboxApiMarkRead(auth: BearerAuth, conversationId: string) {
+  await assertConversationGrant(auth, conversationId)
   return markInboxRead(auth.userId, conversationId, {
     authAgentId: authAgentId(auth), harnessId: authHarnessId(auth),
   })
@@ -262,6 +310,7 @@ export async function inboxApiListMessages(
     asAgentId?: string | null
   } = {},
 ) {
+  await assertConversationGrant(auth, conversationId)
   const rows = await listInboxMessages(auth.userId, conversationId, {
     channelId: opts.channelId === undefined ? undefined : optionalStr(opts.channelId, 200),
     before: optionalStr(opts.before, 100),
@@ -280,6 +329,7 @@ export async function inboxApiSendMessage(
 ) {
   const content = str(body.content ?? body.text ?? body.message, 20_000)
   if (!content) throw new Error('Write a message first')
+  await assertConversationGrant(auth, conversationId)
   const asAgentId = optionalStr(body.asAgentId, 200) ?? authAgentId(auth) ?? undefined
   const row = await sendChatMessageCore(
     auth.userId,
@@ -302,6 +352,7 @@ export async function inboxApiSendMessage(
 }
 
 export async function inboxApiListChannels(auth: BearerAuth, conversationId: string) {
+  await assertConversationGrant(auth, conversationId)
   return listInboxChannels(auth.userId, conversationId, {
     authAgentId: authAgentId(auth), harnessId: authHarnessId(auth),
   })
@@ -312,6 +363,7 @@ export async function inboxApiCreateChannel(
   conversationId: string,
   body: Record<string, unknown>,
 ): Promise<InboxChannel> {
+  await assertConversationGrant(auth, conversationId)
   return createInboxChannel(auth.userId, {
     id: optionalStr(body.id, 120),
     conversationId,
@@ -329,6 +381,7 @@ export async function inboxApiRenameChannel(
   channelId: string,
   body: Record<string, unknown>,
 ): Promise<InboxChannel> {
+  await assertConversationGrant(auth, conversationId)
   return renameInboxChannel(auth.userId, {
     conversationId,
     channelId,
@@ -343,6 +396,7 @@ export async function inboxApiDeleteChannel(
   conversationId: string,
   channelId: string,
 ) {
+  await assertConversationGrant(auth, conversationId)
   return deleteInboxChannel(auth.userId, {
     conversationId,
     channelId,
@@ -351,18 +405,21 @@ export async function inboxApiDeleteChannel(
 }
 
 export async function inboxApiListThreads(auth: BearerAuth, conversationId: string) {
+  await assertConversationGrant(auth, conversationId)
   return listInboxThreads(auth.userId, conversationId, {
     authAgentId: authAgentId(auth), harnessId: authHarnessId(auth),
   })
 }
 
 export async function inboxApiGetThread(auth: BearerAuth, threadId: string): Promise<InboxThread> {
-  return getInboxThread(auth.userId, threadId, { authAgentId: authAgentId(auth), harnessId: authHarnessId(auth) })
+  return assertThreadGrant(auth, threadId)
 }
 
 export async function inboxApiCreateThread(auth: BearerAuth, body: Record<string, unknown>) {
   const messageId = optionalStr(body.messageId ?? body.targetId, 200)
   if (!messageId) throw new Error('messageId is required')
+  const conversationId = await resolveInboxMessageConversationId(messageId)
+  await assertConversationGrant(auth, conversationId)
   return createInboxThread(auth.userId, {
     id: optionalStr(body.id, 120),
     messageId,
@@ -377,6 +434,7 @@ export async function inboxApiListThreadMessages(
   threadId: string,
   limit?: number,
 ) {
+  await assertThreadGrant(auth, threadId)
   const rows = await listInboxThreadMessages(auth.userId, threadId, {
     limit: numberValue(limit),
     authAgentId: authAgentId(auth), harnessId: authHarnessId(auth),
@@ -392,6 +450,7 @@ export async function inboxApiSendThreadMessage(
 ) {
   const content = str(body.content ?? body.text ?? body.message, 20_000)
   if (!content) throw new Error('Write a reply first')
+  await assertThreadGrant(auth, threadId)
   const row = await upsertInboxThreadMessage(auth.userId, {
     id: optionalStr(body.id, 120),
     threadId,

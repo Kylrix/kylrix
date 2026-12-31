@@ -28,6 +28,12 @@ import {
 import { flowWorkspaceIdFromMetadata } from './flows.server'
 import { broadcastRealtimeEvent } from './realtime'
 import { conflictResult, isStaleExpected } from './sync-guard'
+import type { BearerAuth } from './pats'
+import {
+  oauthActorAllowsWorkspace,
+  oauthActorAllowedWorkspaceIds,
+  oauthActorWorkspaceRestricted,
+} from './oauth-workspace-grants.server'
 
 const TRASH_RETENTION_MS = 30 * 24 * 60 * 60 * 1000
 
@@ -86,7 +92,9 @@ async function canManageEntity(
   ownerId: string,
   workspaceId: string | null,
   encrypted = false,
+  actor?: BearerAuth | null,
 ): Promise<boolean> {
+  if (!oauthActorAllowsWorkspace(actor, workspaceId ?? (ownerId || userId))) return false
   if (workspaceId) {
     if (encrypted && !(await canUseWorkspaceKeychain(userId, workspaceId))) return false
     return canWriteToWorkspace(userId, workspaceId)
@@ -95,17 +103,38 @@ async function canManageEntity(
   return canAccessPersonalWorkspaceEntity(userId, ownerId, 'write', encrypted)
 }
 
-async function canManageTotpEntity(userId: string, ownerId: string, id: string): Promise<boolean> {
+async function canManageTotpEntity(
+  userId: string,
+  ownerId: string,
+  id: string,
+  actor?: BearerAuth | null,
+): Promise<boolean> {
   const links = await db
     .select({ workspaceId: workspaceObjects.workspaceId })
     .from(workspaceObjects)
     .where(and(eq(workspaceObjects.entityKind, 'totp'), eq(workspaceObjects.entityId, id)))
     .limit(20)
   if (links.length === 0) {
+    if (oauthActorWorkspaceRestricted(actor)) {
+      const row = (
+        await db
+          .select({ metadata: totpSecrets.metadata })
+          .from(totpSecrets)
+          .where(eq(totpSecrets.id, id))
+          .limit(1)
+      ).at(0)
+      const meta = parseTotpMetadata(row?.metadata ?? null)
+      const scopeId =
+        typeof meta.workspaceId === 'string' && meta.workspaceId
+          ? meta.workspaceId
+          : ownerId || userId
+      if (!oauthActorAllowsWorkspace(actor, scopeId)) return false
+    }
     if (ownerId === userId) return true
     return canAccessPersonalWorkspaceEntity(userId, ownerId, 'write', true)
   }
   for (const link of links) {
+    if (!oauthActorAllowsWorkspace(actor, link.workspaceId)) continue
     if (!(await canUseWorkspaceKeychain(userId, link.workspaceId))) continue
     if (await canWriteToWorkspace(userId, link.workspaceId)) return true
   }
@@ -144,10 +173,13 @@ async function canManageEntityInAnyWorkspace(
   ownerId: string,
   workspaceIds: readonly string[],
   encrypted = false,
+  actor?: BearerAuth | null,
 ): Promise<boolean> {
-  if (workspaceIds.length === 0) return canManageEntity(userId, ownerId, null, encrypted)
+  if (workspaceIds.length === 0) {
+    return canManageEntity(userId, ownerId, null, encrypted, actor)
+  }
   for (const workspaceId of workspaceIds) {
-    if (await canManageEntity(userId, ownerId, workspaceId, encrypted)) return true
+    if (await canManageEntity(userId, ownerId, workspaceId, encrypted, actor)) return true
   }
   return false
 }
@@ -217,42 +249,60 @@ function totpPayload(row: typeof totpSecrets.$inferSelect): JsonObject {
   }
 }
 
-export async function listTrashForUser(userId: string, limit = 200): Promise<TrashItem[]> {
+export async function listTrashForUser(
+  userId: string,
+  limit = 200,
+  actor?: BearerAuth | null,
+): Promise<TrashItem[]> {
   await ensureTrashSchema().catch(() => undefined)
   const perKind = Math.min(200, Math.max(1, limit))
   await ensureGoalEncryptionSchema()
   const capabilities = await getWorkspaceCapabilities(userId)
   const personal = await getPersonalWorkspaceGrants(userId)
-  const personalOwners = personal.readOwnerIds.filter((id) => id !== userId)
-  const personalKeychainOwners = personal.keychainOwnerIds.filter((id) => id !== userId)
-  const wsIds = capabilities.readIds
-  const keychainIds = new Set(capabilities.keychainIds)
+  const restricted = oauthActorAllowedWorkspaceIds(actor)
+  const personalAllowed = !restricted || restricted.has(userId)
+  const allowId = (id: string) => !restricted || restricted.has(id)
+  const personalOwners = personal.readOwnerIds.filter((id) => id !== userId && allowId(id))
+  const personalKeychainOwners = personal.keychainOwnerIds.filter(
+    (id) => id !== userId && allowId(id),
+  )
+  const wsIds = restricted
+    ? capabilities.readIds.filter((id) => restricted.has(id))
+    : capabilities.readIds
+  const keychainIds = new Set(
+    restricted
+      ? capabilities.keychainIds.filter((id) => restricted.has(id))
+      : capabilities.keychainIds,
+  )
   const items: TrashItem[] = []
 
   const push = (item: TrashItem) => items.push(item)
 
   try {
-    const ideaScopeParts = [eq(ideas.userId, userId)]
+    const ideaScopeParts = []
+    if (personalAllowed) ideaScopeParts.push(eq(ideas.userId, userId))
     if (wsIds.length > 0) ideaScopeParts.push(inArray(ideas.workspaceId, wsIds))
     if (personalOwners.length > 0) {
       const personalScope = and(isNull(ideas.workspaceId), inArray(ideas.userId, personalOwners))
       if (personalScope) ideaScopeParts.push(personalScope)
     }
     const scope = ideaScopeParts.length > 1 ? or(...ideaScopeParts) : ideaScopeParts[0]
-    const rows = await db
-      .select({
-        id: ideas.id,
-        userId: ideas.userId,
-        workspaceId: ideas.workspaceId,
-        title: ideas.title,
-        isEncrypted: ideas.isEncrypted,
-        updatedAt: ideas.updatedAt,
-        deletedAt: ideas.deletedAt,
-      })
-      .from(ideas)
-      .where(and(scope, eq(ideas.isTrashed, true)))
-      .orderBy(desc(ideas.updatedAt))
-      .limit(perKind)
+    const rows = scope
+      ? await db
+          .select({
+            id: ideas.id,
+            userId: ideas.userId,
+            workspaceId: ideas.workspaceId,
+            title: ideas.title,
+            isEncrypted: ideas.isEncrypted,
+            updatedAt: ideas.updatedAt,
+            deletedAt: ideas.deletedAt,
+          })
+          .from(ideas)
+          .where(and(scope, eq(ideas.isTrashed, true)))
+          .orderBy(desc(ideas.updatedAt))
+          .limit(perKind)
+      : []
     for (const row of rows) {
       if (row.workspaceId) {
         if (!wsIds.includes(row.workspaceId)) continue
@@ -273,27 +323,30 @@ export async function listTrashForUser(userId: string, limit = 200): Promise<Tra
   }
 
   try {
-    const goalScopeParts = [eq(goals.userId, userId)]
+    const goalScopeParts = []
+    if (personalAllowed) goalScopeParts.push(eq(goals.userId, userId))
     if (wsIds.length > 0) goalScopeParts.push(inArray(goals.workspaceId, wsIds))
     if (personalOwners.length > 0) {
       const personalScope = and(isNull(goals.workspaceId), inArray(goals.userId, personalOwners))
       if (personalScope) goalScopeParts.push(personalScope)
     }
     const scope = goalScopeParts.length > 1 ? or(...goalScopeParts) : goalScopeParts[0]
-    const rows = await db
-      .select({
-        id: goals.id,
-        userId: goals.userId,
-        workspaceId: goals.workspaceId,
-        title: goals.title,
-        isEncrypted: goals.isEncrypted,
-        updatedAt: goals.updatedAt,
-        deletedAt: goals.deletedAt,
-      })
-      .from(goals)
-      .where(and(scope, eq(goals.isTrashed, true)))
-      .orderBy(desc(goals.updatedAt))
-      .limit(perKind)
+    const rows = scope
+      ? await db
+          .select({
+            id: goals.id,
+            userId: goals.userId,
+            workspaceId: goals.workspaceId,
+            title: goals.title,
+            isEncrypted: goals.isEncrypted,
+            updatedAt: goals.updatedAt,
+            deletedAt: goals.deletedAt,
+          })
+          .from(goals)
+          .where(and(scope, eq(goals.isTrashed, true)))
+          .orderBy(desc(goals.updatedAt))
+          .limit(perKind)
+      : []
     for (const row of rows) {
       if (row.workspaceId) {
         if (!wsIds.includes(row.workspaceId)) continue
@@ -314,25 +367,28 @@ export async function listTrashForUser(userId: string, limit = 200): Promise<Tra
   }
 
   try {
-    const eventScopeParts = [eq(events.creatorId, userId)]
+    const eventScopeParts = []
+    if (personalAllowed) eventScopeParts.push(eq(events.creatorId, userId))
     if (wsIds.length > 0) eventScopeParts.push(inArray(events.workspaceId, wsIds))
     if (personalOwners.length > 0) {
       const personalScope = and(isNull(events.workspaceId), inArray(events.creatorId, personalOwners))
       if (personalScope) eventScopeParts.push(personalScope)
     }
     const scope = eventScopeParts.length > 1 ? or(...eventScopeParts) : eventScopeParts[0]
-    const rows = await db
-      .select({
-        id: events.id,
-        workspaceId: events.workspaceId,
-        title: events.title,
-        updatedAt: events.updatedAt,
-        deletedAt: events.deletedAt,
-      })
-      .from(events)
-      .where(and(scope, or(eq(events.isTrash, true), eq(events.isDeleted, true))))
-      .orderBy(desc(events.updatedAt))
-      .limit(perKind)
+    const rows = scope
+      ? await db
+          .select({
+            id: events.id,
+            workspaceId: events.workspaceId,
+            title: events.title,
+            updatedAt: events.updatedAt,
+            deletedAt: events.deletedAt,
+          })
+          .from(events)
+          .where(and(scope, or(eq(events.isTrash, true), eq(events.isDeleted, true))))
+          .orderBy(desc(events.updatedAt))
+          .limit(perKind)
+      : []
     for (const row of rows) {
       if (row.workspaceId && !wsIds.includes(row.workspaceId)) continue
       push({
@@ -347,25 +403,28 @@ export async function listTrashForUser(userId: string, limit = 200): Promise<Tra
   }
 
   try {
-    const formScopeParts = [eq(forms.userId, userId)]
+    const formScopeParts = []
+    if (personalAllowed) formScopeParts.push(eq(forms.userId, userId))
     if (wsIds.length > 0) formScopeParts.push(inArray(forms.workspaceId, wsIds))
     if (personalOwners.length > 0) {
       const personalScope = and(isNull(forms.workspaceId), inArray(forms.userId, personalOwners))
       if (personalScope) formScopeParts.push(personalScope)
     }
     const scope = formScopeParts.length > 1 ? or(...formScopeParts) : formScopeParts[0]
-    const rows = await db
-      .select({
-        id: forms.id,
-        workspaceId: forms.workspaceId,
-        title: forms.title,
-        updatedAt: forms.updatedAt,
-        deletedAt: forms.deletedAt,
-      })
-      .from(forms)
-      .where(and(scope, eq(forms.isTrash, true)))
-      .orderBy(desc(forms.updatedAt))
-      .limit(perKind)
+    const rows = scope
+      ? await db
+          .select({
+            id: forms.id,
+            workspaceId: forms.workspaceId,
+            title: forms.title,
+            updatedAt: forms.updatedAt,
+            deletedAt: forms.deletedAt,
+          })
+          .from(forms)
+          .where(and(scope, eq(forms.isTrash, true)))
+          .orderBy(desc(forms.updatedAt))
+          .limit(perKind)
+      : []
     for (const row of rows) {
       if (row.workspaceId && !wsIds.includes(row.workspaceId)) continue
       push({
@@ -383,6 +442,7 @@ export async function listTrashForUser(userId: string, limit = 200): Promise<Tra
     const rows = await db
       .select({
         id: workflows.id,
+        ownerId: workflows.ownerId,
         name: workflows.name,
         metadata: workflows.metadata,
         updatedAt: workflows.updatedAt,
@@ -418,6 +478,15 @@ export async function listTrashForUser(userId: string, limit = 200): Promise<Tra
       if (flowWorkspaceId && !wsIds.includes(flowWorkspaceId)) continue
       const linked = flowLinksById.get(row.id) ?? []
       if (linked.length > 0 && !linked.some((id) => wsIds.includes(id))) continue
+      if (restricted) {
+        const scopeId =
+          flowWorkspaceId ??
+          (linked.length > 0 ? linked.find((id) => restricted.has(id)) : undefined) ??
+          row.ownerId ??
+          userId
+        if (!restricted.has(scopeId)) continue
+        if (!flowWorkspaceId && linked.length === 0 && !allowId(row.ownerId ?? userId)) continue
+      }
       push({
         kind: 'flow',
         id: row.id,
@@ -430,7 +499,8 @@ export async function listTrashForUser(userId: string, limit = 200): Promise<Tra
   }
 
   try {
-    const vaultScopeParts = [eq(vaultItems.userId, userId)]
+    const vaultScopeParts = []
+    if (personalAllowed) vaultScopeParts.push(eq(vaultItems.userId, userId))
     if (wsIds.length > 0) vaultScopeParts.push(inArray(vaultItems.workspaceId, wsIds))
     if (personalKeychainOwners.length > 0) {
       const personalScope = and(
@@ -440,13 +510,16 @@ export async function listTrashForUser(userId: string, limit = 200): Promise<Tra
       if (personalScope) vaultScopeParts.push(personalScope)
     }
     const scope = vaultScopeParts.length > 1 ? or(...vaultScopeParts) : vaultScopeParts[0]
-    const rows = await db
-      .select()
-      .from(vaultItems)
-      .where(and(scope, eq(vaultItems.isTrashed, true)))
-      .orderBy(desc(vaultItems.updatedAt))
-      .limit(perKind)
+    const rows = scope
+      ? await db
+          .select()
+          .from(vaultItems)
+          .where(and(scope, eq(vaultItems.isTrashed, true)))
+          .orderBy(desc(vaultItems.updatedAt))
+          .limit(perKind)
+      : []
     for (const row of rows) {
+      if (restricted && !restricted.has(row.workspaceId ?? row.userId)) continue
       if (row.workspaceId) {
         if (!keychainIds.has(row.workspaceId)) continue
       } else if (row.userId !== userId) {
@@ -480,14 +553,18 @@ export async function listTrashForUser(userId: string, limit = 200): Promise<Tra
             .limit(perKind * 4)
         : []
     const linkedIds = Array.from(new Set(joinedTotp.map((link) => link.entityId)))
-    const totpScopeParts = [eq(totpSecrets.userId, userId)]
+    const totpScopeParts = []
+    if (personalAllowed) totpScopeParts.push(eq(totpSecrets.userId, userId))
     if (linkedIds.length > 0) totpScopeParts.push(inArray(totpSecrets.id, linkedIds))
-    const rawTotpRows = await db
-      .select()
-      .from(totpSecrets)
-      .where(and(or(...totpScopeParts), eq(totpSecrets.isTrashed, true)))
-      .orderBy(desc(totpSecrets.createdAt))
-      .limit(perKind)
+    const rawTotpRows =
+      totpScopeParts.length > 0
+        ? await db
+            .select()
+            .from(totpSecrets)
+            .where(and(or(...totpScopeParts), eq(totpSecrets.isTrashed, true)))
+            .orderBy(desc(totpSecrets.createdAt))
+            .limit(perKind)
+        : []
     const rawTotpIds = rawTotpRows.map((row) => row.id)
     const allTotpLinks =
       rawTotpIds.length > 0
@@ -515,6 +592,12 @@ export async function listTrashForUser(userId: string, limit = 200): Promise<Tra
         const meta = parseTotpMetadata(row.metadata)
         const attached = typeof meta.workspaceId === 'string' ? meta.workspaceId : null
         if (attached && !keychainIds.has(attached)) return false
+        if (restricted && !attached && !restricted.has(userId)) return false
+      }
+      if (restricted && links.length === 0) {
+        const meta = parseTotpMetadata(row.metadata)
+        const attached = typeof meta.workspaceId === 'string' ? meta.workspaceId : null
+        if (!restricted.has(attached ?? row.userId)) return false
       }
       return true
     })
@@ -546,6 +629,7 @@ export async function listTrashForUser(userId: string, limit = 200): Promise<Tra
         const linkedSet = new Set(links.map((link) => link.entityId))
         for (const row of candidates) {
           if (linkedSet.has(row.id) || seen.has(row.id)) continue
+          if (restricted && !restricted.has(row.userId)) continue
           seen.add(row.id)
           rows.push(row)
         }
@@ -604,6 +688,7 @@ export async function listTrashForUser(userId: string, limit = 200): Promise<Tra
       if (sessionWorkspaceId && !wsIds.includes(sessionWorkspaceId)) continue
       const linked = agentLinksById.get(row.id) ?? []
       if (linked.length > 0 && !linked.some((id) => wsIds.includes(id))) continue
+      if (restricted && !sessionWorkspaceId && linked.length === 0 && !restricted.has(userId)) continue
       push({
         kind: 'agent',
         id: row.id,
@@ -668,6 +753,7 @@ export async function restoreTrashItemForUser(
   kind: TrashKind,
   id: string,
   expectedUpdatedAt?: string | null,
+  actor?: BearerAuth | null,
 ): Promise<RestoreTrashResult> {
   await ensureTrashSchema().catch(() => undefined)
   const now = currentTimestamp()
@@ -694,7 +780,7 @@ export async function restoreTrashItemForUser(
         .limit(1)
       const row = rows.at(0)
       if (!row) throw new Error('Item not found')
-      if (!(await canManageEntity(userId, row.userId, row.workspaceId, Boolean(row.isEncrypted)))) {
+      if (!(await canManageEntity(userId, row.userId, row.workspaceId, Boolean(row.isEncrypted), actor))) {
         throw new Error('You do not have access to this item')
       }
       workspaceId = row.workspaceId
@@ -720,7 +806,7 @@ export async function restoreTrashItemForUser(
         .limit(1)
       const row = rows.at(0)
       if (!row) throw new Error('Item not found')
-      if (!(await canManageEntity(userId, row.userId, row.workspaceId, Boolean(row.isEncrypted)))) {
+      if (!(await canManageEntity(userId, row.userId, row.workspaceId, Boolean(row.isEncrypted), actor))) {
         throw new Error('You do not have access to this item')
       }
       workspaceId = row.workspaceId
@@ -746,7 +832,7 @@ export async function restoreTrashItemForUser(
         .limit(1)
       const row = rows.at(0)
       if (!row) throw new Error('Item not found')
-      if (!(await canManageEntity(userId, row.creatorId, row.workspaceId))) {
+      if (!(await canManageEntity(userId, row.creatorId, row.workspaceId, false, actor))) {
         throw new Error('You do not have access to this item')
       }
       workspaceId = row.workspaceId
@@ -773,7 +859,7 @@ export async function restoreTrashItemForUser(
         .limit(1)
       const row = rows.at(0)
       if (!row) throw new Error('Item not found')
-      if (!(await canManageEntity(userId, row.userId, row.workspaceId))) {
+      if (!(await canManageEntity(userId, row.userId, row.workspaceId, false, actor))) {
         throw new Error('You do not have access to this item')
       }
       workspaceId = row.workspaceId
@@ -804,7 +890,7 @@ export async function restoreTrashItemForUser(
       const flowWorkspaceIds = Array.from(
         new Set([flowMetaWorkspaceId, ...flowLinkedIds].filter((value): value is string => Boolean(value))),
       )
-      if (!(await canManageEntityInAnyWorkspace(userId, row.ownerId ?? '', flowWorkspaceIds))) {
+      if (!(await canManageEntityInAnyWorkspace(userId, row.ownerId ?? '', flowWorkspaceIds, false, actor))) {
         throw new Error('You do not have access to this item')
       }
       workspaceId = flowMetaWorkspaceId ?? flowWorkspaceIds.at(0) ?? null
@@ -833,7 +919,7 @@ export async function restoreTrashItemForUser(
         .limit(1)
       const row = rows.at(0)
       if (!row) throw new Error('Item not found')
-      if (!(await canManageEntity(userId, row.userId, row.workspaceId, true))) {
+      if (!(await canManageEntity(userId, row.userId, row.workspaceId, true, actor))) {
         throw new Error('You do not have access to this item')
       }
       workspaceId = row.workspaceId
@@ -858,7 +944,7 @@ export async function restoreTrashItemForUser(
         .limit(1)
       const row = rows.at(0)
       if (!row) throw new Error('Item not found')
-      if (!(await canManageTotpEntity(userId, row.userId, id))) {
+      if (!(await canManageTotpEntity(userId, row.userId, id, actor))) {
         throw new Error('You do not have access to this item')
       }
       const currentVersion = totpVersion(row)
@@ -893,7 +979,7 @@ export async function restoreTrashItemForUser(
           ),
         ),
       )
-      if (!(await canManageEntityInAnyWorkspace(userId, row.userId, agentWorkspaceIds))) {
+      if (!(await canManageEntityInAnyWorkspace(userId, row.userId, agentWorkspaceIds, false, actor))) {
         throw new Error('You do not have access to this item')
       }
       workspaceId = row.workspaceId ?? row.projectId ?? agentWorkspaceIds.at(0) ?? null
@@ -973,7 +1059,12 @@ async function cleanupRelatedRows(kind: TrashKind, id: string) {
   }
 }
 
-export async function purgeTrashItemForUser(userId: string, kind: TrashKind, id: string) {
+export async function purgeTrashItemForUser(
+  userId: string,
+  kind: TrashKind,
+  id: string,
+  actor?: BearerAuth | null,
+) {
   await ensureTrashSchema().catch(() => undefined)
   let workspaceId: string | null = null
 
@@ -986,7 +1077,7 @@ export async function purgeTrashItemForUser(userId: string, kind: TrashKind, id:
         .limit(1)
       const row = rows.at(0)
       if (!row) throw new Error('Item not found')
-      if (!(await canManageEntity(userId, row.userId, row.workspaceId, Boolean(row.isEncrypted)))) {
+      if (!(await canManageEntity(userId, row.userId, row.workspaceId, Boolean(row.isEncrypted), actor))) {
         throw new Error('You do not have access to this item')
       }
       workspaceId = row.workspaceId
@@ -1001,7 +1092,7 @@ export async function purgeTrashItemForUser(userId: string, kind: TrashKind, id:
         .limit(1)
       const row = rows.at(0)
       if (!row) throw new Error('Item not found')
-      if (!(await canManageEntity(userId, row.userId, row.workspaceId, Boolean(row.isEncrypted)))) {
+      if (!(await canManageEntity(userId, row.userId, row.workspaceId, Boolean(row.isEncrypted), actor))) {
         throw new Error('You do not have access to this item')
       }
       workspaceId = row.workspaceId
@@ -1016,7 +1107,7 @@ export async function purgeTrashItemForUser(userId: string, kind: TrashKind, id:
         .limit(1)
       const row = rows.at(0)
       if (!row) throw new Error('Item not found')
-      if (!(await canManageEntity(userId, row.creatorId, row.workspaceId))) {
+      if (!(await canManageEntity(userId, row.creatorId, row.workspaceId, false, actor))) {
         throw new Error('You do not have access to this item')
       }
       workspaceId = row.workspaceId
@@ -1031,7 +1122,7 @@ export async function purgeTrashItemForUser(userId: string, kind: TrashKind, id:
         .limit(1)
       const row = rows.at(0)
       if (!row) throw new Error('Item not found')
-      if (!(await canManageEntity(userId, row.userId, row.workspaceId))) {
+      if (!(await canManageEntity(userId, row.userId, row.workspaceId, false, actor))) {
         throw new Error('You do not have access to this item')
       }
       workspaceId = row.workspaceId
@@ -1051,7 +1142,7 @@ export async function purgeTrashItemForUser(userId: string, kind: TrashKind, id:
       const flowWorkspaceIds = Array.from(
         new Set([flowMetaWorkspaceId, ...flowLinkedIds].filter((value): value is string => Boolean(value))),
       )
-      if (!(await canManageEntityInAnyWorkspace(userId, row.ownerId ?? '', flowWorkspaceIds))) {
+      if (!(await canManageEntityInAnyWorkspace(userId, row.ownerId ?? '', flowWorkspaceIds, false, actor))) {
         throw new Error('You do not have access to this item')
       }
       workspaceId = flowMetaWorkspaceId ?? flowWorkspaceIds.at(0) ?? null
@@ -1066,7 +1157,7 @@ export async function purgeTrashItemForUser(userId: string, kind: TrashKind, id:
         .limit(1)
       const row = rows.at(0)
       if (!row) throw new Error('Item not found')
-      if (!(await canManageEntity(userId, row.userId, row.workspaceId, true))) {
+      if (!(await canManageEntity(userId, row.userId, row.workspaceId, true, actor))) {
         throw new Error('You do not have access to this item')
       }
       workspaceId = row.workspaceId
@@ -1081,7 +1172,7 @@ export async function purgeTrashItemForUser(userId: string, kind: TrashKind, id:
         .limit(1)
       const row = rows.at(0)
       if (!row) throw new Error('Item not found')
-      if (!(await canManageTotpEntity(userId, row.userId, id))) {
+      if (!(await canManageTotpEntity(userId, row.userId, id, actor))) {
         throw new Error('You do not have access to this item')
       }
       await db.delete(totpSecrets).where(eq(totpSecrets.id, id))
@@ -1107,7 +1198,7 @@ export async function purgeTrashItemForUser(userId: string, kind: TrashKind, id:
           ),
         ),
       )
-      if (!(await canManageEntityInAnyWorkspace(userId, row.userId, agentWorkspaceIds))) {
+      if (!(await canManageEntityInAnyWorkspace(userId, row.userId, agentWorkspaceIds, false, actor))) {
         throw new Error('You do not have access to this item')
       }
       workspaceId = row.workspaceId ?? row.projectId ?? agentWorkspaceIds.at(0) ?? null

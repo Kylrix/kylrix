@@ -87,6 +87,7 @@ npx -y @smithery/cli install kylrix/kylrix --client antigravity
 | Category | Tools |
 |---|---|
 | **Actor Auth (public)** | `actor_auth_status`, `send_email_otp`, `verify_email_otp`, `send_telegram_otp`, `verify_telegram_otp`, `sign_in_actor` — callable without a token; IP-throttled |
+| **Secret Generator (public)** | `generate_secret` — callable without a token; IP-throttled. Generates arbitrary random secrets (default length 24, presets, custom alphabet, class toggles, ambiguous-character filtering, prefix/suffix). Vault tools also accept `generatePassword`, `generateFields`, and per-field `{ "generate": true }` directives. |
 | **Actor Auth (protected)** | `send_actor_email_verification`, `verify_actor_email`, `claim_actor_username`, `set_actor_master_password` (existing authenticated accounts only) |
 | **Billing & Payments** | `get_billing_status`, `create_billing_checkout`, `claim_billing_coupon`, `list_billing_payments`, `get_billing_payment`, `refresh_billing_payment`, `cancel_billing_payment`, `resume_billing_payment` |
 | **Identity & Scopes** | `get_agent_guide`, `get_my_profile`, `get_token_info`, `list_available_scopes`, `refresh_token_scopes` |
@@ -168,6 +169,8 @@ MCP clients that implement the MCP authorization spec can connect with just the 
 - Dynamic client registration: `POST https://kylrix.tech/api/auth/oauth2/register` (PKCE required)
 
 On first connect the client opens the Kylrix consent screen for human approval and receives a short-lived access token plus a refresh token. The MCP endpoint accepts both OAuth access tokens and PATs, and unauthenticated protected calls return `401` with a `WWW-Authenticate: Bearer resource_metadata="…"` challenge so clients can start the flow automatically.
+
+OAuth approval is workspace-scoped: the consent screen defaults to **All workspaces** (including future workspaces), supports selecting one or more specific workspaces, and enables **Create workspaces** by default so the client can mint workspaces that remain accessible to that same client. Restricted OAuth clients get `403 workspace_not_allowed` for out-of-scope workspace data and cannot use account-wide exports, notifications, scheduler jobs, or unscoped flow installation/binding listings. See [oauth2.md](./oauth2.md#workspace-authorization).
 
 Claude Code, Cursor, Gemini CLI, and VS Code support this discovery path. Clients without OAuth discovery can use a PAT, owner-approved device pairing, or public auth discovery/OTP tools. Anonymous MCP requests are throttled per IP.
 

@@ -16,6 +16,12 @@ import {
 } from './harnesses.server'
 import {
   apiAuthStatus,
+  assertActorCanMintCredentials,
+  assertActorObjectAccess,
+  assertActorResourceAccess,
+  assertActorWorkspaceGrant,
+  assertActorWorkspaceUnrestricted,
+  apiGenerateSecret,
   apiBillingStatus,
   apiCreateAgentCheckpoint,
   apiCreateAgentSession,
@@ -73,6 +79,7 @@ import {
   apiGetWorkspace,
   apiListAgentCheckpoints,
   apiListFlows,
+  apiListFlowRuns,
   apiListFlowPrimitives,
   apiListFlowTemplates,
   apiDraftFlow,
@@ -137,6 +144,7 @@ import {
   resolveMek,
   scopeOk,
 } from './api-v1'
+import type { ObjectAccessKind } from './api-v1'
 import { listPublishableObjectsForUser } from './feed.server'
 import {
   getFlowActivationForUser,
@@ -283,8 +291,8 @@ import {
   refreshBillingPayment,
   resumeBillingPayment,
 } from './billing/payments.server'
-import { flowRuns, workflows } from './db/schema'
-import { and, desc, eq, inArray } from 'drizzle-orm'
+import { workflows } from './db/schema'
+import { inArray } from 'drizzle-orm'
 import {
   isTrashKind,
   listTrashForUser,
@@ -327,7 +335,7 @@ type PublicToolDef = {
   run: (args: JsonObject, ctx: McpToolContext) => Promise<unknown>
 }
 
-function commentResourceScope(targetTypeRaw: unknown): { resource: string; objectType: string; isNote: boolean } {
+function commentResourceScope(targetTypeRaw: unknown): { resource: string; objectType: ObjectAccessKind; isNote: boolean } {
   const normalized = String(targetTypeRaw ?? 'note').trim().toLowerCase()
   if (!normalized || normalized === 'note' || normalized === 'notes' || normalized === 'idea' || normalized === 'ideas') {
     return { resource: 'notes', objectType: 'note', isNote: true }
@@ -508,6 +516,10 @@ const TOOLS: ToolDef[] = [
     field: 'read',
     inputSchema: { type: 'object', properties: {} },
     run: async (auth) => {
+      assertActorWorkspaceUnrestricted(
+        auth,
+        'This OAuth client is limited to selected workspaces and cannot export the full account',
+      )
       const required: PatScope[] = [
         'profile:read',
         'notes:read',
@@ -530,7 +542,7 @@ const TOOLS: ToolDef[] = [
     resource: 'workspaces',
     field: 'read',
     inputSchema: { type: 'object', properties: {} },
-    run: (auth) => apiListWorkspaces(auth.userId),
+    run: (auth) => apiListWorkspaces(auth.userId, auth),
   },
   {
     name: 'create_workspace',
@@ -545,7 +557,7 @@ const TOOLS: ToolDef[] = [
       },
       required: ['name'],
     },
-    run: (auth, args) => apiCreateWorkspace(auth.userId, args),
+    run: (auth, args) => apiCreateWorkspace(auth.userId, args, auth),
   },
   {
     name: 'list_ideas',
@@ -554,7 +566,7 @@ const TOOLS: ToolDef[] = [
     resource: 'notes',
     field: 'read',
     inputSchema: { type: 'object', properties: { ...listQueryProps } },
-    run: (auth, args) => apiListIdeas(auth.userId, listOpts(args)),
+    run: (auth, args) => apiListIdeas(auth.userId, listOpts(args), auth),
   },
   {
     name: 'create_idea',
@@ -575,7 +587,7 @@ const TOOLS: ToolDef[] = [
       },
       required: ['title'],
     },
-    run: (auth, args) => apiCreateIdea(auth.userId, args, 'mcp'),
+    run: (auth, args) => apiCreateIdea(auth.userId, args, 'mcp', auth),
   },
   {
     name: 'update_idea',
@@ -824,7 +836,7 @@ const TOOLS: ToolDef[] = [
     resource: 'feed',
     field: 'read',
     inputSchema: { type: 'object', properties: {} },
-    run: (auth) => listPublishableObjectsForUser(auth.userId),
+    run: (auth) => listPublishableObjectsForUser(auth.userId, auth),
   },
   {
     name: 'publish_to_feed',
@@ -865,7 +877,7 @@ const TOOLS: ToolDef[] = [
       },
       required: ['sourceKind', 'sourceId'],
     },
-    run: (auth, args) => apiUnpublishFromFeed(auth.userId, args),
+    run: (auth, args) => apiUnpublishFromFeed(auth.userId, args, auth),
   },
   {
     name: 'attach_feed_object',
@@ -885,7 +897,7 @@ const TOOLS: ToolDef[] = [
       },
       required: ['feedItemId', 'entityKind', 'entityId'],
     },
-    run: (auth, args) => apiAttachFeedObject(auth.userId, String(args.feedItemId), args),
+    run: (auth, args) => apiAttachFeedObject(auth.userId, String(args.feedItemId), args, auth),
   },
   {
     name: 'detach_feed_object',
@@ -901,7 +913,7 @@ const TOOLS: ToolDef[] = [
       },
       required: ['feedItemId', 'entityId'],
     },
-    run: (auth, args) => apiDetachFeedObject(auth.userId, String(args.feedItemId), args),
+    run: (auth, args) => apiDetachFeedObject(auth.userId, String(args.feedItemId), args, auth),
   },
   {
     name: 'create_article',
@@ -1006,10 +1018,14 @@ const TOOLS: ToolDef[] = [
       },
     },
     run: (auth, args) =>
-      apiListGoals(auth.userId, {
-        ...listOpts(args),
-        status: typeof args.status === 'string' ? args.status : undefined,
-      }),
+      apiListGoals(
+        auth.userId,
+        {
+          ...listOpts(args),
+          status: typeof args.status === 'string' ? args.status : undefined,
+        },
+        auth,
+      ),
   },
   {
     name: 'create_goal',
@@ -1030,7 +1046,7 @@ const TOOLS: ToolDef[] = [
       },
       required: ['title'],
     },
-    run: (auth, args) => apiCreateGoal(auth.userId, args, 'mcp'),
+    run: (auth, args) => apiCreateGoal(auth.userId, args, 'mcp', auth),
   },
   {
     name: 'update_goal',
@@ -1070,7 +1086,7 @@ const TOOLS: ToolDef[] = [
     resource: 'events',
     field: 'read',
     inputSchema: { type: 'object', properties: { ...listQueryProps } },
-    run: (auth, args) => apiListEvents(auth.userId, listOpts(args)),
+    run: (auth, args) => apiListEvents(auth.userId, listOpts(args), auth),
   },
   {
     name: 'create_event',
@@ -1092,7 +1108,7 @@ const TOOLS: ToolDef[] = [
       },
       required: ['title', 'startTime'],
     },
-    run: (auth, args) => apiCreateEvent(auth.userId, args, 'mcp'),
+    run: (auth, args) => apiCreateEvent(auth.userId, args, 'mcp', auth),
   },
   {
     name: 'list_chats',
@@ -1700,7 +1716,7 @@ const TOOLS: ToolDef[] = [
     resource: 'forms',
     field: 'read',
     inputSchema: { type: 'object', properties: { ...listQueryProps } },
-    run: (auth, args) => apiListForms(auth.userId, listOpts(args)),
+    run: (auth, args) => apiListForms(auth.userId, listOpts(args), auth),
   },
   {
     name: 'list_form_responses',
@@ -1721,7 +1737,7 @@ const TOOLS: ToolDef[] = [
     field: 'read',
     inputSchema: { type: 'object', properties: { limit: numberProp('Maximum flows to return') } },
     run: (auth, args) =>
-      apiListFlows(auth.userId, { limit: typeof args.limit === 'number' ? args.limit : undefined }),
+      apiListFlows(auth.userId, { limit: typeof args.limit === 'number' ? args.limit : undefined }, auth),
   },
   {
     name: 'list_flow_templates',
@@ -1776,7 +1792,7 @@ const TOOLS: ToolDef[] = [
       },
       required: [],
     },
-    run: (auth, args) => apiCreateFlow(auth.userId, args),
+    run: (auth, args) => apiCreateFlow(auth.userId, args, auth),
   },
   {
     name: 'get_flow',
@@ -1835,7 +1851,16 @@ const TOOLS: ToolDef[] = [
     run: async (auth, args) => {
       const limit = Math.min(Math.max(typeof args.limit === 'number' ? args.limit : 50, 1), 200)
       const installs = await FlowInstallService.listForInstaller(auth.userId)
-      const limited = installs.slice(0, limit)
+      const visibleInstalls: typeof installs = []
+      for (const row of installs.slice(0, limit)) {
+        try {
+          await assertActorResourceAccess(auth, 'flow', row.flowId, 'read')
+          visibleInstalls.push(row)
+        } catch {
+          // restricted OAuth clients only see plugins for flows they can access
+        }
+      }
+      const limited = visibleInstalls
       const bindings = await FlowBindingService.listForUser(auth.userId)
       const ids = [...new Set(limited.map((row) => row.flowId))]
       const nameRows =
@@ -1889,6 +1914,11 @@ const TOOLS: ToolDef[] = [
     run: async (auth, args) => {
       const flowId = String(args.id ?? args.flowId ?? '').trim()
       if (!flowId) throw new Error('id required')
+      try {
+        await assertActorResourceAccess(auth, 'flow', flowId, 'read')
+      } catch {
+        // Public flows owned by others are installable; private flows require access.
+      }
       const result = await FlowInstallService.install(
         auth.userId,
         flowId,
@@ -1944,12 +1974,20 @@ const TOOLS: ToolDef[] = [
     run: async (auth, args) => {
       const flowId = String(args.flowId ?? '').trim()
       if (!flowId) throw new Error('flowId required')
+      await assertActorResourceAccess(auth, 'flow', flowId, 'write')
       let scopeType: 'user' | 'workspace' | 'object' = 'user'
       let scopeKey = 'user'
       if (args.entityKind && args.entityId) {
         scopeType = 'object'
         scopeKey = objectScopeKey(String(args.entityKind), String(args.entityId))
+        await assertActorObjectAccess(
+          auth,
+          String(args.entityKind),
+          String(args.entityId),
+          'write',
+        )
       } else if (args.workspaceId) {
+        assertActorWorkspaceGrant(auth, String(args.workspaceId))
         scopeType = 'workspace'
         scopeKey = workspaceScopeKey(String(args.workspaceId))
       }
@@ -1995,8 +2033,16 @@ const TOOLS: ToolDef[] = [
       properties: { flowId: stringProp('Optional flow id filter') },
     },
     run: async (auth, args) => {
-      const rows = await FlowBindingService.listForUser(auth.userId)
       const flowId = typeof args.flowId === 'string' ? args.flowId.trim() : ''
+      if (flowId) {
+        await assertActorResourceAccess(auth, 'flow', flowId, 'read')
+      } else {
+        assertActorWorkspaceUnrestricted(
+          auth,
+          'This OAuth client is limited to selected workspaces and must filter flow bindings by flowId',
+        )
+      }
+      const rows = await FlowBindingService.listForUser(auth.userId)
       return flowId ? rows.filter((row) => row.flowId === flowId) : rows
     },
   },
@@ -2018,12 +2064,20 @@ const TOOLS: ToolDef[] = [
     run: async (auth, args) => {
       const flowId = String(args.flowId ?? args.id ?? '').trim()
       if (!flowId) throw new Error('flowId required')
+      await assertActorResourceAccess(auth, 'flow', flowId, 'write')
       let scopeType: 'user' | 'workspace' | 'object' = 'user'
       let scopeKey = 'user'
       if (args.entityKind && args.entityId) {
         scopeType = 'object'
         scopeKey = objectScopeKey(String(args.entityKind), String(args.entityId))
+        await assertActorObjectAccess(
+          auth,
+          String(args.entityKind),
+          String(args.entityId),
+          'write',
+        )
       } else if (args.workspaceId) {
+        assertActorWorkspaceGrant(auth, String(args.workspaceId))
         scopeType = 'workspace'
         scopeKey = workspaceScopeKey(String(args.workspaceId))
       }
@@ -2049,6 +2103,11 @@ const TOOLS: ToolDef[] = [
     run: async (auth, args) => {
       const flowId = String(args.flowId ?? '').trim()
       if (!flowId) throw new Error('flowId required')
+      await assertActorResourceAccess(auth, 'flow', flowId, 'write')
+      if (args.workspaceId) assertActorWorkspaceGrant(auth, String(args.workspaceId))
+      if (args.kind && args.id) {
+        await assertActorObjectAccess(auth, String(args.kind), String(args.id), 'write')
+      }
       const result = await runServerFlow({
         userId: auth.userId,
         surface: 'mcp',
@@ -2074,29 +2133,17 @@ const TOOLS: ToolDef[] = [
       },
     },
     run: async (auth, args) => {
-      const limit = Math.min(Math.max(typeof args.limit === 'number' ? args.limit : 25, 1), 200)
-      const where = args.flowId
-        ? and(eq(flowRuns.userId, auth.userId), eq(flowRuns.flowId, String(args.flowId)))
-        : eq(flowRuns.userId, auth.userId)
-      const rows = await db
-        .select()
-        .from(flowRuns)
-        .where(where)
-        .orderBy(desc(flowRuns.createdAt))
-        .limit(limit)
-      return rows.map((row) => ({
-        id: row.id,
-        flowId: row.flowId,
-        trigger: row.trigger,
-        surface: row.surface,
-        status: row.status,
-        entityKind: row.entityKind,
-        entityId: row.entityId,
-        workspaceId: row.workspaceId,
-        error: row.error,
-        durationMs: row.durationMs,
-        createdAt: row.createdAt,
-      }))
+      if (args.flowId) {
+        await assertActorResourceAccess(auth, 'flow', String(args.flowId), 'read')
+      }
+      return apiListFlowRuns(
+        auth.userId,
+        {
+          flowId: args.flowId ? String(args.flowId) : undefined,
+          limit: typeof args.limit === 'number' ? args.limit : undefined,
+        },
+        auth,
+      )
     },
   },
   {
@@ -2118,6 +2165,10 @@ const TOOLS: ToolDef[] = [
       required: ['toolId', 'runAt'],
     },
     run: (auth, args) => {
+      assertActorWorkspaceUnrestricted(
+        auth,
+        'This OAuth client is limited to selected workspaces and cannot use account-wide scheduler jobs',
+      )
       const toolId = String(args.toolId || '').trim()
       if (toolId === 'agent.run' && !auth.scopes.includes('agents:write')) {
         throw new Error('Scheduling agent tasks requires the agents:write permission')
@@ -2149,6 +2200,10 @@ const TOOLS: ToolDef[] = [
       properties: { limit: numberProp('Max jobs to return (default 50, max 100)') },
     },
     run: async (auth, args) => {
+      assertActorWorkspaceUnrestricted(
+        auth,
+        'This OAuth client is limited to selected workspaces and cannot use account-wide scheduler jobs',
+      )
       const jobs = await listScheduledJobs(
         auth.userId,
         typeof args.limit === 'number' ? args.limit : 50,
@@ -2176,6 +2231,10 @@ const TOOLS: ToolDef[] = [
       required: ['id'],
     },
     run: async (auth, args) => {
+      assertActorWorkspaceUnrestricted(
+        auth,
+        'This OAuth client is limited to selected workspaces and cannot use account-wide scheduler jobs',
+      )
       const id = String(args.id || '')
       const success = await cancelScheduledJob(auth.userId, id)
       return { success, id }
@@ -2196,6 +2255,10 @@ const TOOLS: ToolDef[] = [
       required: ['id', 'runAt'],
     },
     run: async (auth, args) => {
+      assertActorWorkspaceUnrestricted(
+        auth,
+        'This OAuth client is limited to selected workspaces and cannot use account-wide scheduler jobs',
+      )
       const id = String(args.id || '')
       const success = await rescheduleJob(auth.userId, id, String(args.runAt || ''))
       return { success, id }
@@ -2223,7 +2286,7 @@ const TOOLS: ToolDef[] = [
       },
       required: ['title', 'fields'],
     },
-    run: (auth, args) => apiCreateForm(auth.userId, args, 'mcp'),
+    run: (auth, args) => apiCreateForm(auth.userId, args, 'mcp', auth),
   },
   {
     name: 'update_form',
@@ -2272,7 +2335,11 @@ const TOOLS: ToolDef[] = [
     field: 'read',
     inputSchema: { type: 'object', properties: { limit: numberProp('Maximum items to return') } },
     run: (auth, args) =>
-      listTrashForUser(auth.userId, typeof args.limit === 'number' ? args.limit : undefined),
+      listTrashForUser(
+        auth.userId,
+        typeof args.limit === 'number' ? args.limit : undefined,
+        auth,
+      ),
   },
   {
     name: 'restore_trash',
@@ -2289,7 +2356,7 @@ const TOOLS: ToolDef[] = [
     },
     run: (auth, args) => {
       if (!isTrashKind(args.kind)) throw new Error('Unknown trash item kind')
-      return restoreTrashItemForUser(auth.userId, args.kind, String(args.id))
+      return restoreTrashItemForUser(auth.userId, args.kind, String(args.id), undefined, auth)
     },
   },
   {
@@ -2307,7 +2374,7 @@ const TOOLS: ToolDef[] = [
     },
     run: (auth, args) => {
       if (!isTrashKind(args.kind)) throw new Error('Unknown trash item kind')
-      return purgeTrashItemForUser(auth.userId, args.kind, String(args.id))
+      return purgeTrashItemForUser(auth.userId, args.kind, String(args.id), auth)
     },
   },
   {
@@ -2582,13 +2649,29 @@ const TOOLS: ToolDef[] = [
         name: stringProp('Item name'),
         title: stringProp('Alias for name'),
         username: stringProp('Username or email'),
-        password: stringProp('Password or secret value'),
-        secret: stringProp('Alias for password'),
+        password: {
+          type: ['string', 'object'],
+          description: 'Password or secret value. Pass { generate: true, ...options } to have Kylrix generate it.',
+        },
+        secret: {
+          type: ['string', 'object'],
+          description: 'Alias for password. Also accepts { generate: true, ...options }.',
+        },
+        generatePassword: {
+          type: ['boolean', 'object'],
+          description: 'Generate the password/secret field. Boolean true uses defaults or pass a secret generator spec.',
+        },
+        generateFields: {
+          type: 'object',
+          description:
+            'Map of field name to boolean or generator spec. Use password/secret for the main secret, or any custom field name to generate that field. Example: { "API_KEY": { "length": 32, "charset": "hex" } }.',
+        },
         url: stringProp('Website URL'),
         notes: stringProp('Free-form notes'),
         customFields: {
           type: ['object', 'array', 'string'],
-          description: 'Custom fields or environment variables',
+          description:
+            'Custom fields or environment variables. Entries may generate values inline: array entries support { label, generate: true | spec } or value { generate: true } / "$generate"; object values accept { generate: true | spec } or "$generate". JSON string and env-line forms also accept "$generate".',
         },
         cardNumber: stringProp('Card number'),
         cardholderName: stringProp('Cardholder name'),
@@ -2629,13 +2712,29 @@ const TOOLS: ToolDef[] = [
         name: stringProp('Item name'),
         title: stringProp('Alias for name'),
         username: stringProp('Username or email'),
-        password: stringProp('Password or secret value'),
-        secret: stringProp('Alias for password'),
+        password: {
+          type: ['string', 'object'],
+          description: 'Password or secret value. Pass { generate: true, ...options } to have Kylrix generate it.',
+        },
+        secret: {
+          type: ['string', 'object'],
+          description: 'Alias for password. Also accepts { generate: true, ...options }.',
+        },
+        generatePassword: {
+          type: ['boolean', 'object'],
+          description: 'Generate the password/secret field. Boolean true uses defaults or pass a secret generator spec.',
+        },
+        generateFields: {
+          type: 'object',
+          description:
+            'Map of field name to boolean or generator spec. Use password/secret for the main secret, or any custom field name to generate that field. Example: { "API_KEY": { "length": 32, "charset": "hex" } }.',
+        },
         url: stringProp('Website URL'),
         notes: stringProp('Free-form notes'),
         customFields: {
           type: ['object', 'array', 'string'],
-          description: 'Custom fields or environment variables',
+          description:
+            'Custom fields or environment variables. Entries may generate values inline: array entries support { label, generate: true | spec } or value { generate: true } / "$generate"; object values accept { generate: true | spec } or "$generate". JSON string and env-line forms also accept "$generate".',
         },
         cardNumber: stringProp('Card number'),
         cardholderName: stringProp('Cardholder name'),
@@ -2717,12 +2816,16 @@ const TOOLS: ToolDef[] = [
       },
     },
     run: (auth, args) =>
-      apiListAgentSessions(auth.userId, {
-        scope: typeof args.scope === 'string' ? args.scope : undefined,
-        workspaceId: typeof args.workspaceId === 'string' ? args.workspaceId : undefined,
-        harness: typeof args.harness === 'string' ? args.harness : undefined,
-        limit: typeof args.limit === 'number' ? args.limit : undefined,
-      }),
+      apiListAgentSessions(
+        auth.userId,
+        {
+          scope: typeof args.scope === 'string' ? args.scope : undefined,
+          workspaceId: typeof args.workspaceId === 'string' ? args.workspaceId : undefined,
+          harness: typeof args.harness === 'string' ? args.harness : undefined,
+          limit: typeof args.limit === 'number' ? args.limit : undefined,
+        },
+        auth,
+      ),
   },
   {
     name: 'create_agent_session',
@@ -2734,12 +2837,14 @@ const TOOLS: ToolDef[] = [
       properties: {
         title: stringProp('Session title'),
         harness: stringProp('Harness label, e.g. claude-code'),
+        workspaceId: stringProp('Optional workspace id for a workspace-scoped session'),
+        projectId: stringProp('Alias for workspaceId'),
       },
     },
     run: (auth, args) => {
       const input: Record<string, unknown> = { ...args }
       if (!input.harness && auth.harness?.name) input.harness = auth.harness.name
-      return apiCreateAgentSession(auth.userId, input)
+      return apiCreateAgentSession(auth.userId, input, auth)
     },
   },
   {
@@ -2895,6 +3000,7 @@ const TOOLS: ToolDef[] = [
       apiListCollaboratorTokens(auth.userId, {
         resourceType: typeof args.resourceType === 'string' ? args.resourceType : null,
         resourceId: typeof args.resourceId === 'string' ? args.resourceId : null,
+        actor: auth,
       }),
   },
   {
@@ -2927,7 +3033,7 @@ const TOOLS: ToolDef[] = [
         expiresInDays: numberProp('Days until expiry (0 for never)'),
       },
     },
-    run: (auth, args) => apiCreateCollaboratorToken(auth.userId, args, { source: 'mcp' }),
+    run: (auth, args) => apiCreateCollaboratorToken(auth.userId, args, { source: 'mcp', actor: auth }),
   },
   {
     name: 'update_collaborator_token',
@@ -2948,7 +3054,7 @@ const TOOLS: ToolDef[] = [
         auth.userId,
         String(args.id),
         { permission: args.permission },
-        { source: 'mcp' },
+        { source: 'mcp', actor: auth },
       ),
   },
   {
@@ -2963,7 +3069,7 @@ const TOOLS: ToolDef[] = [
       required: ['id'],
     },
     run: (auth, args) =>
-      apiRevokeCollaboratorToken(auth.userId, String(args.id), { source: 'mcp' }),
+      apiRevokeCollaboratorToken(auth.userId, String(args.id), { source: 'mcp', actor: auth }),
   },
   {
     name: 'get_security_manager',
@@ -3122,7 +3228,12 @@ const TOOLS: ToolDef[] = [
       required: ['resourceType', 'resourceId'],
     },
     run: (auth, args) =>
-      apiListResourceCollaborators(auth.userId, String(args.resourceType), String(args.resourceId)),
+      apiListResourceCollaborators(
+        auth.userId,
+        String(args.resourceType),
+        String(args.resourceId),
+        auth,
+      ),
   },
   {
     name: 'invite_collaborator',
@@ -3139,7 +3250,7 @@ const TOOLS: ToolDef[] = [
       },
       required: ['resourceType', 'resourceId', 'targetUserId'],
     },
-    run: (auth, args) => apiInviteCollaborator(auth.userId, args),
+    run: (auth, args) => apiInviteCollaborator(auth.userId, args, auth),
   },
   {
     name: 'remove_collaborator',
@@ -3155,7 +3266,7 @@ const TOOLS: ToolDef[] = [
       },
       required: ['resourceType', 'resourceId', 'targetUserId'],
     },
-    run: (auth, args) => apiRemoveCollaborator(auth.userId, args),
+    run: (auth, args) => apiRemoveCollaborator(auth.userId, args, auth),
   },
   {
     name: 'respond_to_collaboration_invite',
@@ -3171,7 +3282,7 @@ const TOOLS: ToolDef[] = [
       },
       required: ['resourceType', 'resourceId'],
     },
-    run: (auth, args) => apiRespondCollaborator(auth.userId, args),
+    run: (auth, args) => apiRespondCollaborator(auth.userId, args, auth),
   },
   {
     name: 'list_shared_with_me',
@@ -3179,7 +3290,7 @@ const TOOLS: ToolDef[] = [
     resource: 'collaborators',
     field: 'read',
     inputSchema: { type: 'object', properties: {} },
-    run: (auth) => apiListSharedWithMe(auth.userId),
+    run: (auth) => apiListSharedWithMe(auth.userId, auth),
   },
   {
     name: 'list_available_scopes',
@@ -3364,7 +3475,7 @@ const TOOLS: ToolDef[] = [
     resource: 'tags',
     field: 'read',
     inputSchema: { type: 'object', properties: {} },
-    run: (auth) => apiListTags(auth.userId),
+    run: (auth) => apiListTags(auth.userId, auth),
   },
   {
     name: 'create_tag',
@@ -3509,7 +3620,7 @@ const TOOLS: ToolDef[] = [
     resource: 'workspaces',
     field: 'write',
     inputSchema: { type: 'object', properties: { id: stringProp('Workspace id') }, required: ['id'] },
-    run: (auth, args) => apiDeleteWorkspace(auth.userId, String(args.id)),
+    run: (auth, args) => apiDeleteWorkspace(auth.userId, String(args.id), auth),
   },
   {
     name: 'list_workspace_collaborators',
@@ -3517,7 +3628,7 @@ const TOOLS: ToolDef[] = [
     resource: 'workspaces',
     field: 'read',
     inputSchema: { type: 'object', properties: { id: stringProp('Workspace id') }, required: ['id'] },
-    run: (auth, args) => apiListWorkspaceCollaborators(auth.userId, String(args.id)),
+    run: (auth, args) => apiListWorkspaceCollaborators(auth.userId, String(args.id), auth),
   },
   {
     name: 'add_workspace_collaborator',
@@ -3537,7 +3648,7 @@ const TOOLS: ToolDef[] = [
       },
       required: ['id', 'identifier'],
     },
-    run: (auth, args) => apiAddWorkspaceCollaborator(auth.userId, String(args.id), args),
+    run: (auth, args) => apiAddWorkspaceCollaborator(auth.userId, String(args.id), args, auth),
   },
   {
     name: 'update_workspace_collaborator',
@@ -3559,7 +3670,7 @@ const TOOLS: ToolDef[] = [
       required: ['id', 'userId'],
     },
     run: (auth, args) =>
-      apiUpdateWorkspaceCollaborator(auth.userId, String(args.id), String(args.userId), args),
+      apiUpdateWorkspaceCollaborator(auth.userId, String(args.id), String(args.userId), args, auth),
   },
   {
     name: 'remove_workspace_collaborator',
@@ -3575,7 +3686,7 @@ const TOOLS: ToolDef[] = [
       required: ['id', 'userId'],
     },
     run: (auth, args) =>
-      apiRemoveWorkspaceCollaborator(auth.userId, String(args.id), String(args.userId)),
+      apiRemoveWorkspaceCollaborator(auth.userId, String(args.id), String(args.userId), auth),
   },
   {
     name: 'list_workspace_invites',
@@ -3679,6 +3790,7 @@ const TOOLS: ToolDef[] = [
         parentKind: typeof args.parentKind === 'string' ? args.parentKind : undefined,
         parentId: typeof args.parentId === 'string' ? args.parentId : undefined,
         limit: typeof args.limit === 'number' ? args.limit : undefined,
+        actor: auth,
       }),
   },
   {
@@ -3687,7 +3799,7 @@ const TOOLS: ToolDef[] = [
     resource: 'chats',
     field: 'read',
     inputSchema: { type: 'object', properties: { id: stringProp('Thread id') }, required: ['id'] },
-    run: (auth, args) => apiGetThread(auth.userId, String(args.id)),
+    run: (auth, args) => apiGetThread(auth.userId, String(args.id), auth),
   },
   {
     name: 'list_thread_messages',
@@ -3723,7 +3835,7 @@ const TOOLS: ToolDef[] = [
       required: ['threadId', 'content'],
     },
     run: (auth, args) =>
-      apiSendThreadMessage(auth.userId, String(args.threadId), { content: args.content }),
+      apiSendThreadMessage(auth.userId, String(args.threadId), { content: args.content }, auth),
   },
   {
     name: 'create_thread_message',
@@ -3739,7 +3851,7 @@ const TOOLS: ToolDef[] = [
       required: ['threadId', 'content'],
     },
     run: (auth, args) =>
-      apiSendThreadMessage(auth.userId, String(args.threadId), { content: args.content }),
+      apiSendThreadMessage(auth.userId, String(args.threadId), { content: args.content }, auth),
   },
   {
     name: 'ensure_thread',
@@ -3758,12 +3870,16 @@ const TOOLS: ToolDef[] = [
       required: ['parentKind', 'parentId'],
     },
     run: (auth, args) =>
-      apiEnsureThread(auth.userId, {
-        parentKind: args.parentKind,
-        parentId: args.parentId,
-        channel: args.channel,
-        title: args.title,
-      }),
+      apiEnsureThread(
+        auth.userId,
+        {
+          parentKind: args.parentKind,
+          parentId: args.parentId,
+          channel: args.channel,
+          title: args.title,
+        },
+        auth,
+      ),
   },
   {
     name: 'get_token_info',
@@ -3831,7 +3947,7 @@ const TOOLS: ToolDef[] = [
       properties: { q: stringProp('Search query') },
       required: ['q'],
     },
-    run: (auth, args) => apiSearch(auth.userId, String(args.q ?? '')),
+    run: (auth, args) => apiSearch(auth.userId, String(args.q ?? ''), auth),
   },
   {
     name: 'list_articles',
@@ -3983,6 +4099,10 @@ const TOOLS: ToolDef[] = [
     field: 'read',
     inputSchema: { type: 'object', properties: {} },
     run: async (auth) => {
+      assertActorWorkspaceUnrestricted(
+        auth,
+        'This OAuth client is limited to selected workspaces and cannot list account-wide notifications',
+      )
       const [notifications, unreadCount] = await Promise.all([
         listNotificationsForUser(auth.userId),
         countUnreadNotificationsForUser(auth.userId),
@@ -3996,7 +4116,13 @@ const TOOLS: ToolDef[] = [
     resource: 'profile',
     field: 'read',
     inputSchema: { type: 'object', properties: {} },
-    run: async (auth) => ({ unreadCount: await countUnreadNotificationsForUser(auth.userId) }),
+    run: async (auth) => {
+      assertActorWorkspaceUnrestricted(
+        auth,
+        'This OAuth client is limited to selected workspaces and cannot read account-wide notifications',
+      )
+      return { unreadCount: await countUnreadNotificationsForUser(auth.userId) }
+    },
   },
   {
     name: 'mark_notification_read',
@@ -4004,7 +4130,13 @@ const TOOLS: ToolDef[] = [
     resource: 'profile',
     field: 'write',
     inputSchema: { type: 'object', properties: { id: stringProp('Notification id') }, required: ['id'] },
-    run: (auth, args) => markNotificationReadForUser(auth.userId, String(args.id)),
+    run: (auth, args) => {
+      assertActorWorkspaceUnrestricted(
+        auth,
+        'This OAuth client is limited to selected workspaces and cannot update account-wide notifications',
+      )
+      return markNotificationReadForUser(auth.userId, String(args.id))
+    },
   },
   {
     name: 'mark_all_notifications_read',
@@ -4012,7 +4144,13 @@ const TOOLS: ToolDef[] = [
     resource: 'profile',
     field: 'write',
     inputSchema: { type: 'object', properties: {} },
-    run: (auth) => markAllNotificationsReadForUser(auth.userId),
+    run: (auth) => {
+      assertActorWorkspaceUnrestricted(
+        auth,
+        'This OAuth client is limited to selected workspaces and cannot update account-wide notifications',
+      )
+      return markAllNotificationsReadForUser(auth.userId)
+    },
   },
   {
     name: 'list_identities',
@@ -4044,6 +4182,7 @@ const TOOLS: ToolDef[] = [
       const targetId = String(args.targetId ?? args.resourceId ?? args.id ?? '').trim()
       if (!targetId) throw new Error('targetId required')
       const target = commentResourceScope(args.targetType ?? args.resourceType)
+      await assertActorResourceAccess(auth, target.objectType, targetId, 'read')
       return target.isNote
         ? listNoteCommentsForUser(auth.userId, targetId)
         : listObjectCommentsForUser(auth.userId, target.objectType, targetId)
@@ -4073,6 +4212,7 @@ const TOOLS: ToolDef[] = [
       const content = String(args.content ?? '')
       if (!targetId) throw new Error('targetId required')
       const target = commentResourceScope(args.targetType ?? args.resourceType)
+      await assertActorResourceAccess(auth, target.objectType, targetId, 'write')
       const profile = await apiProfile(auth.userId, auth)
       const actor = { id: auth.userId, name: profile.name || 'Someone' }
       return target.isNote
@@ -4093,10 +4233,14 @@ const TOOLS: ToolDef[] = [
       },
     },
     run: (auth, args) =>
-      apiListObjects(auth.userId, {
-        workspaceId: typeof args.workspaceId === 'string' ? args.workspaceId : null,
-        limit: typeof args.limit === 'number' ? args.limit : undefined,
-      }),
+      apiListObjects(
+        auth.userId,
+        {
+          workspaceId: typeof args.workspaceId === 'string' ? args.workspaceId : null,
+          limit: typeof args.limit === 'number' ? args.limit : undefined,
+        },
+        auth,
+      ),
   },
   {
     name: 'move_object',
@@ -4133,7 +4277,7 @@ const TOOLS: ToolDef[] = [
             : String(args.sourceWorkspaceId),
         vault: args.vault as Parameters<typeof moveObjectForUser>[1]['vault'],
         totp: args.totp as Parameters<typeof moveObjectForUser>[1]['totp'],
-      })
+      }, auth)
     },
   },
   {
@@ -4155,7 +4299,7 @@ const TOOLS: ToolDef[] = [
       if (!scopeOk(auth.scopes, 'objects', 'write')) {
         throw new Error('This token lacks the objects:write permission')
       }
-      return apiAttachWorkspaceObject(auth.userId, String(args.workspaceId), args)
+      return apiAttachWorkspaceObject(auth.userId, String(args.workspaceId), args, auth)
     },
   },
   {
@@ -4276,7 +4420,7 @@ const TOOLS: ToolDef[] = [
       },
       required: ['id'],
     },
-    run: (auth, args) => apiPublishFlow(auth.userId, String(args.id), args),
+    run: (auth, args) => apiPublishFlow(auth.userId, String(args.id), args, auth),
   },
   {
     name: 'share_flow',
@@ -4293,7 +4437,8 @@ const TOOLS: ToolDef[] = [
       },
       required: ['id'],
     },
-    run: (auth, args) => {
+    run: async (auth, args) => {
+      await assertActorResourceAccess(auth, 'flow', String(args.id), 'write')
       const isPublic =
         args.isPublic !== undefined ? Boolean(args.isPublic) : Boolean(args.isGuest)
       return setFlowPublicForUser(auth.userId, {
@@ -4352,6 +4497,7 @@ const TOOLS: ToolDef[] = [
       required: ['id'],
     },
     run: async (auth, args) => {
+      await assertActorResourceAccess(auth, 'flow', String(args.id), 'read')
       const activation = await getFlowActivationForUser(auth.userId, String(args.id))
       if (!activation) throw new Error('Flow not found')
       return activation
@@ -4372,6 +4518,7 @@ const TOOLS: ToolDef[] = [
       required: ['id'],
     },
     run: async (auth, args) => {
+      await assertActorResourceAccess(auth, 'flow', String(args.id), 'write')
       try {
         const surfaces = Array.isArray(args.surfaces)
           ? args.surfaces.filter(
@@ -4405,10 +4552,14 @@ const TOOLS: ToolDef[] = [
         workspaceId: stringProp('Optional workspace id'),
       },
     },
-    run: (auth, args) => {
+    run: async (auth, args) => {
       const kind = String(args.kind ?? args.entityKind ?? '').trim()
       const id = String(args.id ?? args.entityId ?? '').trim()
       if (!kind || !id) throw new Error('kind and id are required')
+      if (typeof args.workspaceId === 'string' && args.workspaceId) {
+        assertActorWorkspaceGrant(auth, args.workspaceId)
+      }
+      await assertActorObjectAccess(auth, kind, id, 'read')
       return getObjectFlowsForUser(auth.userId, {
         kind,
         id,
@@ -4437,6 +4588,11 @@ const TOOLS: ToolDef[] = [
     run: async (auth, args) => {
       const kind = String(args.kind ?? args.entityKind ?? '').trim()
       const id = String(args.id ?? args.entityId ?? '').trim()
+      if (typeof args.workspaceId === 'string' && args.workspaceId) {
+        assertActorWorkspaceGrant(auth, args.workspaceId)
+      }
+      await assertActorResourceAccess(auth, 'flow', String(args.flowId), 'write')
+      await assertActorObjectAccess(auth, kind, id, 'write')
       try {
         return await setObjectFlowEnabledForUser(auth.userId, {
           kind,
@@ -4499,7 +4655,7 @@ const TOOLS: ToolDef[] = [
     run: (auth, args) => {
       const input: Record<string, unknown> = { ...args }
       if (!input.harness && !input.name && auth.harness?.name) input.harness = auth.harness.name
-      return apiCreateHarnessSession(auth.userId, input)
+      return apiCreateHarnessSession(auth.userId, input, auth)
     },
   },
   {
@@ -4791,6 +4947,7 @@ const TOOLS: ToolDef[] = [
       },
     },
     run: (auth, args) => {
+      assertActorCanMintCredentials(auth)
       if (auth.agentId || auth.category === 'agent_enclave_token') {
         throw new Error('Agent tokens cannot mint provisioning keys')
       }
@@ -4822,6 +4979,7 @@ const TOOLS: ToolDef[] = [
       },
     },
     run: (auth, args) => {
+      assertActorCanMintCredentials(auth)
       if (auth.agentId || auth.category === 'agent_enclave_token') {
         throw new Error('Agent tokens cannot provision agents')
       }
@@ -4851,6 +5009,7 @@ const TOOLS: ToolDef[] = [
       required: ['agentId'],
     },
     run: (auth, args) => {
+      assertActorCanMintCredentials(auth)
       if (auth.agentId || auth.category === 'agent_enclave_token') {
         throw new Error('Agent tokens cannot provision agent identities')
       }
@@ -4883,6 +5042,7 @@ const TOOLS: ToolDef[] = [
       },
     },
     run: (auth, args) => {
+      assertActorCanMintCredentials(auth)
       if (auth.agentId || auth.category === 'agent_enclave_token') {
         throw new Error('Agent tokens cannot create personal access tokens')
       }
@@ -5002,6 +5162,31 @@ const PUBLIC_TOOLS: PublicToolDef[] = [
       required: ['email', 'password'],
     },
     run: (args) => apiSignIn(args),
+  },
+  {
+    name: 'generate_secret',
+    description:
+      'SECRET GENERATOR (no credentials required). Generates a cryptographically secure random secret/password. Supports length, charset presets (full, alphanumeric, letters, lowercase, uppercase, digits, hex, base64url, custom), a custom alphabet, per-class toggles, excludeAmbiguous, and prefix/suffix. Use this standalone or pass generatePassword/generateFields/field { generate: true } when calling create_vault_item or update_vault_item so Kylrix generates and encrypts values without the client handling them.',
+    resource: 'vault',
+    field: 'read',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        length: { type: ['number', 'string'], description: 'Total secret length (default 24, max 512)' },
+        charset: stringProp(
+          'Preset: full | alphanumeric | letters | lowercase | uppercase | digits | hex | base64url | custom',
+        ),
+        alphabet: stringProp('Custom alphabet when charset is custom or for direct picking'),
+        uppercase: booleanProp('Include uppercase letters'),
+        lowercase: booleanProp('Include lowercase letters'),
+        digits: booleanProp('Include digits'),
+        symbols: booleanProp('Include symbols'),
+        excludeAmbiguous: booleanProp('Remove ambiguous characters (0 O o 1 l I |)'),
+        prefix: stringProp('Optional fixed prefix (counts toward length)'),
+        suffix: stringProp('Optional fixed suffix (counts toward length)'),
+      },
+    },
+    run: async (args) => apiGenerateSecret(args),
   },
 ]
 

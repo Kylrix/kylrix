@@ -2,6 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import {
   ApiError,
   apiAuthStatus,
+  apiGenerateSecret,
   apiCreateAgentSession,
   apiAddArticleChapter,
   apiAddFeedComment,
@@ -117,6 +118,11 @@ import {
   apiSignIn,
   apiSubmitFeedback,
   apiListSharedWithMe,
+  assertActorCanMintCredentials,
+  assertActorObjectAccess,
+  assertActorResourceAccess,
+  assertActorWorkspaceGrant,
+  assertActorWorkspaceUnrestricted,
   apiListResourceCollaborators,
   apiInviteCollaborator,
   apiRespondCollaborator,
@@ -613,6 +619,7 @@ async function handle(request: Request, method: string, splat: string): Promise<
         '/totp',
         '/trash',
         '/search',
+        '/generate/secret',
         '/feedback',
         '/objects',
         '/objects/move',
@@ -892,6 +899,57 @@ async function handle(request: Request, method: string, splat: string): Promise<
         source: optionalActor ? 'api' : 'public',
         error: error instanceof Error ? error.message : 'Feedback failed',
       })
+    }
+  }
+
+  const isSecretGenerateRoute =
+    (segments[0] === 'generate' &&
+      (segments.length === 1 || (segments.length === 2 && segments[1] === 'secret'))) ||
+    (segments[0] === 'secrets' && segments[1] === 'generate' && segments.length === 2)
+  if (
+    isSecretGenerateRoute &&
+    (method === 'GET' || method === 'POST')
+  ) {
+    const retryAfter = publicShareRetryAfter(request)
+    if (retryAfter !== null) {
+      return json(
+        {
+          ok: false,
+          error: {
+            code: 'rate_limited',
+            message: 'Too many secret generation requests. Wait a minute and try again.',
+            retry_after_sec: retryAfter,
+          },
+        },
+        429,
+        { 'retry-after': String(retryAfter) },
+      )
+    }
+    try {
+      let input: Record<string, unknown> = {}
+      if (method === 'POST') {
+        input = await bodyOf(request)
+      } else {
+        const params = new URL(request.url).searchParams
+        for (const key of [
+          'length',
+          'charset',
+          'alphabet',
+          'uppercase',
+          'lowercase',
+          'digits',
+          'symbols',
+          'excludeAmbiguous',
+          'prefix',
+          'suffix',
+        ]) {
+          const value = params.get(key)
+          if (value !== null) input[key] = value
+        }
+      }
+      return json(apiGenerateSecret(input))
+    } catch (error) {
+      return errorResponse(error)
     }
   }
 
@@ -1224,6 +1282,14 @@ async function handle(request: Request, method: string, splat: string): Promise<
         )
       }
       try {
+        if (optionalActor) {
+          await assertActorResourceAccess(
+            optionalActor,
+            'form',
+            publicFormId,
+            method === 'POST' ? 'write' : 'read',
+          )
+        }
         if (method === 'GET') {
           const url = new URL(request.url)
           const submission = await getPublicFormSubmissionForUser({
@@ -1547,6 +1613,10 @@ async function handle(request: Request, method: string, splat: string): Promise<
     }
 
     if (resource === 'notifications') {
+      assertActorWorkspaceUnrestricted(
+        auth,
+        'This OAuth client is limited to selected workspaces and cannot access account-wide notifications',
+      )
       if (method === 'GET' && !id) {
         requireScope(auth, 'profile', 'read')
         const [notifications, unreadCount] = await Promise.all([
@@ -1590,6 +1660,10 @@ async function handle(request: Request, method: string, splat: string): Promise<
         requireScope(auth, 'forms', 'read')
         requireScope(auth, 'flows', 'read')
         requireScope(auth, 'vault', 'read')
+        assertActorWorkspaceUnrestricted(
+          auth,
+          'This OAuth client is limited to selected workspaces and cannot export the full account',
+        )
         if (method === 'POST') await bodyOf(request)
         return json(await exportAccountDataForUser(auth.userId))
       }
@@ -1614,10 +1688,14 @@ async function handle(request: Request, method: string, splat: string): Promise<
       const url = new URL(request.url)
       const limitParam = Number(url.searchParams.get('limit'))
       return json(
-        await apiListObjects(auth.userId, {
-          limit: Number.isFinite(limitParam) && limitParam > 0 ? limitParam : undefined,
-          workspaceId: url.searchParams.get('workspaceId'),
-        }),
+        await apiListObjects(
+          auth.userId,
+          {
+            limit: Number.isFinite(limitParam) && limitParam > 0 ? limitParam : undefined,
+            workspaceId: url.searchParams.get('workspaceId'),
+          },
+          auth,
+        ),
       )
     }
 
@@ -1638,7 +1716,7 @@ async function handle(request: Request, method: string, splat: string): Promise<
               body.sourceWorkspaceId === undefined ? undefined : (body.sourceWorkspaceId as string | null),
             vault: body.vault as Parameters<typeof moveObjectForUser>[1]['vault'],
             totp: body.totp as Parameters<typeof moveObjectForUser>[1]['totp'],
-          }),
+          }, auth),
         )
       } catch (error) {
         throw new ApiError(400, error instanceof Error ? error.message : 'Could not move item')
@@ -1691,6 +1769,7 @@ async function handle(request: Request, method: string, splat: string): Promise<
         if (!targetId) throw new ApiError(400, 'targetId is required')
         const target = resolveTarget(targetType)
         requireScope(auth, target.scopeResource, 'read')
+        await assertActorResourceAccess(auth, target.objectType, targetId, 'read')
         return json(
           target.isNote
             ? await listNoteCommentsForUser(auth.userId, targetId)
@@ -1705,6 +1784,7 @@ async function handle(request: Request, method: string, splat: string): Promise<
         if (!targetId) throw new ApiError(400, 'targetId is required')
         const target = resolveTarget(targetType)
         requireScope(auth, target.scopeResource, 'write')
+        await assertActorResourceAccess(auth, target.objectType, targetId, 'write')
         const profile = await apiProfile(auth.userId, auth)
         const commentActor = { id: auth.userId, name: profile.name || 'Someone' }
         try {
@@ -2170,6 +2250,7 @@ async function handle(request: Request, method: string, splat: string): Promise<
             await apiListCollaboratorTokens(auth.userId, {
               resourceType: url.searchParams.get('resourceType'),
               resourceId: url.searchParams.get('resourceId'),
+              actor: auth,
             }),
           )
         }
@@ -2178,6 +2259,7 @@ async function handle(request: Request, method: string, splat: string): Promise<
           return json(
             await apiCreateCollaboratorToken(auth.userId, await bodyOf(request), {
               source: 'api',
+              actor: auth,
             }),
             201,
           )
@@ -2185,7 +2267,7 @@ async function handle(request: Request, method: string, splat: string): Promise<
       } else {
         if (method === 'GET') {
           requireScope(auth, 'collaborators', 'read')
-          return json(await apiGetCollaboratorToken(auth.userId, tokenId))
+          return json(await apiGetCollaboratorToken(auth.userId, tokenId, { actor: auth }))
         }
         if (method === 'PATCH' || method === 'POST') {
           requireScope(auth, 'collaborators', 'write')
@@ -2194,7 +2276,7 @@ async function handle(request: Request, method: string, splat: string): Promise<
               auth.userId,
               tokenId,
               await bodyOf(request),
-              { source: 'api' },
+              { source: 'api', actor: auth },
             ),
           )
         }
@@ -2212,48 +2294,48 @@ async function handle(request: Request, method: string, splat: string): Promise<
       if (method === 'GET') {
         requireScope(auth, 'collaborators', 'read')
         if (resourceType && resourceId) {
-          return json(await apiListResourceCollaborators(auth.userId, resourceType, resourceId))
+          return json(await apiListResourceCollaborators(auth.userId, resourceType, resourceId, auth))
         }
-        return json(await apiListSharedWithMe(auth.userId))
+        return json(await apiListSharedWithMe(auth.userId, auth))
       }
       if (method === 'POST') {
         requireScope(auth, 'collaborators', 'write')
-        return json(await apiInviteCollaborator(auth.userId, await bodyOf(request)), 201)
+        return json(await apiInviteCollaborator(auth.userId, await bodyOf(request), auth), 201)
       }
       if (method === 'PATCH') {
         requireScope(auth, 'collaborators', 'write')
-        return json(await apiRespondCollaborator(auth.userId, await bodyOf(request)))
+        return json(await apiRespondCollaborator(auth.userId, await bodyOf(request), auth))
       }
       requireScope(auth, 'collaborators', 'write')
-      return json(await apiRemoveCollaborator(auth.userId, await bodyOf(request)))
+      return json(await apiRemoveCollaborator(auth.userId, await bodyOf(request), auth))
     }
 
     if (resource === 'workspaces' || resource === 'projects') {
       if (method === 'GET' && !id) {
         requireScope(auth, 'workspaces', 'read')
-        return json(await apiListWorkspaces(auth.userId))
+        return json(await apiListWorkspaces(auth.userId, auth))
       }
       if (method === 'POST' && !id) {
         requireScope(auth, 'workspaces', 'write')
-        return json(await apiCreateWorkspace(auth.userId, await bodyOf(request)), 201)
+        return json(await apiCreateWorkspace(auth.userId, await bodyOf(request), auth), 201)
       }
       if (id && (segments[2] === 'objects' || segments[2] === 'attach') && !segments[3]) {
         if (method === 'POST') {
           requireScope(auth, 'workspaces', 'write')
           requireScope(auth, 'objects', 'write')
-          return json(await apiAttachWorkspaceObject(auth.userId, id, await bodyOf(request)), 201)
+          return json(await apiAttachWorkspaceObject(auth.userId, id, await bodyOf(request), auth), 201)
         }
       }
       if (id && segments[2] === 'collaborators') {
         const targetId = segments[3]
         if (method === 'GET' && !targetId) {
           requireScope(auth, 'workspaces', 'read')
-          return json(await apiListWorkspaceCollaborators(auth.userId, id))
+          return json(await apiListWorkspaceCollaborators(auth.userId, id, auth))
         }
         if (method === 'POST' && !targetId) {
           requireScope(auth, 'workspaces', 'write')
           return json(
-            await apiAddWorkspaceCollaborator(auth.userId, id, await bodyOf(request)),
+            await apiAddWorkspaceCollaborator(auth.userId, id, await bodyOf(request), auth),
             201,
           )
         }
@@ -2265,12 +2347,13 @@ async function handle(request: Request, method: string, splat: string): Promise<
               id,
               targetId,
               await bodyOf(request),
+              auth,
             ),
           )
         }
         if (method === 'DELETE' && targetId) {
           requireScope(auth, 'workspaces', 'write')
-          return json(await apiRemoveWorkspaceCollaborator(auth.userId, id, targetId))
+          return json(await apiRemoveWorkspaceCollaborator(auth.userId, id, targetId, auth))
         }
       }
       if (id && segments[2] === 'invites') {
@@ -2317,7 +2400,7 @@ async function handle(request: Request, method: string, splat: string): Promise<
         }
         if (method === 'DELETE') {
           requireScope(auth, 'workspaces', 'write')
-          return json(await apiDeleteWorkspace(auth.userId, id))
+          return json(await apiDeleteWorkspace(auth.userId, id, auth))
         }
       }
     }
@@ -2332,16 +2415,17 @@ async function handle(request: Request, method: string, splat: string): Promise<
             limit: Number.isFinite(limitParam) && limitParam > 0 ? limitParam : undefined,
             parentKind: url.searchParams.get('parentKind'),
             parentId: url.searchParams.get('parentId'),
+            actor: auth,
           }),
         )
       }
       if (method === 'POST' && !id) {
         requireScope(auth, 'chats', 'write')
-        return json(await apiEnsureThread(auth.userId, await bodyOf(request)))
+        return json(await apiEnsureThread(auth.userId, await bodyOf(request), auth))
       }
       if (method === 'GET' && id && !segments[2]) {
         requireScope(auth, 'chats', 'read')
-        return json(await apiGetThread(auth.userId, id))
+        return json(await apiGetThread(auth.userId, id, auth))
       }
       if (id && segments[2] === 'messages' && method === 'GET') {
         requireScope(auth, 'chats', 'read')
@@ -2351,19 +2435,20 @@ async function handle(request: Request, method: string, splat: string): Promise<
             auth.userId,
             id,
             Number.isFinite(limitParam) && limitParam > 0 ? limitParam : 100,
+            auth,
           ),
         )
       }
       if (id && segments[2] === 'messages' && method === 'POST') {
         requireScope(auth, 'chats', 'write')
-        return json(await apiSendThreadMessage(auth.userId, id, await bodyOf(request)), 201)
+        return json(await apiSendThreadMessage(auth.userId, id, await bodyOf(request), auth), 201)
       }
     }
 
     if (resource === 'tags') {
       if (method === 'GET' && !id) {
         requireScope(auth, 'tags', 'read')
-        return json(await apiListTags(auth.userId))
+        return json(await apiListTags(auth.userId, auth))
       }
       if (method === 'POST' && !id) {
         requireScope(auth, 'tags', 'write')
@@ -2378,7 +2463,7 @@ async function handle(request: Request, method: string, splat: string): Promise<
     if (resource === 'search' && method === 'GET') {
       requireScope(auth, 'objects', 'read')
       const query = new URL(request.url).searchParams.get('q') ?? ''
-      return json(await apiSearch(auth.userId, query))
+      return json(await apiSearch(auth.userId, query, auth))
     }
 
     if (resource === 'feed') {
@@ -2388,11 +2473,11 @@ async function handle(request: Request, method: string, splat: string): Promise<
       }
       if (id === 'unpublish' && !segments[2] && method === 'POST') {
         requireScope(auth, 'feed', 'write')
-        return json(await apiUnpublishFromFeed(auth.userId, await bodyOf(request)))
+        return json(await apiUnpublishFromFeed(auth.userId, await bodyOf(request), auth))
       }
       if (id === 'publishable' && !segments[2] && method === 'GET') {
         requireScope(auth, 'feed', 'read')
-        return json(await listPublishableObjectsForUser(auth.userId))
+        return json(await listPublishableObjectsForUser(auth.userId, auth))
       }
       if (!id && method === 'GET') {
         requireScope(auth, 'feed', 'read')
@@ -2441,11 +2526,11 @@ async function handle(request: Request, method: string, splat: string): Promise<
       if (id && segments[2] === 'objects' && !segments[3]) {
         if (method === 'POST') {
           requireScope(auth, 'feed', 'write')
-          return json(await apiAttachFeedObject(auth.userId, id, await bodyOf(request)), 201)
+          return json(await apiAttachFeedObject(auth.userId, id, await bodyOf(request), auth), 201)
         }
         if (method === 'DELETE') {
           requireScope(auth, 'feed', 'write')
-          return json(await apiDetachFeedObject(auth.userId, id, await bodyOf(request)))
+          return json(await apiDetachFeedObject(auth.userId, id, await bodyOf(request), auth))
         }
       }
       if (id && !segments[2] && method === 'GET') {
@@ -2521,15 +2606,19 @@ async function handle(request: Request, method: string, splat: string): Promise<
         const url = new URL(request.url)
         const limitParam = Number(url.searchParams.get('limit'))
         return json(
-          await apiListIdeas(auth.userId, {
-            workspaceId: url.searchParams.get('workspaceId'),
-            limit: Number.isFinite(limitParam) && limitParam > 0 ? limitParam : undefined,
-          }),
+          await apiListIdeas(
+            auth.userId,
+            {
+              workspaceId: url.searchParams.get('workspaceId'),
+              limit: Number.isFinite(limitParam) && limitParam > 0 ? limitParam : undefined,
+            },
+            auth,
+          ),
         )
       }
       if (method === 'POST' && !id) {
         requireScope(auth, 'notes', 'write')
-        return json(await apiCreateIdea(auth.userId, await bodyOf(request)), 201)
+        return json(await apiCreateIdea(auth.userId, await bodyOf(request), 'api', auth), 201)
       }
       if (id && method === 'GET') {
         requireScope(auth, 'notes', 'read')
@@ -2551,16 +2640,20 @@ async function handle(request: Request, method: string, splat: string): Promise<
         const url = new URL(request.url)
         const limitParam = Number(url.searchParams.get('limit'))
         return json(
-          await apiListGoals(auth.userId, {
-            workspaceId: url.searchParams.get('workspaceId'),
-            status: url.searchParams.get('status') ?? undefined,
-            limit: Number.isFinite(limitParam) && limitParam > 0 ? limitParam : undefined,
-          }),
+          await apiListGoals(
+            auth.userId,
+            {
+              workspaceId: url.searchParams.get('workspaceId'),
+              status: url.searchParams.get('status') ?? undefined,
+              limit: Number.isFinite(limitParam) && limitParam > 0 ? limitParam : undefined,
+            },
+            auth,
+          ),
         )
       }
       if (method === 'POST' && !id) {
         requireScope(auth, 'goals', 'write')
-        return json(await apiCreateGoal(auth.userId, await bodyOf(request)), 201)
+        return json(await apiCreateGoal(auth.userId, await bodyOf(request), 'api', auth), 201)
       }
       if (id && method === 'GET') {
         requireScope(auth, 'goals', 'read')
@@ -2685,15 +2778,19 @@ async function handle(request: Request, method: string, splat: string): Promise<
         const url = new URL(request.url)
         const limitParam = Number(url.searchParams.get('limit'))
         return json(
-          await apiListForms(auth.userId, {
-            workspaceId: url.searchParams.get('workspaceId'),
-            limit: Number.isFinite(limitParam) && limitParam > 0 ? limitParam : undefined,
-          }),
+          await apiListForms(
+            auth.userId,
+            {
+              workspaceId: url.searchParams.get('workspaceId'),
+              limit: Number.isFinite(limitParam) && limitParam > 0 ? limitParam : undefined,
+            },
+            auth,
+          ),
         )
       }
       if (method === 'POST' && !id) {
         requireScope(auth, 'forms', 'write')
-        return json(await apiCreateForm(auth.userId, await bodyOf(request)), 201)
+        return json(await apiCreateForm(auth.userId, await bodyOf(request), 'api', auth), 201)
       }
       if (id && segments[2] === 'responses' && method === 'GET' && !segments[3]) {
         requireScope(auth, 'forms', 'read')
@@ -2701,6 +2798,7 @@ async function handle(request: Request, method: string, splat: string): Promise<
       }
       if (id && segments[2] === 'responses' && method === 'POST' && !segments[3]) {
         requireScope(auth, 'forms', 'write')
+        await assertActorResourceAccess(auth, 'form', id, 'write')
         const body = await bodyOf(request)
         try {
           return json(
@@ -2724,6 +2822,7 @@ async function handle(request: Request, method: string, splat: string): Promise<
       }
       if (id && segments[2] === 'submission' && method === 'GET' && !segments[3]) {
         requireScope(auth, 'forms', 'read')
+        await assertActorResourceAccess(auth, 'form', id, 'read')
         const url = new URL(request.url)
         const submission = await getPublicFormSubmissionForUser({
           formId: id,
@@ -2875,6 +2974,7 @@ async function handle(request: Request, method: string, splat: string): Promise<
       }
       if (sub === 'keys' && !agentId && method === 'POST') {
         if (isAgentActor) throw new ApiError(403, 'Agent tokens cannot mint provisioning keys')
+        assertActorCanMintCredentials(auth)
         if (!canProvision) throw new ApiError(403, 'This token lacks the agents:provision permission')
         const body = await bodyOf(request)
         if (body.keyCategory === 'agent_enclave_token' || body.aetEnvelope !== undefined) {
@@ -2884,11 +2984,13 @@ async function handle(request: Request, method: string, splat: string): Promise<
       }
       if (sub === 'provision' && !agentId && method === 'POST') {
         if (isAgentActor) throw new ApiError(403, 'Agent tokens cannot provision agents')
+        assertActorCanMintCredentials(auth)
         if (!canProvision) throw new ApiError(403, 'This token lacks the agents:provision permission')
         return json(await apiProvisionAgent(auth.userId, auth.scopes, await bodyOf(request)), 201)
       }
       if (sub && segments[2] === 'identity' && !leaf && method === 'POST') {
         if (isAgentActor) throw new ApiError(403, 'Agent tokens cannot provision agent identities')
+        assertActorCanMintCredentials(auth)
         if (!canProvision) throw new ApiError(403, 'This token lacks the agents:provision permission')
         return json(
           await apiInitAgentIdentity(auth.userId, auth.scopes, sub, await bodyOf(request)),
@@ -2901,19 +3003,23 @@ async function handle(request: Request, method: string, splat: string): Promise<
           const url = new URL(request.url)
           const limitParam = Number(url.searchParams.get('limit'))
           return json(
-            await apiListAgentSessions(auth.userId, {
-              scope: url.searchParams.get('scope') ?? undefined,
-              workspaceId: url.searchParams.get('workspaceId'),
-              harness: url.searchParams.get('harness'),
-              limit: Number.isFinite(limitParam) && limitParam > 0 ? limitParam : undefined,
-            }),
+            await apiListAgentSessions(
+              auth.userId,
+              {
+                scope: url.searchParams.get('scope') ?? undefined,
+                workspaceId: url.searchParams.get('workspaceId'),
+                harness: url.searchParams.get('harness'),
+                limit: Number.isFinite(limitParam) && limitParam > 0 ? limitParam : undefined,
+              },
+              auth,
+            ),
           )
         }
         if (method === 'POST') {
           requireScope(auth, 'agents', 'write')
           const body = await bodyOf(request)
           if (!body.harness && auth.harness?.name) body.harness = auth.harness.name
-          return json(await apiCreateAgentSession(auth.userId, body), 201)
+          return json(await apiCreateAgentSession(auth.userId, body, auth), 201)
         }
       }
       if (sub === 'sessions' && agentId && !leaf) {
@@ -2944,7 +3050,7 @@ async function handle(request: Request, method: string, splat: string): Promise<
         requireScope(auth, 'agents', 'write')
         const body = await bodyOf(request)
         if (!body.harness && !body.name && auth.harness?.name) body.harness = auth.harness.name
-        return json(await apiCreateHarnessSession(auth.userId, body), 201)
+        return json(await apiCreateHarnessSession(auth.userId, body, auth), 201)
       }
       if (sub === 'sessions' && agentId && leaf === 'mirror' && method === 'POST') {
         requireScope(auth, 'agents', 'write')
@@ -3160,11 +3266,14 @@ async function handle(request: Request, method: string, splat: string): Promise<
           const kind = url.searchParams.get('kind') ?? url.searchParams.get('entityKind') ?? ''
           const objectId = url.searchParams.get('id') ?? url.searchParams.get('entityId') ?? ''
           if (!kind || !objectId) throw new ApiError(400, 'kind and id are required')
+          const requestedWorkspaceId = url.searchParams.get('workspaceId')
+          if (requestedWorkspaceId) assertActorWorkspaceGrant(auth, requestedWorkspaceId)
+          await assertActorObjectAccess(auth, kind, objectId, 'read')
           return json(
             await getObjectFlowsForUser(auth.userId, {
               kind,
               id: objectId,
-              workspaceId: url.searchParams.get('workspaceId'),
+              workspaceId: requestedWorkspaceId,
             }),
           )
         }
@@ -3175,6 +3284,11 @@ async function handle(request: Request, method: string, splat: string): Promise<
           const objectId = String(body.id ?? body.entityId ?? '').trim()
           const flowId = String(body.flowId ?? '').trim()
           if (!kind || !objectId || !flowId) throw new ApiError(400, 'kind, id, and flowId are required')
+          if (typeof body.workspaceId === 'string' && body.workspaceId) {
+            assertActorWorkspaceGrant(auth, body.workspaceId)
+          }
+          await assertActorResourceAccess(auth, 'flow', flowId, 'write')
+          await assertActorObjectAccess(auth, kind, objectId, 'write')
           try {
             return json(
               await setObjectFlowEnabledForUser(auth.userId, {
@@ -3204,6 +3318,10 @@ async function handle(request: Request, method: string, splat: string): Promise<
       }
       if (id === 'installations' && !segments[2] && method === 'GET') {
         requireScope(auth, 'flows', 'read')
+        assertActorWorkspaceUnrestricted(
+          auth,
+          'This OAuth client is limited to selected workspaces and cannot list account-wide flow installations',
+        )
         const rows = await FlowInstallService.listForInstaller(auth.userId)
         return json(
           rows.map((row) => ({
@@ -3237,12 +3355,25 @@ async function handle(request: Request, method: string, splat: string): Promise<
       if (id && segments[2] === 'bindings' && !segments[3]) {
         if (method === 'GET') {
           requireScope(auth, 'flows', 'read')
+          await assertActorResourceAccess(auth, 'flow', id, 'read')
           const rows = await FlowBindingService.listForUser(auth.userId)
           return json(rows.filter((row) => row.flowId === id))
         }
         if (method === 'PATCH' || method === 'DELETE') {
           requireScope(auth, 'flows', 'write')
+          await assertActorResourceAccess(auth, 'flow', id, 'write')
           const body = await bodyOf(request)
+          if (typeof body.workspaceId === 'string' && body.workspaceId) {
+            assertActorWorkspaceGrant(auth, body.workspaceId)
+          }
+          if (body.entityKind && body.entityId) {
+            await assertActorObjectAccess(
+              auth,
+              String(body.entityKind),
+              String(body.entityId),
+              'write',
+            )
+          }
           let scopeType: FlowBindingScopeType = 'user'
           let scopeKey = 'user'
           if (body.entityKind && body.entityId) {
@@ -3285,15 +3416,26 @@ async function handle(request: Request, method: string, splat: string): Promise<
         requireScope(auth, 'flows', 'read')
         const limitParam = Number(new URL(request.url).searchParams.get('limit'))
         return json(
-          await apiListFlowRuns(auth.userId, {
-            flowId: id,
-            limit: Number.isFinite(limitParam) && limitParam > 0 ? limitParam : undefined,
-          }),
+          await apiListFlowRuns(
+            auth.userId,
+            {
+              flowId: id,
+              limit: Number.isFinite(limitParam) && limitParam > 0 ? limitParam : undefined,
+            },
+            auth,
+          ),
         )
       }
       if (id && segments[2] === 'run' && !segments[3] && method === 'POST') {
         requireScope(auth, 'flows', 'write')
         const body = await bodyOf(request)
+        await assertActorResourceAccess(auth, 'flow', id, 'write')
+        if (typeof body.workspaceId === 'string' && body.workspaceId) {
+          assertActorWorkspaceGrant(auth, body.workspaceId)
+        }
+        if (body.kind && body.id) {
+          await assertActorObjectAccess(auth, String(body.kind), String(body.id), 'write')
+        }
         const result = await runServerFlow({
           userId: auth.userId,
           surface: 'api',
@@ -3312,24 +3454,30 @@ async function handle(request: Request, method: string, splat: string): Promise<
         requireScope(auth, 'flows', 'read')
         const limitParam = Number(new URL(request.url).searchParams.get('limit'))
         return json(
-          await apiListFlows(auth.userId, {
-            limit: Number.isFinite(limitParam) && limitParam > 0 ? limitParam : undefined,
-          }),
+          await apiListFlows(
+            auth.userId,
+            {
+              limit: Number.isFinite(limitParam) && limitParam > 0 ? limitParam : undefined,
+            },
+            auth,
+          ),
         )
       }
       if (!id && method === 'POST') {
         requireScope(auth, 'flows', 'write')
-        return json(await apiCreateFlow(auth.userId, await bodyOf(request)), 201)
+        return json(await apiCreateFlow(auth.userId, await bodyOf(request), auth), 201)
       }
       if (id && segments[2] === 'activation' && !segments[3]) {
         if (method === 'GET') {
           requireScope(auth, 'flows', 'read')
+          await assertActorResourceAccess(auth, 'flow', id, 'read')
           const activation = await getFlowActivationForUser(auth.userId, id)
           if (!activation) throw new ApiError(404, 'Flow not found')
           return json(activation)
         }
         if (method === 'PATCH' || method === 'POST') {
           requireScope(auth, 'flows', 'write')
+          await assertActorResourceAccess(auth, 'flow', id, 'write')
           const body = await bodyOf(request)
           try {
             const activation = await updateFlowActivationForUser(auth.userId, {
@@ -3352,6 +3500,7 @@ async function handle(request: Request, method: string, splat: string): Promise<
       }
       if (id && segments[2] === 'share' && !segments[3] && (method === 'POST' || method === 'PATCH')) {
         requireScope(auth, 'flows', 'write')
+        await assertActorResourceAccess(auth, 'flow', id, 'write')
         const body = await bodyOf(request)
         const isPublic =
           body.isPublic !== undefined ? Boolean(body.isPublic) : Boolean(body.isGuest)
@@ -3365,7 +3514,7 @@ async function handle(request: Request, method: string, splat: string): Promise<
       }
       if (id && segments[2] === 'publish' && method === 'POST') {
         requireScope(auth, 'flows', 'write')
-        return json(await apiPublishFlow(auth.userId, id, await bodyOf(request)))
+        return json(await apiPublishFlow(auth.userId, id, await bodyOf(request), auth))
       }
       if (id && method === 'GET') {
         requireScope(auth, 'flows', 'read')
@@ -3382,6 +3531,10 @@ async function handle(request: Request, method: string, splat: string): Promise<
     }
 
     if (resource === 'scheduler' && id === 'jobs') {
+      assertActorWorkspaceUnrestricted(
+        auth,
+        'This OAuth client is limited to selected workspaces and cannot use account-wide scheduler jobs',
+      )
       const jobId = segments[2]
       const redactJob = (job: Awaited<ReturnType<typeof listScheduledJobs>>[number]) => {
         if (job.toolId === 'agent.run' && !auth.scopes.includes('agents:write')) {
@@ -3458,15 +3611,19 @@ async function handle(request: Request, method: string, splat: string): Promise<
         const url = new URL(request.url)
         const limitParam = Number(url.searchParams.get('limit'))
         return json(
-          await apiListEvents(auth.userId, {
-            workspaceId: url.searchParams.get('workspaceId'),
-            limit: Number.isFinite(limitParam) && limitParam > 0 ? limitParam : undefined,
-          }),
+          await apiListEvents(
+            auth.userId,
+            {
+              workspaceId: url.searchParams.get('workspaceId'),
+              limit: Number.isFinite(limitParam) && limitParam > 0 ? limitParam : undefined,
+            },
+            auth,
+          ),
         )
       }
       if (method === 'POST' && !id) {
         requireScope(auth, 'events', 'write')
-        return json(await apiCreateEvent(auth.userId, await bodyOf(request)), 201)
+        return json(await apiCreateEvent(auth.userId, await bodyOf(request), 'api', auth), 201)
       }
       if (id && method === 'GET') {
         requireScope(auth, 'events', 'read')
@@ -3630,6 +3787,7 @@ async function handle(request: Request, method: string, splat: string): Promise<
           await listTrashForUser(
             auth.userId,
             Number.isFinite(limitParam) && limitParam > 0 ? limitParam : undefined,
+            auth,
           ),
         )
       }
@@ -3641,8 +3799,8 @@ async function handle(request: Request, method: string, splat: string): Promise<
         if (!itemId) throw new ApiError(400, 'Missing item id')
         return json(
           id === 'restore'
-            ? await restoreTrashItemForUser(auth.userId, body.kind, itemId)
-            : await purgeTrashItemForUser(auth.userId, body.kind, itemId),
+            ? await restoreTrashItemForUser(auth.userId, body.kind, itemId, undefined, auth)
+            : await purgeTrashItemForUser(auth.userId, body.kind, itemId, auth),
         )
       }
     }
@@ -3654,6 +3812,7 @@ async function handle(request: Request, method: string, splat: string): Promise<
       }
       if (method === 'POST' && !id) {
         requireScope(auth, 'pats', 'write')
+        assertActorCanMintCredentials(auth)
         try {
           const body = await bodyOf(request)
           if (body.keyCategory === 'agent_enclave_token' || body.aetEnvelope !== undefined) {

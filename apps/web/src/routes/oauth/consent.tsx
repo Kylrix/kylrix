@@ -7,6 +7,7 @@ import { SignInButton } from '../../components/auth/SignInButton'
 import { AuthorizeGate } from '../../components/auth/AuthorizeGate'
 import { authClient } from '../../lib/auth-client'
 import { getAuthorizeGateStatus } from '../../server/authorize-gate'
+import { listWorkspaces } from '../../server/workspaces'
 
 type ConsentSearch = {
   client_id?: string
@@ -91,6 +92,19 @@ function scopeLabel(scope: string): string {
 
 type ConsentRequest = { clientId: string; scopes: string[] }
 
+type ConsentWorkspacePayload = {
+  scope?: string
+  workspaceAccess: 'all' | string[]
+  createWorkspaces: boolean
+}
+
+type ConsentWorkspaceOption = {
+  id: string
+  name: string
+  isPersonal: boolean
+  role: string
+}
+
 function ConsentPage() {
   const search = Route.useSearch()
   const { data: session, isPending: sessionPending } = authClient.useSession()
@@ -110,12 +124,47 @@ function ConsentPage() {
   const [app, setApp] = useState<{ name: string; tagline: string; logoUri: string } | null>(null)
   const [gateOpen, setGateOpen] = useState(false)
   const [pendingAction, setPendingAction] = useState<'continue' | 'consent' | null>(null)
-  const [pendingConsentScope, setPendingConsentScope] = useState<string | undefined>(undefined)
+  const [pendingConsent, setPendingConsent] = useState<ConsentWorkspacePayload | null>(null)
+  const [workspaces, setWorkspaces] = useState<ConsentWorkspaceOption[]>([])
+  const [workspacesLoading, setWorkspacesLoading] = useState(false)
+  const [workspaceMode, setWorkspaceMode] = useState<'all' | 'selected'>('all')
+  const [selectedWorkspaceIds, setSelectedWorkspaceIds] = useState<string[]>([])
+  const [createWorkspaces, setCreateWorkspaces] = useState(true)
 
   useEffect(() => {
     if (sessionPending) return
     setSelected(scopes)
   }, [scopes, sessionPending])
+
+  useEffect(() => {
+    if (sessionPending || !session?.user.id) {
+      setWorkspaces([])
+      setWorkspacesLoading(false)
+      return
+    }
+    let active = true
+    setWorkspacesLoading(true)
+    void listWorkspaces()
+      .then((rows) => {
+        if (!active) return
+        setWorkspaces(
+          rows.map((row) => ({
+            id: row.id,
+            name: row.name,
+            isPersonal: row.isPersonal,
+            role: row.role,
+          })),
+        )
+        setWorkspacesLoading(false)
+      })
+      .catch(() => {
+        if (!active) return
+        setWorkspacesLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [sessionPending, session?.user.id])
 
   useEffect(() => {
     if (sessionPending || !session?.user.id) return
@@ -186,7 +235,15 @@ function ConsentPage() {
     )
   }
 
-  const submitConsent = async (accept: boolean, scope?: string) => {
+  const toggleWorkspace = (workspaceId: string) => {
+    setSelectedWorkspaceIds((prev) =>
+      prev.includes(workspaceId)
+        ? prev.filter((item) => item !== workspaceId)
+        : [...prev, workspaceId],
+    )
+  }
+
+  const submitConsent = async (accept: boolean, selection?: ConsentWorkspacePayload) => {
     setActing(true)
     setError(null)
     try {
@@ -195,7 +252,13 @@ function ConsentPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           accept,
-          ...(scope ? { scope } : {}),
+          ...(selection?.scope ? { scope: selection.scope } : {}),
+          ...(accept && selection
+            ? {
+                workspace_access: selection.workspaceAccess,
+                create_workspaces: selection.createWorkspaces,
+              }
+            : {}),
           oauth_query: window.location.search,
         }),
       })
@@ -217,7 +280,7 @@ function ConsentPage() {
       const failure = caught as Error & { code?: string }
       if (failure.code === 'authorize_gate_required' && accept) {
         setPendingAction('consent')
-        setPendingConsentScope(scope)
+        setPendingConsent(selection ?? null)
         setGateOpen(true)
         setActing(false)
         return
@@ -258,9 +321,18 @@ function ConsentPage() {
   }
 
   const approve = async () => {
+    if (workspaceMode === 'selected' && selectedWorkspaceIds.length === 0) {
+      setError('Select at least one workspace, or choose all workspaces.')
+      return
+    }
     const locked = scopes.filter((scope) => LOCKED_SCOPES.has(scope))
     const optional = selected.filter((scope) => !LOCKED_SCOPES.has(scope))
     const fullScope = Array.from(new Set([...locked, ...optional])).join(' ')
+    const selection: ConsentWorkspacePayload = {
+      scope: fullScope,
+      workspaceAccess: workspaceMode === 'all' ? 'all' : selectedWorkspaceIds,
+      createWorkspaces,
+    }
     setActing(true)
     setError(null)
     try {
@@ -273,7 +345,7 @@ function ConsentPage() {
       if (!gate.fresh) {
         setActing(false)
         setPendingAction('consent')
-        setPendingConsentScope(fullScope)
+        setPendingConsent(selection)
         setGateOpen(true)
         return
       }
@@ -281,17 +353,17 @@ function ConsentPage() {
       // Let the consent endpoint enforce freshness if this check fails.
     }
     setActing(false)
-    await submitConsent(true, fullScope)
+    await submitConsent(true, selection)
   }
 
   const handleGateVerified = () => {
     const action = pendingAction
-    const scope = pendingConsentScope
+    const selection = pendingConsent
     setGateOpen(false)
     setPendingAction(null)
-    setPendingConsentScope(undefined)
+    setPendingConsent(null)
     if (action === 'consent') {
-      void submitConsent(true, scope)
+      void submitConsent(true, selection ?? undefined)
       return
     }
     void continueOAuth()
@@ -300,7 +372,7 @@ function ConsentPage() {
   const cancelGate = () => {
     setGateOpen(false)
     setPendingAction(null)
-    setPendingConsentScope(undefined)
+    setPendingConsent(null)
   }
 
   const appName = app?.name.trim() || 'this app'
@@ -435,6 +507,134 @@ function ConsentPage() {
               )}
             </div>
 
+            <div className="mt-5 space-y-2">
+              <div className="flex items-center justify-between">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-white">
+                  Workspace access
+                </p>
+                <span className="text-[10px] text-white">Required</span>
+              </div>
+              <label
+                className={`flex cursor-pointer items-start gap-3 rounded-xl border px-3.5 py-2.5 ${
+                  workspaceMode === 'all'
+                    ? 'border-[var(--ob-primary)]/40 bg-[var(--ob-primary)]/10'
+                    : 'border-[var(--ob-border)] bg-[var(--ob-canvas)]'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="workspace-access"
+                  className="mt-1 accent-[var(--ob-primary)]"
+                  checked={workspaceMode === 'all'}
+                  disabled={acting}
+                  onChange={() => setWorkspaceMode('all')}
+                />
+                <span className="min-w-0">
+                  <span className="block text-sm font-medium text-[var(--ob-text-strong)]">
+                    All workspaces
+                  </span>
+                  <span className="block text-xs leading-5 text-white">
+                    Access every workspace you own or join now and any you create later.
+                  </span>
+                </span>
+              </label>
+              <label
+                className={`flex cursor-pointer items-start gap-3 rounded-xl border px-3.5 py-2.5 ${
+                  workspaceMode === 'selected'
+                    ? 'border-[var(--ob-primary)]/40 bg-[var(--ob-primary)]/10'
+                    : 'border-[var(--ob-border)] bg-[var(--ob-canvas)]'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="workspace-access"
+                  className="mt-1 accent-[var(--ob-primary)]"
+                  checked={workspaceMode === 'selected'}
+                  disabled={acting}
+                  onChange={() => setWorkspaceMode('selected')}
+                />
+                <span className="min-w-0">
+                  <span className="block text-sm font-medium text-[var(--ob-text-strong)]">
+                    Selected workspaces
+                  </span>
+                  <span className="block text-xs leading-5 text-white">
+                    Limit this app to only the workspaces you choose.
+                  </span>
+                </span>
+              </label>
+              {workspaceMode === 'selected' && (
+                <div className="rounded-xl border border-[var(--ob-border)] bg-[var(--ob-canvas)] p-2">
+                  {workspacesLoading ? (
+                    <div className="flex items-center gap-2 px-2 py-2 text-xs text-white">
+                      <Loader2 size={14} className="animate-spin" />
+                      Loading workspaces…
+                    </div>
+                  ) : workspaces.length === 0 ? (
+                    <p className="px-2 py-2 text-xs text-white">
+                      No workspaces are available to select.
+                    </p>
+                  ) : (
+                    <ul className="space-y-1">
+                      {workspaces.map((workspace) => {
+                        const on = selectedWorkspaceIds.includes(workspace.id)
+                        return (
+                          <li key={workspace.id}>
+                            <label className="flex cursor-pointer items-start gap-2.5 rounded-lg px-2 py-2 hover:bg-[var(--ob-surface)]">
+                              <input
+                                type="checkbox"
+                                className="mt-0.5 accent-[var(--ob-primary)]"
+                                checked={on}
+                                disabled={acting}
+                                onChange={() => toggleWorkspace(workspace.id)}
+                              />
+                              <span className="min-w-0">
+                                <span className="block truncate text-sm font-medium text-[var(--ob-text-strong)]">
+                                  {workspace.name}
+                                  {workspace.isPersonal ? ' (Personal)' : ''}
+                                </span>
+                                <span className="block text-[11px] text-white">
+                                  {workspace.role}
+                                </span>
+                              </span>
+                            </label>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  )}
+                  {selectedWorkspaceIds.length === 0 && workspaces.length > 0 ? (
+                    <p className="px-2 pb-1 pt-2 text-[11px] text-white">
+                      Select at least one workspace to allow this app.
+                    </p>
+                  ) : null}
+                </div>
+              )}
+              <label
+                className={`flex cursor-pointer items-start gap-3 rounded-xl border px-3.5 py-2.5 ${
+                  createWorkspaces
+                    ? 'border-[var(--ob-primary)]/40 bg-[var(--ob-primary)]/10'
+                    : 'border-[var(--ob-border)] bg-[var(--ob-canvas)]'
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  className="mt-1 accent-[var(--ob-primary)]"
+                  checked={createWorkspaces}
+                  disabled={acting}
+                  onChange={(event) => setCreateWorkspaces(event.target.checked)}
+                />
+                <span className="min-w-0">
+                  <span className="block text-sm font-medium text-[var(--ob-text-strong)]">
+                    Create workspaces
+                  </span>
+                  <span className="block text-xs leading-5 text-white">
+                    Allow this app to create new workspaces in your account. New workspaces it creates
+                    stay accessible to it when you choose selected workspaces.
+                  </span>
+                </span>
+              </label>
+            </div>
+
             <div className="mt-5 grid grid-cols-2 gap-2.5">
               <button
                 type="button"
@@ -447,7 +647,12 @@ function ConsentPage() {
               </button>
               <button
                 type="button"
-                disabled={acting || gateOpen || selected.length === 0}
+                disabled={
+                  acting ||
+                  gateOpen ||
+                  selected.length === 0 ||
+                  (workspaceMode === 'selected' && selectedWorkspaceIds.length === 0)
+                }
                 onClick={() => void approve()}
                 className="inline-flex min-w-0 items-center justify-center gap-2 rounded-xl bg-[var(--ob-primary)] py-2.5 text-sm font-semibold text-[var(--ob-on-primary)] transition-colors hover:bg-[var(--ob-primary-dark)] disabled:opacity-40"
               >

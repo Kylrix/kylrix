@@ -106,6 +106,10 @@ curl -X POST https://kylrix.tech/api/v1/auth/keys/password \
 
 `/auth/keys/password` configures the keychain master passphrase (not a login password); managed unlock stays enabled unless `disableManaged` is true. `GET /me` returns `accountId`, `emailVerified`, `username`, `limits`, and keychain mode.
 
+## OAuth workspace authorization
+
+Human OAuth consent requires a workspace grant. `workspace_access` defaults to `all` (current and future workspaces) and can instead be an array of selected workspace IDs; `create_workspaces` defaults to `true` so the client can create workspaces, and workspaces it creates are added to its own allowed set. Restricted OAuth tokens get `403 workspace_not_allowed` outside their grant and cannot use account-wide operations such as full exports, notifications, scheduler jobs, or unscoped flow listings.
+
 ## Scopes
 
 | Scope | Description |
@@ -159,6 +163,12 @@ curl -X POST https://kylrix.tech/api/v1/auth/keys/password \
   - Responses include per-link `uses` with tracked viewers/joins (signed-in names or `Anonymous`).
 - **Nested projects:** `GET|POST /workspaces/:workspaceId/projects` · `GET|PATCH|DELETE /workspaces/:workspaceId/projects/:projectId`
 - Discussions: `GET /threads?parent_kind=workspace&parent_id=:id` · `POST /threads`
+
+### Secret generation
+- `POST /generate/secret` (aliases `POST /generate`, `POST /secrets/generate`, and the same paths with `GET` query parameters) — public and IP-throttled; no authentication required. Generates a cryptographically secure random secret and returns `{ secret, length }`.
+- Options: `length` (default `24`, max `512`), `charset` (`full`, `alphanumeric`, `letters`, `lowercase`, `uppercase`, `digits`, `hex`, `base64url`, `custom`), `alphabet`, per-class toggles (`uppercase`, `lowercase`, `digits`, `symbols`), `excludeAmbiguous` (removes `0 O o 1 l I |`), and `prefix`/`suffix` (count toward length).
+- Vault item create/update can generate values automatically: pass `generatePassword: true` (or options) or `password: { "generate": true }`, and `generateFields: { "<field>": { ...options } }` for arbitrary custom fields. Individual custom fields can also use `{ "generate": true, ...options }`. Generated values are encrypted in the vault and are not logged or returned as plaintext.
+- MCP equivalents: `generate_secret` (public), plus `generatePassword` / `generateFields` / per-field `generate` on `create_vault_item` and `update_vault_item`.
 
 ### Flows
 - `GET /flows?limit=` · `POST /flows` · `GET|PATCH|DELETE /flows/:id`

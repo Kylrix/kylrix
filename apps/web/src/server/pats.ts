@@ -97,6 +97,13 @@ export type CreateTokenInput = {
   firstPartyClient?: unknown
 }
 
+export type OAuthWorkspaceGrant = {
+  mode: 'all' | 'selected'
+  workspaceIds: string[]
+  createdWorkspaceIds: string[]
+  canCreateWorkspaces: boolean
+}
+
 export type BearerAuth = {
   userId: string
   scopes: PatScope[]
@@ -105,6 +112,8 @@ export type BearerAuth = {
   agentId?: string | null
   workspaceId?: string | null
   kind?: 'pat' | 'oauth' | null
+  oauthClientId?: string | null
+  workspaceGrant?: OAuthWorkspaceGrant | null
   grant?: TokenGrantView | null
   harness?: HarnessRequestIdentity | null
 }

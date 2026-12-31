@@ -8,6 +8,7 @@ import { enforceApiRateLimit } from './rate-limits'
 import { scheduleBackgroundTask } from './realtime'
 import { harnessIdentityFromHeaders } from '../lib/harnesses'
 import { scheduleHarnessTouch } from './harnesses.server'
+import { loadOAuthWorkspaceGrant } from './oauth-workspace-grants.server'
 
 function isMcpRequest(request: Request): boolean {
   let pathname = ''
@@ -55,11 +56,14 @@ export async function authenticateBearerRequest(request: Request): Promise<Beare
   ) {
     for (const scope of MCP_COMPATIBILITY_PAT_SCOPES) scopes.add(scope)
   }
+  const workspaceGrant = await loadOAuthWorkspaceGrant(oauth.userId, oauth.clientId)
   const auth: BearerAuth = {
     userId: oauth.userId,
     scopes: [...scopes],
     tokenId: `oauth:${oauth.clientId}`,
     kind: 'oauth',
+    oauthClientId: oauth.clientId,
+    workspaceGrant,
   }
   const harness = harnessIdentityFromHeaders(auth.userId, request.headers)
   if (harness) {

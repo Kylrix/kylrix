@@ -36,6 +36,8 @@ import {
   workspaces,
 } from './db/schema'
 import { ensureUsernameForUser, ensureUsernameSchema } from './usernames'
+import { generateSecret } from './secret-generator.server'
+import type { SecretGenerateSpec } from './secret-generator.server'
 import { decryptAtRestValue } from './at-rest'
 import { actorLimitsForUser } from './actor-auth'
 import { buildPaymentIntentsFromRows } from './billing/payment-state'
@@ -177,6 +179,14 @@ import {
   workspaceRecipientIds,
 } from './workspaces.server'
 import { ensureGoalEncryptionSchema, ensureWorkspaceInviteSchema } from './db/migrate-workspaces'
+import {
+  oauthActorAllowsWorkspace,
+  oauthActorAllowedWorkspaceIds,
+  oauthActorCanCreateWorkspaces,
+  oauthActorWorkspaceRestricted,
+  oauthGrantAllowsResource,
+  recordOAuthCreatedWorkspace,
+} from './oauth-workspace-grants.server'
 import { ensureFormResponseMetaSchema } from './db/migrate-form-response-meta'
 import { notifyWorkspaceCollaborator } from './notifications-send'
 import {
@@ -405,7 +415,7 @@ function scopeOk(scopes: readonly string[], resource: string, field: ScopeField)
 
 export { scopeOk }
 
-type ObjectAccessKind =
+export type ObjectAccessKind =
   | 'note'
   | 'goal'
   | 'event'
@@ -420,7 +430,7 @@ async function ensureObjectRead(
   actor: BearerAuth,
   resourceType: ObjectAccessKind,
   resourceId: string,
-  resource: {
+  _resource: {
     type: string
     ownerId: string
     title: string
@@ -429,8 +439,11 @@ async function ensureObjectRead(
   },
   notFound: string,
 ): Promise<AccessDecision> {
-  const decision = await resolveResourceAccess(actor, resourceType, resourceId, resource)
+  const decision = await resolveResourceAccess(actor, resourceType, resourceId)
   if (decision.canRead) return decision
+  if (decision.workspaceRestricted) {
+    throw new ApiError(403, 'This OAuth client is not allowed to access that workspace', 'workspace_not_allowed')
+  }
   if (decision.bound) {
     throw new ApiError(403, 'This scoped key can only access its assigned objects')
   }
@@ -441,7 +454,7 @@ async function ensureObjectWrite(
   actor: BearerAuth,
   resourceType: ObjectAccessKind,
   resourceId: string,
-  resource: {
+  _resource: {
     type: string
     ownerId: string
     title: string
@@ -450,8 +463,11 @@ async function ensureObjectWrite(
   },
   forbidden: string,
 ): Promise<AccessDecision> {
-  const decision = await resolveResourceAccess(actor, resourceType, resourceId, resource)
+  const decision = await resolveResourceAccess(actor, resourceType, resourceId)
   if (decision.canWrite) return decision
+  if (decision.workspaceRestricted) {
+    throw new ApiError(403, 'This OAuth client is not allowed to access that workspace', 'workspace_not_allowed')
+  }
   if (decision.bound) {
     throw new ApiError(
       403,
@@ -461,6 +477,52 @@ async function ensureObjectWrite(
     )
   }
   throw new ApiError(403, forbidden)
+}
+
+export async function assertActorResourceAccess(
+  actor: BearerAuth,
+  resourceType: ObjectAccessKind,
+  resourceId: string,
+  need: 'read' | 'write' | 'manage' = 'read',
+  notFound = 'Object not found',
+): Promise<AccessDecision> {
+  const decision = await resolveResourceAccess(actor, resourceType, resourceId)
+  const allowed =
+    need === 'read'
+      ? decision.canRead
+      : need === 'write'
+        ? decision.canWrite
+        : decision.canManage
+  if (allowed) return decision
+  if (decision.workspaceRestricted) {
+    throw new ApiError(403, 'This OAuth client is not allowed to access that workspace', 'workspace_not_allowed')
+  }
+  if (decision.bound) {
+    throw new ApiError(
+      403,
+      need === 'read'
+        ? 'This scoped key can only access its assigned objects'
+        : 'This scoped key does not have permission for this object',
+    )
+  }
+  if (need === 'write') throw new ApiError(403, 'You do not have write access to this object')
+  throw new ApiError(404, notFound)
+}
+
+export function assertActorWorkspaceUnrestricted(
+  actor: BearerAuth | null | undefined,
+  message: string,
+): void {
+  if (oauthActorWorkspaceRestricted(actor)) {
+    throw new ApiError(403, message, 'workspace_not_allowed')
+  }
+}
+
+export function assertActorCanMintCredentials(actor: BearerAuth | null | undefined): void {
+  assertActorWorkspaceUnrestricted(
+    actor,
+    'This OAuth client is limited to selected workspaces and cannot create credentials',
+  )
 }
 
 export function apiGetAgentGuide(opts: {
@@ -758,9 +820,15 @@ export async function apiSubmitFeedback(
 export async function apiListObjects(
   userId: string,
   opts: { limit?: number; workspaceId?: string | null } = {},
+  actor?: BearerAuth | null,
 ) {
+  const restricted = oauthActorAllowedWorkspaceIds(actor)
+  const targetWorkspaceId = opts.workspaceId?.trim() || null
+  if (targetWorkspaceId) assertActorWorkspaceAllowed(actor, targetWorkspaceId)
+  if (restricted && restricted.size === 0) return []
   const filters = [eq(workspaceObjects.userId, userId)]
-  if (opts.workspaceId) filters.push(eq(workspaceObjects.workspaceId, opts.workspaceId))
+  if (targetWorkspaceId) filters.push(eq(workspaceObjects.workspaceId, targetWorkspaceId))
+  else if (restricted) filters.push(inArray(workspaceObjects.workspaceId, [...restricted]))
   const rows = await db
     .select()
     .from(workspaceObjects)
@@ -1068,15 +1136,31 @@ async function collaboratorTitles(rows: (typeof collaborators.$inferSelect)[]) {
   return titles
 }
 
-export async function apiListSharedWithMe(userId: string) {
+export async function apiListSharedWithMe(userId: string, actor?: BearerAuth | null) {
   const rows = await db
     .select()
     .from(collaborators)
     .where(eq(collaborators.userId, userId))
     .orderBy(desc(collaborators.invitedAt))
     .limit(LIST_LIMIT)
-  const titles = await collaboratorTitles(rows)
-  const shared = rows.map((row) => ({
+  let visibleRows = rows
+  if (oauthActorWorkspaceRestricted(actor)) {
+    visibleRows = []
+    for (const row of rows) {
+      const resource = await loadCollabResource(
+        canonicalCollaboratorType(row.resourceType),
+        row.resourceId,
+      )
+      if (
+        resource &&
+        oauthGrantAllowsResource(actor?.workspaceGrant, resource, row.resourceId)
+      ) {
+        visibleRows.push(row)
+      }
+    }
+  }
+  const titles = await collaboratorTitles(visibleRows)
+  const shared = visibleRows.map((row) => ({
     id: row.id,
     resourceId: row.resourceId,
     resourceType: canonicalCollaboratorType(row.resourceType),
@@ -1096,9 +1180,20 @@ export async function apiListResourceCollaborators(
   userId: string,
   resourceType: string,
   resourceId: string,
+  actor?: BearerAuth | null,
 ) {
   const resource = await loadCollabResource(resourceType, resourceId)
   if (!resource) throw new ApiError(404, 'Resource not found')
+  if (
+    oauthActorWorkspaceRestricted(actor) &&
+    !oauthGrantAllowsResource(actor?.workspaceGrant, resource, resourceId)
+  ) {
+    throw new ApiError(
+      403,
+      'This OAuth client is not allowed to access that workspace resource',
+      'workspace_not_allowed',
+    )
+  }
   const access = await collaboratorAccess(userId, resource, resourceId)
   if (!access.isMember) throw new ApiError(403, 'You do not have access to this resource')
 
@@ -1141,7 +1236,11 @@ export async function apiListResourceCollaborators(
   return { collaborators: collaboratorsOut, items: collaboratorsOut, canManage: access.canManage }
 }
 
-export async function apiInviteCollaborator(userId: string, body: Record<string, unknown>) {
+export async function apiInviteCollaborator(
+  userId: string,
+  body: Record<string, unknown>,
+  actor?: BearerAuth | null,
+) {
   const resourceType = canonicalCollaboratorType(String(body.resourceType ?? ''))
   const resourceId = str(body.resourceId, 200).trim()
   const targetUserId = str(body.targetUserId, 100).trim()
@@ -1152,6 +1251,16 @@ export async function apiInviteCollaborator(userId: string, body: Record<string,
 
   const resource = await loadCollabResource(resourceType, resourceId)
   if (!resource) throw new ApiError(404, 'Resource not found')
+  if (
+    oauthActorWorkspaceRestricted(actor) &&
+    !oauthGrantAllowsResource(actor?.workspaceGrant, resource, resourceId)
+  ) {
+    throw new ApiError(
+      403,
+      'This OAuth client is not allowed to access that workspace resource',
+      'workspace_not_allowed',
+    )
+  }
   const access = await collaboratorAccess(userId, resource, resourceId)
   if (!access.canManage) {
     throw new ApiError(403, 'Only the owner or an admin collaborator can invite')
@@ -1209,10 +1318,27 @@ export async function apiInviteCollaborator(userId: string, body: Record<string,
   return { id, resourceType, resourceId, targetUserId, permission, status: 'pending', invitedAt: now }
 }
 
-export async function apiRespondCollaborator(userId: string, body: Record<string, unknown>) {
+export async function apiRespondCollaborator(
+  userId: string,
+  body: Record<string, unknown>,
+  actor?: BearerAuth | null,
+) {
   const resourceType = canonicalCollaboratorType(String(body.resourceType ?? ''))
   const resourceId = str(body.resourceId, 200).trim()
   if (!resourceType || !resourceId) throw new ApiError(400, 'resourceType and resourceId are required')
+  if (oauthActorWorkspaceRestricted(actor)) {
+    const resource = await loadCollabResource(resourceType, resourceId)
+    if (
+      resource &&
+      !oauthGrantAllowsResource(actor?.workspaceGrant, resource, resourceId)
+    ) {
+      throw new ApiError(
+        403,
+        'This OAuth client is not allowed to access that workspace resource',
+        'workspace_not_allowed',
+      )
+    }
+  }
   const accept = body.accept !== false
   const rows = await db
     .update(collaborators)
@@ -1229,7 +1355,11 @@ export async function apiRespondCollaborator(userId: string, body: Record<string
   return { success: true, status: accept ? 'accepted' : 'declined', count: rows.length }
 }
 
-export async function apiRemoveCollaborator(userId: string, body: Record<string, unknown>) {
+export async function apiRemoveCollaborator(
+  userId: string,
+  body: Record<string, unknown>,
+  actor?: BearerAuth | null,
+) {
   const resourceType = canonicalCollaboratorType(String(body.resourceType ?? ''))
   const resourceId = str(body.resourceId, 200).trim()
   const targetUserId = str(body.targetUserId, 100).trim()
@@ -1238,6 +1368,16 @@ export async function apiRemoveCollaborator(userId: string, body: Record<string,
   }
   const resource = await loadCollabResource(resourceType, resourceId)
   if (!resource) throw new ApiError(404, 'Resource not found')
+  if (
+    oauthActorWorkspaceRestricted(actor) &&
+    !oauthGrantAllowsResource(actor?.workspaceGrant, resource, resourceId)
+  ) {
+    throw new ApiError(
+      403,
+      'This OAuth client is not allowed to access that workspace resource',
+      'workspace_not_allowed',
+    )
+  }
   const access = await collaboratorAccess(userId, resource, resourceId)
   if (!access.canManage && targetUserId !== userId) {
     throw new ApiError(403, 'Only the owner or an admin collaborator can remove others')
@@ -1328,8 +1468,10 @@ export async function apiSignIn(body: Record<string, unknown>) {
   }
 }
 
-export async function apiListWorkspaces(userId: string) {
-  const ids = await myWorkspaceIds(userId)
+export async function apiListWorkspaces(userId: string, actor?: BearerAuth | null) {
+  const allowed = oauthActorAllowedWorkspaceIds(actor)
+  const ids = (await myWorkspaceIds(userId)).filter((id) => !allowed || allowed.has(id))
+  if (ids.length === 0) return []
   return db
     .select({
       id: workspaces.id,
@@ -1348,10 +1490,52 @@ function boundedLimit(limit?: number): number {
   return Math.min(LIST_LIMIT, Math.floor(limit))
 }
 
+function assertActorWorkspaceAllowed(
+  actor: BearerAuth | null | undefined,
+  workspaceId: string | null | undefined,
+): void {
+  if (oauthActorAllowsWorkspace(actor, workspaceId)) return
+  throw new ApiError(
+    403,
+    'This OAuth client is not allowed to access that workspace',
+    'workspace_not_allowed',
+  )
+}
+
+export function assertActorWorkspaceGrant(
+  actor: BearerAuth | null | undefined,
+  workspaceId: string | null | undefined,
+): void {
+  assertActorWorkspaceAllowed(actor, workspaceId)
+}
+
+function assertActorPersonalAllowed(
+  actor: BearerAuth | null | undefined,
+  userId: string,
+): void {
+  if (oauthActorAllowsWorkspace(actor, userId)) return
+  throw new ApiError(
+    403,
+    'This OAuth client is not allowed to access your personal workspace',
+    'workspace_not_allowed',
+  )
+}
+
+function actorAllowsObjectScope(
+  actor: BearerAuth | null | undefined,
+  userId: string,
+  workspaceId: string | null | undefined,
+  personalOwnerId?: string | null,
+): boolean {
+  if (!oauthActorWorkspaceRestricted(actor)) return true
+  return oauthActorAllowsWorkspace(actor, workspaceId ?? personalOwnerId ?? userId)
+}
+
 async function assertWorkspaceAccess(
   userId: string,
   workspaceId: string,
   mode: 'read' | 'write' = 'write',
+  actor?: BearerAuth | null,
 ): Promise<void> {
   const allowed =
     mode === 'read'
@@ -1360,6 +1544,7 @@ async function assertWorkspaceAccess(
   if (!allowed) {
     throw new ApiError(403, 'You do not have access to that workspace')
   }
+  assertActorWorkspaceAllowed(actor, workspaceId)
 }
 
 function canSeeEncryptedSharedRow(
@@ -1470,9 +1655,14 @@ async function eventScope(userId: string) {
   return or(...parts)
 }
 
-export async function apiListIdeas(userId: string, opts: ListOptions = {}) {
+export async function apiListIdeas(
+  userId: string,
+  opts: ListOptions = {},
+  actor?: BearerAuth | null,
+) {
   const workspaceId = opts.workspaceId?.trim() || null
-  if (workspaceId) await assertWorkspaceAccess(userId, workspaceId, 'read')
+  if (workspaceId) await assertWorkspaceAccess(userId, workspaceId, 'read', actor)
+  if (!workspaceId && !oauthActorAllowsWorkspace(actor, userId)) return []
   const [capabilities, personal] = await Promise.all([
     getWorkspaceCapabilities(userId),
     getPersonalWorkspaceGrants(userId),
@@ -1527,13 +1717,19 @@ export async function apiCreateIdea(
   userId: string,
   body: Record<string, unknown>,
   surface: FlowWriteSurface = 'api',
+  actor?: BearerAuth | null,
 ) {
   const title = str(body.title, 206).trim()
   const content = str(body.content)
   if (!title && !content.trim()) throw new ApiError(400, 'Add a title or some content first')
   const workspaceId = optionalStr(body.workspaceId, 120)
-  if (workspaceId && !(await canWriteToWorkspace(userId, workspaceId))) {
-    throw new ApiError(403, 'You do not have access to that workspace')
+  if (workspaceId) {
+    if (!(await canWriteToWorkspace(userId, workspaceId))) {
+      throw new ApiError(403, 'You do not have access to that workspace')
+    }
+    assertActorWorkspaceAllowed(actor, workspaceId)
+  } else {
+    assertActorPersonalAllowed(actor, userId)
   }
   const tags = Array.isArray(body.tags) ? body.tags.filter((t): t is string => typeof t === 'string') : []
   const isPublic =
@@ -1784,10 +1980,15 @@ export async function apiDeleteIdea(
   return { id, trashed: true, success: true }
 }
 
-export async function apiListGoals(userId: string, opts: ListOptions & { status?: string } = {}) {
+export async function apiListGoals(
+  userId: string,
+  opts: ListOptions & { status?: string } = {},
+  actor?: BearerAuth | null,
+) {
   await ensureGoalEncryptionSchema()
   const workspaceId = opts.workspaceId?.trim() || null
-  if (workspaceId) await assertWorkspaceAccess(userId, workspaceId, 'read')
+  if (workspaceId) await assertWorkspaceAccess(userId, workspaceId, 'read', actor)
+  if (!workspaceId && !oauthActorAllowsWorkspace(actor, userId)) return []
   const status = ['todo', 'in_progress', 'done', 'blocked'].includes(opts.status ?? '')
     ? opts.status
     : null
@@ -1844,12 +2045,18 @@ export async function apiCreateGoal(
   userId: string,
   body: Record<string, unknown>,
   surface: FlowWriteSurface = 'api',
+  actor?: BearerAuth | null,
 ) {
   const title = str(body.title, 206).trim()
   if (!title) throw new ApiError(400, 'Give the goal a title')
   const workspaceId = optionalStr(body.workspaceId, 120)
-  if (workspaceId && !(await canWriteToWorkspace(userId, workspaceId))) {
-    throw new ApiError(403, 'You do not have access to that workspace')
+  if (workspaceId) {
+    if (!(await canWriteToWorkspace(userId, workspaceId))) {
+      throw new ApiError(403, 'You do not have access to that workspace')
+    }
+    assertActorWorkspaceAllowed(actor, workspaceId)
+  } else {
+    assertActorPersonalAllowed(actor, userId)
   }
   const status = ['todo', 'in_progress', 'done', 'blocked'].includes(str(body.status))
     ? str(body.status)
@@ -2089,9 +2296,14 @@ export async function apiDeleteGoal(
   return { id, trashed: true, success: true }
 }
 
-export async function apiListEvents(userId: string, opts: ListOptions = {}) {
+export async function apiListEvents(
+  userId: string,
+  opts: ListOptions = {},
+  actor?: BearerAuth | null,
+) {
   const workspaceId = opts.workspaceId?.trim() || null
-  if (workspaceId) await assertWorkspaceAccess(userId, workspaceId, 'read')
+  if (workspaceId) await assertWorkspaceAccess(userId, workspaceId, 'read', actor)
+  if (!workspaceId && !oauthActorAllowsWorkspace(actor, userId)) return []
   const personalWorkspace = workspaceId
     ? (await getPersonalWorkspaceGrants(userId)).readOwnerIds.includes(workspaceId)
     : false
@@ -2134,14 +2346,20 @@ export async function apiCreateEvent(
   userId: string,
   body: Record<string, unknown>,
   surface: FlowWriteSurface = 'api',
+  actor?: BearerAuth | null,
 ) {
   const title = str(body.title, 206).trim()
   if (!title) throw new ApiError(400, 'Give the event a title')
   const startTime = optionalStr(body.startTime, 60)
   if (!startTime) throw new ApiError(400, 'An event needs a start time')
   const workspaceId = optionalStr(body.workspaceId, 120)
-  if (workspaceId && !(await canWriteToWorkspace(userId, workspaceId))) {
-    throw new ApiError(403, 'You do not have access to that workspace')
+  if (workspaceId) {
+    if (!(await canWriteToWorkspace(userId, workspaceId))) {
+      throw new ApiError(403, 'You do not have access to that workspace')
+    }
+    assertActorWorkspaceAllowed(actor, workspaceId)
+  } else {
+    assertActorPersonalAllowed(actor, userId)
   }
   const now = new Date().toISOString()
   const id = resolveId(body.id)
@@ -2372,15 +2590,15 @@ function tagView(row: typeof tagsTable.$inferSelect) {
   }
 }
 
-async function derivedTagSummaries(userId: string) {
+async function derivedTagSummaries(userId: string, actor?: BearerAuth | null) {
   const [ideaRows, goalRows] = await Promise.all([
     db
-      .select({ tags: ideas.tags })
+      .select({ tags: ideas.tags, workspaceId: ideas.workspaceId, userId: ideas.userId })
       .from(ideas)
       .where(and(eq(ideas.userId, userId), eq(ideas.isTrashed, false)))
       .limit(2000),
     db
-      .select({ tags: goals.tags })
+      .select({ tags: goals.tags, workspaceId: goals.workspaceId, userId: goals.userId })
       .from(goals)
       .where(and(eq(goals.userId, userId), eq(goals.isTrashed, false)))
       .limit(2000),
@@ -2393,12 +2611,18 @@ async function derivedTagSummaries(userId: string) {
     existing.total += 1
     counts.set(key, existing)
   }
-  for (const row of ideaRows) for (const tag of parseTags(row.tags)) bump(tag, 'ideas')
-  for (const row of goalRows) for (const tag of parseTags(row.tags)) bump(tag, 'goals')
+  for (const row of ideaRows) {
+    if (!actorAllowsObjectScope(actor, userId, row.workspaceId, row.userId)) continue
+    for (const tag of parseTags(row.tags)) bump(tag, 'ideas')
+  }
+  for (const row of goalRows) {
+    if (!actorAllowsObjectScope(actor, userId, row.workspaceId, row.userId)) continue
+    for (const tag of parseTags(row.tags)) bump(tag, 'goals')
+  }
   return [...counts.values()].sort((a, b) => b.total - a.total || a.tag.localeCompare(b.tag))
 }
 
-export async function apiListTags(userId: string) {
+export async function apiListTags(userId: string, actor?: BearerAuth | null) {
   const rows = await db
     .select()
     .from(tagsTable)
@@ -2406,7 +2630,7 @@ export async function apiListTags(userId: string) {
     .orderBy(desc(tagsTable.createdAt))
     .limit(200)
   if (rows.length > 0) return rows.map((row) => tagView(row))
-  return (await derivedTagSummaries(userId)).map((summary) => ({
+  return (await derivedTagSummaries(userId, actor)).map((summary) => ({
     id: summary.tag.toLowerCase(),
     name: summary.tag,
     color: null,
@@ -2504,17 +2728,42 @@ async function canAccessThreadParent(
   userId: string,
   rawKind: string,
   rawParentId: string,
+  actor?: BearerAuth | null,
 ): Promise<boolean> {
   const kind = rawKind.trim().toLowerCase()
   const parentId = rawParentId.trim()
   if (!kind || !parentId) return false
-  if (kind === 'user') return parentId === userId
-  if (kind === 'dm' || kind === 'chat') return conversationAccess(userId, parentId)
+  const restricted = oauthActorWorkspaceRestricted(actor)
+  const allowsResource = async (type: string): Promise<boolean> => {
+    if (!restricted) return true
+    const resource = await loadCollabResource(type, parentId)
+    return Boolean(
+      resource && oauthGrantAllowsResource(actor?.workspaceGrant, resource, parentId),
+    )
+  }
+  if (kind === 'user') {
+    return parentId === userId && (!restricted || oauthActorAllowsWorkspace(actor, userId))
+  }
+  if (kind === 'dm' || kind === 'chat') {
+    if (!(await conversationAccess(userId, parentId))) return false
+    if (!restricted) return true
+    const row = (
+      await db
+        .select({ workspaceId: conversations.workspaceId })
+        .from(conversations)
+        .where(eq(conversations.id, parentId))
+        .limit(1)
+    ).at(0)
+    return oauthActorAllowsWorkspace(actor, row?.workspaceId ?? userId)
+  }
 
   const wsIds = await myWorkspaceIds(userId)
   const hasWorkspace = (workspaceId: string | null) => Boolean(workspaceId && wsIds.includes(workspaceId))
+  const workspaceAllowed = (workspaceId: string | null) =>
+    !restricted || oauthActorAllowsWorkspace(actor, workspaceId ?? userId)
 
   if (kind === 'workspace' || kind === 'workspaces') {
+    if (restricted && !oauthActorAllowsWorkspace(actor, parentId)) return false
     if (wsIds.includes(parentId)) return true
     const rows = await db
       .select({ creatorId: workspaces.creatorId, ownerId: workspaces.ownerId })
@@ -2531,7 +2780,7 @@ async function canAccessThreadParent(
       .from(agents)
       .where(eq(agents.id, parentId))
       .limit(1)
-    return Boolean(rows.at(0)?.ownerId === userId)
+    return Boolean(rows.at(0)?.ownerId === userId) && workspaceAllowed(null)
   }
 
   if (kind === 'note' || kind === 'notes' || kind === 'idea' || kind === 'ideas') {
@@ -2541,7 +2790,12 @@ async function canAccessThreadParent(
       .where(eq(ideas.id, parentId))
       .limit(1)
     const row = rows.at(0)
-    return Boolean(row && (row.workspaceId ? hasWorkspace(row.workspaceId) : row.ownerId === userId))
+    return Boolean(
+      row &&
+        (row.workspaceId ? hasWorkspace(row.workspaceId) : row.ownerId === userId) &&
+        workspaceAllowed(row.workspaceId) &&
+        (await allowsResource('note')),
+    )
   }
   if (kind === 'goal' || kind === 'goals') {
     const rows = await db
@@ -2550,7 +2804,12 @@ async function canAccessThreadParent(
       .where(eq(goals.id, parentId))
       .limit(1)
     const row = rows.at(0)
-    return Boolean(row && (row.workspaceId ? hasWorkspace(row.workspaceId) : row.ownerId === userId))
+    return Boolean(
+      row &&
+        (row.workspaceId ? hasWorkspace(row.workspaceId) : row.ownerId === userId) &&
+        workspaceAllowed(row.workspaceId) &&
+        (await allowsResource('goal')),
+    )
   }
   if (kind === 'event' || kind === 'events') {
     const rows = await db
@@ -2559,7 +2818,12 @@ async function canAccessThreadParent(
       .where(eq(events.id, parentId))
       .limit(1)
     const row = rows.at(0)
-    return Boolean(row && (row.workspaceId ? hasWorkspace(row.workspaceId) : row.ownerId === userId))
+    return Boolean(
+      row &&
+        (row.workspaceId ? hasWorkspace(row.workspaceId) : row.ownerId === userId) &&
+        workspaceAllowed(row.workspaceId) &&
+        (await allowsResource('event')),
+    )
   }
   if (kind === 'form' || kind === 'forms') {
     const rows = await db
@@ -2568,7 +2832,12 @@ async function canAccessThreadParent(
       .where(eq(forms.id, parentId))
       .limit(1)
     const row = rows.at(0)
-    return Boolean(row && (row.workspaceId ? hasWorkspace(row.workspaceId) : row.ownerId === userId))
+    return Boolean(
+      row &&
+        (row.workspaceId ? hasWorkspace(row.workspaceId) : row.ownerId === userId) &&
+        workspaceAllowed(row.workspaceId) &&
+        (await allowsResource('form')),
+    )
   }
   if (
     kind === 'vault' ||
@@ -2583,7 +2852,12 @@ async function canAccessThreadParent(
       .where(eq(vaultItems.id, parentId))
       .limit(1)
     const row = rows.at(0)
-    return Boolean(row && (row.workspaceId ? hasWorkspace(row.workspaceId) : row.ownerId === userId))
+    return Boolean(
+      row &&
+        (row.workspaceId ? hasWorkspace(row.workspaceId) : row.ownerId === userId) &&
+        workspaceAllowed(row.workspaceId) &&
+        (await allowsResource('vault')),
+    )
   }
 
   if (kind === 'object' || kind === 'objects') {
@@ -2594,7 +2868,7 @@ async function canAccessThreadParent(
       .limit(1)
     const row = rows.at(0)
     if (!row) return false
-    return hasWorkspace(row.workspaceId)
+    return hasWorkspace(row.workspaceId) && workspaceAllowed(row.workspaceId)
   }
 
   return false
@@ -2603,20 +2877,26 @@ async function canAccessThreadParent(
 async function canAccessThread(
   userId: string,
   row: typeof threadsTable.$inferSelect,
+  actor?: BearerAuth | null,
 ): Promise<boolean> {
   const parent = parseThreadParent(row)
-  return canAccessThreadParent(userId, parent.kind, parent.parentId)
+  return canAccessThreadParent(userId, parent.kind, parent.parentId, actor)
 }
 
 export async function apiListThreads(
   userId: string,
-  opts: { limit?: number; parentKind?: string | null; parentId?: string | null } = {},
+  opts: {
+    limit?: number
+    parentKind?: string | null
+    parentId?: string | null
+    actor?: BearerAuth | null
+  } = {},
 ) {
   const limit = Math.min(200, Math.max(1, opts.limit ?? 50))
   if (opts.parentKind && opts.parentId) {
     const kind = opts.parentKind.trim().toLowerCase()
     const parentId = opts.parentId.trim()
-    if (!(await canAccessThreadParent(userId, kind, parentId))) return []
+    if (!(await canAccessThreadParent(userId, kind, parentId, opts.actor))) return []
     const rows = await db
       .select()
       .from(threadsTable)
@@ -2641,12 +2921,16 @@ export async function apiListThreads(
     .limit(limit)
   const visible: Array<typeof rows[number]> = []
   for (const row of rows) {
-    if (await canAccessThread(userId, row)) visible.push(row)
+    if (await canAccessThread(userId, row, opts.actor)) visible.push(row)
   }
   return visible.map((row) => threadView(row))
 }
 
-export async function apiEnsureThread(userId: string, body: Record<string, unknown>) {
+export async function apiEnsureThread(
+  userId: string,
+  body: Record<string, unknown>,
+  actor?: BearerAuth | null,
+) {
   const parentKind = (
     optionalStr(body.parentKind, 40) ??
     optionalStr(body.parent_kind, 40) ??
@@ -2660,7 +2944,7 @@ export async function apiEnsureThread(userId: string, body: Record<string, unkno
   const channel = (optionalStr(body.channel, 40) ?? 'general').toLowerCase()
   const scopeKey = `${parentKind}:${parentId}:${channel}`
   if (scopeKey.length > 191) throw new ApiError(400, 'Thread scope key is too long')
-  if (!(await canAccessThreadParent(userId, parentKind, parentId))) {
+  if (!(await canAccessThreadParent(userId, parentKind, parentId, actor))) {
     throw new ApiError(404, 'Parent object not found')
   }
 
@@ -2692,17 +2976,22 @@ export async function apiEnsureThread(userId: string, body: Record<string, unkno
   return { thread: threadView(rows[0]), created: true }
 }
 
-export async function apiGetThread(userId: string, id: string) {
+export async function apiGetThread(userId: string, id: string, actor?: BearerAuth | null) {
   const rows = await db.select().from(threadsTable).where(eq(threadsTable.id, id)).limit(1)
   const row = rows.at(0)
-  if (!row || !(await canAccessThread(userId, row))) {
+  if (!row || !(await canAccessThread(userId, row, actor))) {
     throw new ApiError(404, 'Thread not found')
   }
   return threadView(row)
 }
 
-export async function apiListThreadMessages(userId: string, threadId: string, limit = 100) {
-  await apiGetThread(userId, threadId)
+export async function apiListThreadMessages(
+  userId: string,
+  threadId: string,
+  limit = 100,
+  actor?: BearerAuth | null,
+) {
+  await apiGetThread(userId, threadId, actor)
   const rows = await db
     .select()
     .from(threadMessages)
@@ -2716,8 +3005,9 @@ export async function apiSendThreadMessage(
   userId: string,
   threadId: string,
   body: Record<string, unknown>,
+  actor?: BearerAuth | null,
 ) {
-  await apiGetThread(userId, threadId)
+  await apiGetThread(userId, threadId, actor)
   const content = str(body.content, 20_000) || str(body.text, 20_000)
   if (!content.trim()) throw new ApiError(400, 'content required')
   const now = new Date().toISOString()
@@ -2739,7 +3029,11 @@ export async function apiSendThreadMessage(
   return threadMessageView(rows[0])
 }
 
-export async function apiSearch(userId: string, query: string) {
+export async function apiSearch(
+  userId: string,
+  query: string,
+  actor?: BearerAuth | null,
+) {
   const q = query.trim()
   if (!q) return { ideas: [], goals: [], events: [], agents: [] }
   const needle = q.replace(/[%_]/g, '').toLowerCase()
@@ -2776,12 +3070,15 @@ export async function apiSearch(userId: string, query: string) {
     queryAgentDirectory(q, SEARCH_LIMIT).catch(() => []),
   ])
   const ideaRows = ideaCandidates
+    .filter((row) => actorAllowsObjectScope(actor, userId, row.workspaceId, row.userId))
     .filter((row) => matches(row.title, row.content))
     .slice(0, SEARCH_LIMIT)
   const goalRows = goalCandidates
+    .filter((row) => actorAllowsObjectScope(actor, userId, row.workspaceId, row.userId))
     .filter((row) => matches(row.title, row.description))
     .slice(0, SEARCH_LIMIT)
   const eventRows = eventCandidates
+    .filter((row) => actorAllowsObjectScope(actor, userId, row.workspaceId, row.creatorId))
     .filter((row) => matches(row.title, row.description))
     .slice(0, SEARCH_LIMIT)
   const keychainIds = new Set(capabilities.keychainIds)
@@ -2830,20 +3127,33 @@ export async function apiSearch(userId: string, query: string) {
 export async function apiListAgentSessions(
   userId: string,
   opts: { scope?: string; workspaceId?: string | null; harness?: string | null; limit?: number } = {},
+  actor?: BearerAuth | null,
 ) {
   const workspaceId = opts.workspaceId?.trim() || null
   const scope = opts.scope === 'workspace' || opts.scope === 'personal' ? opts.scope : 'all'
   const harness = opts.harness?.trim() || null
+  const restricted = oauthActorAllowedWorkspaceIds(actor)
   const filters = [eq(agenticSessions.userId, userId), eq(agenticSessions.isTrash, false)]
   if (scope === 'workspace') {
     if (workspaceId) {
-      await assertWorkspaceAccess(userId, workspaceId, 'read')
+      await assertWorkspaceAccess(userId, workspaceId, 'read', actor)
       filters.push(eq(agenticSessions.workspaceId, workspaceId))
     } else {
       filters.push(eq(agenticSessions.isWorkspace, true))
+      if (restricted) {
+        if (restricted.size === 0) return []
+        filters.push(inArray(agenticSessions.workspaceId, [...restricted]))
+      }
     }
   } else if (scope === 'personal') {
+    if (!oauthActorAllowsWorkspace(actor, userId)) return []
     filters.push(isNull(agenticSessions.workspaceId), eq(agenticSessions.isWorkspace, false))
+  } else if (restricted) {
+    const parts = [inArray(agenticSessions.workspaceId, restricted.size > 0 ? [...restricted] : ['__none__'])]
+    if (restricted.has(userId)) {
+      parts.push(and(isNull(agenticSessions.workspaceId), eq(agenticSessions.isWorkspace, false))!)
+    }
+    filters.push(or(...parts)!)
   }
   if (harness) filters.push(eq(agenticSessions.harness, harness))
   const rows = await db
@@ -2857,7 +3167,13 @@ export async function apiListAgentSessions(
   return rows
     .filter((row) => {
       const wsId = row.workspaceId ?? row.projectId ?? null
-      return !wsId || readable.has(wsId)
+      if (wsId) {
+        if (!readable.has(wsId)) return false
+        if (restricted && !restricted.has(wsId)) return false
+      } else if (restricted && !restricted.has(userId)) {
+        return false
+      }
+      return true
     })
     .map((row) => ({
       id: row.id,
@@ -2871,10 +3187,25 @@ export async function apiListAgentSessions(
     }))
 }
 
-export async function apiCreateAgentSession(userId: string, body: Record<string, unknown>) {
+export async function apiCreateAgentSession(
+  userId: string,
+  body: Record<string, unknown>,
+  actor?: BearerAuth | null,
+) {
   const title = str(body.title, 120).trim() || 'New session'
   const now = new Date().toISOString()
   const id = resolveId(body.id)
+  const workspaceId =
+    optionalStr(body.workspaceId, 100) ?? optionalStr(body.workspace_id, 100) ??
+    optionalStr(body.projectId, 100) ?? optionalStr(body.project_id, 100)
+  if (workspaceId) {
+    if (!(await canWriteToWorkspace(userId, workspaceId))) {
+      throw new ApiError(403, 'You cannot write to this workspace')
+    }
+    assertActorWorkspaceAllowed(actor, workspaceId)
+  } else {
+    assertActorPersonalAllowed(actor, userId)
+  }
   await db.insert(agenticSessions).values({
     id,
     userId,
@@ -2883,11 +3214,23 @@ export async function apiCreateAgentSession(userId: string, body: Record<string,
     harness: str(body.harness, 40) || 'api',
     status: 'active',
     isPinned: false,
-    isWorkspace: false,
+    isWorkspace: Boolean(workspaceId),
+    workspaceId: workspaceId ?? null,
+    projectId: workspaceId ?? null,
     createdAt: now,
     updatedAt: now,
   })
-  return { id, title, createdAt: now }
+  if (workspaceId) {
+    await db.insert(workspaceObjects).values({
+      id: ulid(),
+      workspaceId,
+      entityKind: 'agent_session',
+      entityId: id,
+      userId,
+      createdAt: now,
+    })
+  }
+  return { id, title, workspaceId: workspaceId ?? null, createdAt: now }
 }
 
 async function loadAgentSessionForAction(
@@ -2923,6 +3266,12 @@ async function loadAgentSessionForAction(
     if (!workspaceIds.includes(sessionWorkspaceId)) {
       throw new ApiError(mode === 'write' ? 403 : 404, 'Session not found')
     }
+  }
+  if (actor && oauthActorWorkspaceRestricted(actor)) {
+    const allowed = sessionWorkspaceId
+      ? oauthActorAllowsWorkspace(actor, sessionWorkspaceId)
+      : oauthActorAllowsWorkspace(actor, row.userId)
+    if (!allowed) throw new ApiError(mode === 'write' ? 403 : 404, 'Session not found')
   }
   if (actor) {
     if (isBoundCollaboratorToken(actor)) {
@@ -3081,7 +3430,11 @@ function parseHistoryEntries(raw: string | null): Record<string, unknown>[] {
   }
 }
 
-export async function apiCreateHarnessSession(userId: string, body: Record<string, unknown>) {
+export async function apiCreateHarnessSession(
+  userId: string,
+  body: Record<string, unknown>,
+  actor?: BearerAuth | null,
+) {
   const harness = (str(body.harness, 64) || str(body.name, 64))
     .trim()
     .toLowerCase()
@@ -3089,8 +3442,13 @@ export async function apiCreateHarnessSession(userId: string, body: Record<strin
     .slice(0, 64)
   if (!harness) throw new ApiError(400, 'harness required (e.g. claude-code, codex)')
   const workspaceId = optionalStr(body.workspaceId, 100) ?? optionalStr(body.projectId, 100)
-  if (workspaceId && !(await canWriteToWorkspace(userId, workspaceId))) {
-    throw new ApiError(403, 'You cannot write to this workspace')
+  if (workspaceId) {
+    if (!(await canWriteToWorkspace(userId, workspaceId))) {
+      throw new ApiError(403, 'You cannot write to this workspace')
+    }
+    assertActorWorkspaceAllowed(actor, workspaceId)
+  } else {
+    assertActorPersonalAllowed(actor, userId)
   }
   const title = str(body.title, 200).trim() || `[${harness}] mirror`
   const now = new Date().toISOString()
@@ -3354,10 +3712,15 @@ async function formScope(userId: string) {
   return or(...parts)
 }
 
-export async function apiListForms(userId: string, opts: ListOptions = {}) {
+export async function apiListForms(
+  userId: string,
+  opts: ListOptions = {},
+  actor?: BearerAuth | null,
+) {
   await ensureFormResponseMetaSchema()
   const workspaceId = opts.workspaceId?.trim() || null
-  if (workspaceId) await assertWorkspaceAccess(userId, workspaceId, 'read')
+  if (workspaceId) await assertWorkspaceAccess(userId, workspaceId, 'read', actor)
+  if (!workspaceId && !oauthActorAllowsWorkspace(actor, userId)) return []
   const personalWorkspace = workspaceId
     ? (await getPersonalWorkspaceGrants(userId)).readOwnerIds.includes(workspaceId)
     : false
@@ -3549,6 +3912,7 @@ export async function apiCreateForm(
   userId: string,
   body: Record<string, unknown>,
   surface: FlowWriteSurface = 'api',
+  actor?: BearerAuth | null,
 ) {
   await ensureFormResponseMetaSchema()
   const title = str(body.title, 200).trim()
@@ -3572,8 +3936,13 @@ export async function apiCreateForm(
   const closesAt = normalizeFormClosesAt(body.closesAt)
   const fields = normalizeFormFields(rawFields, isPoll)
   const workspaceId = optionalStr(body.workspaceId, 120)
-  if (workspaceId && !(await canWriteToWorkspace(userId, workspaceId))) {
-    throw new ApiError(403, 'You do not have access to that workspace')
+  if (workspaceId) {
+    if (!(await canWriteToWorkspace(userId, workspaceId))) {
+      throw new ApiError(403, 'You do not have access to that workspace')
+    }
+    assertActorWorkspaceAllowed(actor, workspaceId)
+  } else {
+    assertActorPersonalAllowed(actor, userId)
   }
   const now = new Date().toISOString()
   const id = resolveId(body.id)
@@ -4209,20 +4578,35 @@ export function apiDraftFlow(userId: string, body: Record<string, unknown>) {
   return draftFlowForUser(userId, body, { source: 'api' })
 }
 
-export async function apiListFlows(userId: string, opts: { limit?: number } = {}) {
+export async function apiListFlows(
+  userId: string,
+  opts: { limit?: number } = {},
+  actor?: BearerAuth | null,
+) {
+  const restricted = oauthActorAllowedWorkspaceIds(actor)
   const flows = await listFlowsForUser(userId, opts.limit)
-  return flows.map((flow) => ({
-    ...flow,
-    title: flow.name,
-    status: flow.reviewStatus ?? 'draft',
-  }))
+  return flows
+    .filter((flow) => {
+      if (!restricted) return true
+      const wsId = flow.workspaceId ?? null
+      if (wsId) return restricted.has(wsId)
+      return restricted.has(userId) || (flow.ownerId ? restricted.has(flow.ownerId) : false)
+    })
+    .map((flow) => ({
+      ...flow,
+      title: flow.name,
+      status: flow.reviewStatus ?? 'draft',
+    }))
 }
 
 export async function apiListFlowRuns(
   userId: string,
   opts: { flowId?: string; limit?: number } = {},
+  actor?: BearerAuth | null,
 ) {
   const limit = Math.min(Math.max(opts.limit ?? 25, 1), 200)
+  const restricted = oauthActorWorkspaceRestricted(actor)
+  const fetchLimit = restricted ? Math.min(1000, limit * 5) : limit
   const where = opts.flowId
     ? and(eq(flowRuns.userId, userId), eq(flowRuns.flowId, opts.flowId))
     : eq(flowRuns.userId, userId)
@@ -4231,8 +4615,11 @@ export async function apiListFlowRuns(
     .from(flowRuns)
     .where(where)
     .orderBy(desc(flowRuns.createdAt))
-    .limit(limit)
-  return rows.map((row) => ({
+    .limit(fetchLimit)
+  return rows
+    .filter((row) => !restricted || oauthActorAllowsWorkspace(actor, row.workspaceId ?? userId))
+    .slice(0, limit)
+    .map((row) => ({
     id: row.id,
     flowId: row.flowId,
     trigger: row.trigger,
@@ -4323,7 +4710,11 @@ export async function apiGetFlow(userId: string, id: string, actor?: BearerAuth 
   return { ...flow, title: flow.name, status: flow.reviewStatus ?? 'draft' }
 }
 
-export async function apiCreateFlow(userId: string, body: Record<string, unknown>) {
+export async function apiCreateFlow(
+  userId: string,
+  body: Record<string, unknown>,
+  actor?: BearerAuth | null,
+) {
   assertProFeature(await resolveUserPlanContext(userId), 'Background flows')
   const template = getFlowTemplate(optionalStr(body.templateId, 80))
   const cloned = template ? cloneTemplate(template) : null
@@ -4342,8 +4733,13 @@ export async function apiCreateFlow(userId: string, body: Record<string, unknown
     body.triggers !== undefined ? normalizeFlowTriggers(body.triggers) : cloned?.triggers ?? []
   const description = str(body.description, 20_000) || cloned?.description || ''
   const workspaceId = optionalStr(body.workspaceId, 64) || optionalStr(body.workspace_id, 64) || null
-  if (workspaceId && !(await canWriteToWorkspace(userId, workspaceId))) {
-    throw new ApiError(403, 'You do not have access to that workspace')
+  if (workspaceId) {
+    if (!(await canWriteToWorkspace(userId, workspaceId))) {
+      throw new ApiError(403, 'You do not have access to that workspace')
+    }
+    assertActorWorkspaceAllowed(actor, workspaceId)
+  } else {
+    assertActorPersonalAllowed(actor, userId)
   }
   const now = new Date().toISOString()
   const id = resolveId(body.id)
@@ -4408,8 +4804,15 @@ export async function apiUpdateFlow(
   const workspaceId = hasWorkspace
     ? optionalStr(body.workspaceId, 64) || optionalStr(body.workspace_id, 64) || null
     : undefined
-  if (workspaceId && !(await canWriteToWorkspace(userId, workspaceId))) {
-    throw new ApiError(403, 'You do not have access to that workspace')
+  if (workspaceId !== undefined) {
+    if (workspaceId) {
+      if (!(await canWriteToWorkspace(userId, workspaceId))) {
+        throw new ApiError(403, 'You do not have access to that workspace')
+      }
+      assertActorWorkspaceAllowed(actor, workspaceId)
+    } else {
+      assertActorPersonalAllowed(actor, userId)
+    }
   }
   try {
     if (actor) {
@@ -4458,8 +4861,10 @@ export async function apiPublishFlow(
   userId: string,
   id: string,
   body: Record<string, unknown> = {},
+  actor?: BearerAuth | null,
 ) {
-  const flow = await getFlowForUser(userId, id)
+  const existing = actor ? await loadFlowActionRow(userId, id, actor, 'write') : null
+  const flow = existing ? await getFlowById(existing.id, userId) : await getFlowForUser(userId, id)
   if (!flow) throw new ApiError(404, 'Flow not found')
   const published = body.published === undefined ? true : Boolean(body.published)
   await db
@@ -4881,6 +5286,8 @@ export async function apiListTotp(
   opts?: TotpReadOptions & { limit?: number; workspaceId?: string | null },
 ) {
   const keyResolver = createWorkspaceObjectKeyResolver()
+  const grantWorkspaceId = opts?.workspaceId?.trim() || null
+  if (grantWorkspaceId) assertActorWorkspaceAllowed(opts?.actor, grantWorkspaceId)
   const [keychainWsIds, personal] = await Promise.all([
     workspaceKeychainIds(userId),
     getPersonalWorkspaceGrants(userId),
@@ -4960,6 +5367,11 @@ export async function apiListTotp(
     if (context.ids.length > 0 && !context.ids.some((id) => keychainWsIds.includes(id))) {
       return false
     }
+    if (oauthActorAllowedWorkspaceIds(opts?.actor)) {
+      return context.ids.length > 0
+        ? context.ids.some((id) => oauthActorAllowsWorkspace(opts?.actor, id))
+        : oauthActorAllowsWorkspace(opts?.actor, row.userId)
+    }
     return true
   })
   const sharedIdSet = new Set(sharedIds)
@@ -4977,17 +5389,27 @@ export async function apiListTotp(
     : []
   const sharedRows = sharedCandidates.filter((row) => {
     if (row.userId === userId) return false
-    if (sharedIdSet.has(row.id)) return true
     const context = objectWorkspaceContextFromRow(row, [])
-    return context.ids.some((id) => keychainWsIds.includes(id))
+    if (!sharedIdSet.has(row.id) && !context.ids.some((id) => keychainWsIds.includes(id))) {
+      return false
+    }
+    if (oauthActorAllowedWorkspaceIds(opts?.actor)) {
+      return context.ids.length > 0
+        ? context.ids.some((id) => oauthActorAllowsWorkspace(opts?.actor, id))
+        : oauthActorAllowsWorkspace(opts?.actor, row.userId)
+    }
+    return true
   })
-  const inheritedRows = inheritedIds.length
+  const inheritedCandidates = inheritedIds.length
     ? await db
         .select()
         .from(totpSecrets)
         .where(and(inArray(totpSecrets.id, inheritedIds), eq(totpSecrets.isTrashed, false)))
         .limit(boundedLimit(opts?.limit))
     : []
+  const inheritedRows = oauthActorAllowedWorkspaceIds(opts?.actor)
+    ? inheritedCandidates.filter((row) => oauthActorAllowsWorkspace(opts?.actor, row.userId))
+    : inheritedCandidates
   const byId = new Map<string, typeof ownRows[number]>()
   for (const row of ownRows) byId.set(row.id, row)
   for (const row of sharedRows) if (!byId.has(row.id)) byId.set(row.id, row)
@@ -5191,8 +5613,13 @@ export async function apiCreateTotp(
   const id = resolveId(body.id)
   const now = new Date().toISOString()
   const workspaceId = optionalStr(opts?.workspaceId ?? body.workspaceId, 100)
-  if (workspaceId && !(await canWriteWithWorkspaceKeychain(userId, workspaceId))) {
-    throw new ApiError(403, 'You cannot write encrypted items in this workspace')
+  if (workspaceId) {
+    if (!(await canWriteWithWorkspaceKeychain(userId, workspaceId))) {
+      throw new ApiError(403, 'You cannot write encrypted items in this workspace')
+    }
+    assertActorWorkspaceAllowed(opts?.actor, workspaceId)
+  } else {
+    assertActorPersonalAllowed(opts?.actor, userId)
   }
 
   const mek = await resolveMekForActor(userId, opts?.actor, {
@@ -6069,6 +6496,7 @@ export async function apiListVaultItems(
   const filters = [scope, eq(vaultItems.isTrashed, false)]
   if (options.workspaceId) {
     const targetWorkspaceId = options.workspaceId
+    assertActorWorkspaceAllowed(options.actor, targetWorkspaceId)
     const personalWorkspace = personal.keychainOwnerIds.includes(targetWorkspaceId)
     const linkedIds = (
       await db
@@ -6124,6 +6552,12 @@ export async function apiListVaultItems(
           row.userId === options.workspaceId &&
           workspaceContext.ids.length === 0
         )
+      }
+      if (oauthActorAllowedWorkspaceIds(options.actor) && workspaceContext.ids.length > 0) {
+        return workspaceContext.ids.some((id) => oauthActorAllowsWorkspace(options.actor, id))
+      }
+      if (workspaceContext.ids.length === 0) {
+        return oauthActorAllowsWorkspace(options.actor, row.userId)
       }
       return true
     })
@@ -6345,6 +6779,233 @@ function vaultString(value: unknown): string | null {
   return text
 }
 
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+}
+
+const SECRET_GENERATE_MARKERS = new Set([
+  '$generate',
+  '{{generate}}',
+  '{generate}',
+  '__generate__',
+  '<generate>',
+])
+
+function isSecretGenerateMarker(value: unknown): boolean {
+  return (
+    typeof value === 'string' &&
+    SECRET_GENERATE_MARKERS.has(value.trim().toLowerCase())
+  )
+}
+
+function secretGenerateDirective(
+  raw: unknown,
+  allowStringMarker = true,
+): { requested: boolean; spec: SecretGenerateSpec } {
+  if (raw === true) return { requested: true, spec: {} }
+  if (allowStringMarker && isSecretGenerateMarker(raw)) {
+    return { requested: true, spec: {} }
+  }
+  if (!isPlainRecord(raw)) return { requested: false, spec: {} }
+  const marker = raw.generate ?? raw.$generate ?? raw.__generate
+  if (marker === undefined || marker === false) return { requested: false, spec: {} }
+  if (isPlainRecord(marker)) {
+    return { requested: true, spec: marker }
+  }
+  const {
+    generate: _generate,
+    $generate: _dollarGenerate,
+    __generate: _dunderGenerate,
+    label: _label,
+    key: _key,
+    name: _name,
+    ...rest
+  } = raw
+  return { requested: true, spec: rest }
+}
+
+function generateFieldsSpec(raw: unknown): SecretGenerateSpec | null {
+  if (raw === false || raw === null || raw === undefined) return null
+  if (raw === true || isSecretGenerateMarker(raw)) return {}
+  if (!isPlainRecord(raw)) return null
+  const directive = secretGenerateDirective(raw)
+  if (directive.requested) return directive.spec
+  return raw
+}
+
+function applyCustomFieldGeneration(
+  raw: unknown,
+  generateFields: Record<string, SecretGenerateSpec>,
+): unknown {
+  if (raw === undefined || raw === null || raw === '') {
+    if (Object.keys(generateFields).length === 0) return raw
+    const generated: Record<string, string> = {}
+    for (const [field, spec] of Object.entries(generateFields)) {
+      generated[field] = generateSecret(spec)
+    }
+    return generated
+  }
+
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim()
+    if (!trimmed) {
+      if (Object.keys(generateFields).length === 0) return raw
+      const generated: Record<string, string> = {}
+      for (const [field, spec] of Object.entries(generateFields)) {
+        generated[field] = generateSecret(spec)
+      }
+      return JSON.stringify(generated)
+    }
+    try {
+      const parsed: unknown = JSON.parse(trimmed)
+      if (Array.isArray(parsed) || isPlainRecord(parsed)) {
+        return JSON.stringify(applyCustomFieldGeneration(parsed, generateFields))
+      }
+    } catch {
+      // Treat non-JSON customFields as env-style lines.
+    }
+    const pending = new Map(Object.entries(generateFields))
+    let changed = false
+    const lines = raw.split(/\r?\n/).map((line) => {
+      const match = /^(\s*(?:export\s+)?)([A-Za-z_][A-Za-z0-9_]*)(\s*=\s*)(.*)$/.exec(line)
+      if (!match) return line
+      const [, lead, key, equals, value] = match
+      let spec: SecretGenerateSpec | null = null
+      if (isSecretGenerateMarker(value.trim())) {
+        spec = {}
+      } else if (pending.has(key)) {
+        spec = pending.get(key) ?? {}
+        pending.delete(key)
+      }
+      if (!spec) return line
+      changed = true
+      return `${lead}${key}${equals}${generateSecret(spec)}`
+    })
+    for (const [field, spec] of pending) {
+      lines.push(`${field}=${generateSecret(spec)}`)
+      changed = true
+    }
+    return changed ? lines.join('\n') : raw
+  }
+
+  if (Array.isArray(raw)) {
+    const pending = new Map(Object.entries(generateFields))
+    const output = raw.map((entry) => {
+      if (!isPlainRecord(entry)) return entry
+      const label = str(entry.label ?? entry.key ?? entry.name, 200).trim()
+      let spec: SecretGenerateSpec | null = null
+      const entryDirective = secretGenerateDirective(entry)
+      if (entryDirective.requested) spec = entryDirective.spec
+      if (!spec) {
+        const valueDirective = secretGenerateDirective(entry.value)
+        if (valueDirective.requested) spec = valueDirective.spec
+      }
+      if (label) {
+        if (!spec && pending.has(label)) spec = pending.get(label) ?? null
+        if (pending.has(label)) pending.delete(label)
+      }
+      if (!spec) return entry
+      return { ...entry, value: generateSecret(spec) }
+    })
+    for (const [field, spec] of pending) {
+      output.push({ label: field, value: generateSecret(spec) })
+    }
+    return output
+  }
+
+  if (isPlainRecord(raw)) {
+    const pending = new Map(Object.entries(generateFields))
+    const output: Record<string, unknown> = {}
+    for (const [field, value] of Object.entries(raw)) {
+      let spec: SecretGenerateSpec | null = null
+      const directive = secretGenerateDirective(value)
+      if (directive.requested) spec = directive.spec
+      if (pending.has(field)) {
+        if (!spec) spec = pending.get(field) ?? null
+        pending.delete(field)
+      }
+      output[field] = spec ? generateSecret(spec) : value
+    }
+    for (const [field, spec] of pending) {
+      output[field] = generateSecret(spec)
+    }
+    return output
+  }
+
+  return raw
+}
+
+function prepareVaultBody(rawBody: Record<string, unknown>): {
+  body: Record<string, unknown>
+  generatedCustomFieldsRequested: boolean
+} {
+  try {
+    const body: Record<string, unknown> = { ...rawBody }
+    const generateFields = isPlainRecord(body.generateFields) ? body.generateFields : {}
+    const passwordSpecs: SecretGenerateSpec[] = []
+    const considerPasswordSpec = (spec: SecretGenerateSpec | null) => {
+      if (spec && passwordSpecs.length === 0) passwordSpecs.push(spec)
+    }
+
+    if (body.encrypted_data == null && body.encryptedData == null) {
+      const rawPassword = body.password ?? body.secret
+      const directive = secretGenerateDirective(rawPassword, false)
+      if (directive.requested) considerPasswordSpec(directive.spec)
+      if (body.generatePassword !== undefined && body.generatePassword !== false) {
+        considerPasswordSpec(generateFieldsSpec(body.generatePassword))
+      }
+      for (const key of ['password', 'secret']) {
+        if (Object.prototype.hasOwnProperty.call(generateFields, key)) {
+          considerPasswordSpec(generateFieldsSpec(generateFields[key]))
+        }
+      }
+      const passwordSpec = passwordSpecs.at(0)
+      if (passwordSpec) {
+        const generated = generateSecret(passwordSpec)
+        body.password = generated
+        body.secret = generated
+      }
+    }
+
+    const customSpecs: Record<string, SecretGenerateSpec> = {}
+    for (const [field, value] of Object.entries(generateFields)) {
+      if (field === 'password' || field === 'secret') continue
+      const spec = generateFieldsSpec(value)
+      if (spec) customSpecs[field] = spec
+    }
+    const hasCustomSpecs = Object.keys(customSpecs).length > 0
+    if (body.customFields !== undefined || hasCustomSpecs) {
+      body.customFields = applyCustomFieldGeneration(body.customFields, customSpecs)
+    }
+    return {
+      body,
+      generatedCustomFieldsRequested: hasCustomSpecs,
+    }
+  } catch (error) {
+    if (error instanceof ApiError) throw error
+    throw new ApiError(
+      400,
+      error instanceof Error ? error.message : 'Invalid secret generation options',
+      'invalid_secret_spec',
+    )
+  }
+}
+
+export function apiGenerateSecret(body: Record<string, unknown>) {
+  try {
+    const rawInput = isPlainRecord(body.spec) ? body.spec : body
+    const secret = generateSecret(rawInput)
+    return { secret, length: secret.length }
+  } catch (error) {
+    throw new ApiError(
+      400,
+      error instanceof Error ? error.message : 'Invalid secret generation options',
+      'invalid_secret_spec',
+    )
+  }
+}
+
+
 export async function apiCreateVaultItem(
   userId: string,
   body: Record<string, unknown>,
@@ -6354,11 +7015,17 @@ export async function apiCreateVaultItem(
     actor?: BearerAuth | null
   },
 ) {
+  body = prepareVaultBody(body).body
   const name = (str(body.name, 200) || str(body.title, 200)).trim()
   if (!name) throw new ApiError(400, 'name required')
   const workspaceId = optionalStr(opts?.workspaceId ?? body.workspaceId ?? body.projectId, 100)
-  if (workspaceId && !(await canWriteWithWorkspaceKeychain(userId, workspaceId))) {
-    throw new ApiError(403, 'You cannot write encrypted items in this workspace')
+  if (workspaceId) {
+    if (!(await canWriteWithWorkspaceKeychain(userId, workspaceId))) {
+      throw new ApiError(403, 'You cannot write encrypted items in this workspace')
+    }
+    assertActorWorkspaceAllowed(opts?.actor, workspaceId)
+  } else {
+    assertActorPersonalAllowed(opts?.actor, userId)
   }
   const mek = await resolveMekForActor(userId, opts?.actor, {
     mek: opts?.mek,
@@ -6489,6 +7156,11 @@ export async function apiUpdateVaultItem(
     workspaceId?: string | null
   },
 ) {
+  const prepared = prepareVaultBody(body)
+  if (prepared.generatedCustomFieldsRequested && body.customFields === undefined) {
+    throw new ApiError(400, 'Pass customFields when generating custom fields on update')
+  }
+  body = prepared.body
   const { row, workspaceContext } = await loadVaultItem(userId, id, opts?.actor, true)
   const effectiveWorkspaceId =
     opts?.workspaceId ?? workspaceContext.primary ?? row.workspaceId ?? null
@@ -6998,7 +7670,12 @@ export async function apiUpdateWorkspace(
   return apiGetWorkspace(userId, id, actor)
 }
 
-export async function apiDeleteWorkspace(userId: string, id: string) {
+export async function apiDeleteWorkspace(
+  userId: string,
+  id: string,
+  actor?: BearerAuth | null,
+) {
+  assertActorWorkspaceAllowed(actor, id)
   const target = (
     await db
       .select({ creatorId: workspaces.creatorId, ownerId: workspaces.ownerId })
@@ -7042,8 +7719,9 @@ export async function apiAttachWorkspaceObject(
   userId: string,
   workspaceId: string,
   body: Record<string, unknown>,
+  actor?: BearerAuth | null,
 ) {
-  await assertWorkspaceAccess(userId, workspaceId)
+  await assertWorkspaceAccess(userId, workspaceId, 'write', actor)
   const entityKind = String(body.entityKind ?? body.kind ?? '').trim()
   const entityId = String(body.entityId ?? body.id ?? '').trim()
   if (!entityKind || !entityId) throw new ApiError(400, 'entityKind and entityId required')
@@ -7160,6 +7838,13 @@ export async function apiAttachWorkspaceObject(
       ))
   }
   if (!accessible) throw new ApiError(403, 'You do not have access to that object')
+  if (source.workspaceId) {
+    assertActorWorkspaceAllowed(actor, source.workspaceId)
+  } else if (source.ownerId !== userId) {
+    assertActorWorkspaceAllowed(actor, source.ownerId)
+  } else {
+    assertActorPersonalAllowed(actor, userId)
+  }
 
   const existing = await db
     .select({ id: workspaceObjects.id })
@@ -7188,7 +7873,12 @@ export async function apiAttachWorkspaceObject(
   return { id, workspaceId, entityKind, entityId, attached: true }
 }
 
-export async function apiListWorkspaceCollaborators(userId: string, id: string) {
+export async function apiListWorkspaceCollaborators(
+  userId: string,
+  id: string,
+  actor?: BearerAuth | null,
+) {
+  assertActorWorkspaceAllowed(actor, id)
   if (!(await canReadWorkspace(userId, id))) {
     throw new ApiError(404, 'Workspace not found')
   }
@@ -7236,7 +7926,9 @@ export async function apiAddWorkspaceCollaborator(
   userId: string,
   id: string,
   body: Record<string, unknown>,
+  actor?: BearerAuth | null,
 ) {
+  assertActorWorkspaceAllowed(actor, id)
   if (!(await canManageWorkspace(userId, id))) {
     throw new ApiError(403, 'Only workspace owners can add members')
   }
@@ -7343,7 +8035,9 @@ export async function apiUpdateWorkspaceCollaborator(
   id: string,
   targetUserId: string,
   body: Record<string, unknown>,
+  actor?: BearerAuth | null,
 ) {
+  assertActorWorkspaceAllowed(actor, id)
   if (!(await canManageWorkspace(userId, id))) {
     throw new ApiError(403, 'Only workspace admins can update members')
   }
@@ -7405,7 +8099,9 @@ export async function apiRemoveWorkspaceCollaborator(
   userId: string,
   id: string,
   targetUserId: string,
+  actor?: BearerAuth | null,
 ) {
+  assertActorWorkspaceAllowed(actor, id)
   if (!(await canManageWorkspace(userId, id))) {
     throw new ApiError(403, 'Only workspace owners can remove members')
   }
@@ -7605,8 +8301,19 @@ export async function apiRevokeWorkspaceInvite(
   return { id: inviteId, revoked: true, success: true }
 }
 
-export async function apiCreateWorkspace(userId: string, body: Record<string, unknown>) {
+export async function apiCreateWorkspace(
+  userId: string,
+  body: Record<string, unknown>,
+  actor?: BearerAuth | null,
+) {
   await ensureWorkspaceInviteSchema()
+  if (!oauthActorCanCreateWorkspaces(actor)) {
+    throw new ApiError(
+      403,
+      'This OAuth authorization does not include permission to create workspaces',
+      'workspace_create_not_allowed',
+    )
+  }
   const name = (str(body.name, 120) || str(body.title, 120)).trim()
   if (!name) throw new ApiError(400, 'Give the workspace a name')
   await assertCanCreateWorkspace(userId)
@@ -7642,6 +8349,15 @@ export async function apiCreateWorkspace(userId: string, body: Record<string, un
     keychainScope: true,
     createdAt: now,
   })
+  if (actor?.kind === 'oauth' && actor.oauthClientId) {
+    await recordOAuthCreatedWorkspace(userId, actor.oauthClientId, id)
+    if (
+      actor.workspaceGrant?.mode === 'selected' &&
+      !actor.workspaceGrant.createdWorkspaceIds.includes(id)
+    ) {
+      actor.workspaceGrant.createdWorkspaceIds.push(id)
+    }
+  }
   await broadcastRealtimeEvent({
     userId,
     kind: 'workspace',
@@ -7651,7 +8367,7 @@ export async function apiCreateWorkspace(userId: string, body: Record<string, un
     tableId: 'workspaces',
     payload: { id, name, description },
   })
-  return apiGetWorkspace(userId, id)
+  return apiGetWorkspace(userId, id, actor)
 }
 
 
@@ -7832,6 +8548,7 @@ export async function apiPublishToFeed(
   const sourceKind = str(body.sourceKind ?? body.kind ?? body.resourceType, 60).trim()
   const sourceId = str(body.sourceId ?? body.id ?? body.resourceId, 120).trim()
   if (!sourceKind || !sourceId) throw new ApiError(400, 'sourceKind and sourceId are required')
+  await assertFeedActorSourceAccess(actor, sourceKind, sourceId, 'write')
   return publishObjectForUser(userId, {
     sourceKind,
     sourceId,
@@ -7847,13 +8564,62 @@ export async function apiPublishToFeed(
   })
 }
 
+function feedActorResourceKind(kind: string): ObjectAccessKind | null {
+  const normalized = kind.trim().toLowerCase()
+  if (normalized === 'idea' || normalized === 'note' || normalized === 'notes' || normalized === 'article') return 'note'
+  if (normalized === 'goal' || normalized === 'task' || normalized === 'tasks') return 'goal'
+  if (normalized === 'event' || normalized === 'events') return 'event'
+  if (normalized === 'form' || normalized === 'forms') return 'form'
+  if (normalized === 'flow' || normalized === 'workflow' || normalized === 'workflows') return 'flow'
+  if (
+    normalized === 'agent_session' ||
+    normalized === 'agentic_session' ||
+    normalized === 'agentic_sessions' ||
+    normalized === 'session' ||
+    normalized === 'sessions'
+  ) {
+    return 'agent_session'
+  }
+  return null
+}
+
+export async function assertActorObjectAccess(
+  actor: BearerAuth | null | undefined,
+  kind: string,
+  id: string,
+  need: 'read' | 'write',
+): Promise<void> {
+  if (!actor) return
+  const resourceKind = feedActorResourceKind(kind)
+  if (resourceKind) {
+    await assertActorResourceAccess(actor, resourceKind, id, need)
+    return
+  }
+  if (kind.trim().toLowerCase() === 'agent' && oauthActorWorkspaceRestricted(actor)) {
+    if (!oauthActorAllowsWorkspace(actor, actor.userId)) {
+      throw new ApiError(403, 'This OAuth client is not allowed to access that workspace', 'workspace_not_allowed')
+    }
+  }
+}
+
+async function assertFeedActorSourceAccess(
+  actor: BearerAuth | null | undefined,
+  kind: string,
+  id: string,
+  need: 'read' | 'write',
+): Promise<void> {
+  await assertActorObjectAccess(actor, kind, id, need)
+}
+
 export async function apiUnpublishFromFeed(
   userId: string,
   body: Record<string, unknown>,
+  actor?: BearerAuth | null,
 ) {
   const sourceKind = str(body.sourceKind ?? body.kind ?? body.resourceType, 60).trim()
   const sourceId = str(body.sourceId ?? body.id ?? body.resourceId, 120).trim()
   if (!sourceKind || !sourceId) throw new ApiError(400, 'sourceKind and sourceId are required')
+  await assertFeedActorSourceAccess(actor, sourceKind, sourceId, 'write')
   return unpublishObjectForUser(userId, sourceKind, sourceId)
 }
 
@@ -7861,10 +8627,12 @@ export async function apiAttachFeedObject(
   userId: string,
   feedItemId: string,
   body: Record<string, unknown>,
+  actor?: BearerAuth | null,
 ) {
   const entityKind = str(body.entityKind ?? body.kind, 40).trim()
   const entityId = str(body.entityId ?? body.id ?? body.sourceId, 120).trim()
   if (!entityKind || !entityId) throw new ApiError(400, 'entityKind and entityId are required')
+  await assertFeedActorSourceAccess(actor, entityKind, entityId, 'write')
   return attachObjectToFeedForUser(userId, feedItemId, {
     entityKind,
     entityId,
@@ -7878,9 +8646,12 @@ export async function apiDetachFeedObject(
   userId: string,
   feedItemId: string,
   body: Record<string, unknown>,
+  actor?: BearerAuth | null,
 ) {
   const entityId = str(body.entityId ?? body.id, 120).trim()
   if (!entityId) throw new ApiError(400, 'entityId is required')
+  const entityKind = optionalStr(body.entityKind ?? body.kind, 40) ?? ''
+  if (entityKind) await assertFeedActorSourceAccess(actor, entityKind, entityId, 'write')
   return detachObjectFromFeedForUser(userId, feedItemId, {
     entityId,
     entityKind: optionalStr(body.entityKind ?? body.kind, 40),

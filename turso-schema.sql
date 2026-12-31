@@ -660,6 +660,22 @@ CREATE TABLE oauth_consent (
     updated_at INTEGER
   , consent_given INTEGER DEFAULT 1, redirect_uri TEXT, requested_scopes TEXT, state TEXT, nonce TEXT, response_type TEXT, status TEXT, request_meta TEXT, expires_at TEXT);
 
+CREATE TABLE oauth_workspace_grant (
+    id TEXT PRIMARY KEY,
+    client_id TEXT NOT NULL REFERENCES oauth_client(client_id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+    access_mode TEXT NOT NULL DEFAULT 'all',
+    workspace_ids TEXT NOT NULL DEFAULT '[]',
+    created_workspace_ids TEXT NOT NULL DEFAULT '[]',
+    can_create_workspaces INTEGER NOT NULL DEFAULT 1,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+
+CREATE UNIQUE INDEX oauthWorkspaceGrant_clientId_userId_uidx
+  ON oauth_workspace_grant (client_id, user_id);
+CREATE INDEX oauthWorkspaceGrant_userId_idx ON oauth_workspace_grant (user_id);
+
 CREATE TABLE oauth_refresh_token (
     id TEXT PRIMARY KEY,
     token TEXT NOT NULL UNIQUE,

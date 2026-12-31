@@ -1429,7 +1429,13 @@ export async function deleteInboxConversation(
 
 export async function listInboxConversations(
   userId: string,
-  options: { limit?: number; authAgentId?: string | null; harnessId?: string | null } = {},
+  options: {
+    limit?: number
+    authAgentId?: string | null
+    harnessId?: string | null
+    allowedWorkspaceIds?: ReadonlySet<string> | null
+    allowPersonal?: boolean
+  } = {},
 ): Promise<InboxConversation[]> {
   await ensureInboxSchema()
   const limit = clampLimit(options.limit, MAX_CONVERSATIONS)
@@ -1438,7 +1444,11 @@ export async function listInboxConversations(
     allowedPrincipals.push(options.authAgentId)
   }
   const agentContext = Boolean(options.authAgentId || options.harnessId)
-  const workspaceIds = agentContext ? [] : await accessibleWorkspaceIds(userId)
+  const accessibleWsIds = agentContext ? [] : await accessibleWorkspaceIds(userId)
+  const workspaceIds = options.allowedWorkspaceIds
+    ? accessibleWsIds.filter((id) => options.allowedWorkspaceIds!.has(id))
+    : accessibleWsIds
+  const allowPersonal = options.allowPersonal !== false
   const memberRows = await db
     .select({ conversationId: conversationMembers.conversationId })
     .from(conversationMembers)
@@ -1450,9 +1460,14 @@ export async function listInboxConversations(
     nonWorkspaceAccess.push(inArray(conversations.id, memberConversationIds))
   }
   nonWorkspaceAccess.push(inArray(conversations.creatorId, allowedPrincipals))
-  const clauses: SQL[] = [
-    and(ne(conversations.inboxType, 'workspace'), or(...nonWorkspaceAccess))!,
-  ]
+  const clauses: SQL[] = []
+  if (allowPersonal) {
+    const nonWorkspaceClause = and(
+      ne(conversations.inboxType, 'workspace'),
+      or(...nonWorkspaceAccess),
+    )
+    if (nonWorkspaceClause) clauses.push(nonWorkspaceClause)
+  }
   if (workspaceIds.length > 0) {
     clauses.push(
       and(
@@ -1461,6 +1476,7 @@ export async function listInboxConversations(
       )!,
     )
   }
+  if (clauses.length === 0) return []
   const rows = await db
     .select()
     .from(conversations)
@@ -2388,6 +2404,15 @@ async function loadThreadContext(
   ).at(0)
   if (!message) throw new InboxError(404, 'Thread target message not found')
   return { thread, message }
+}
+
+export async function resolveInboxMessageConversationId(messageId: string): Promise<string> {
+  await ensureInboxSchema()
+  const message = (
+    await db.select().from(messages).where(eq(messages.id, messageId)).limit(1)
+  ).at(0)
+  if (!message) throw new InboxError(404, 'Message not found')
+  return message.conversationId
 }
 
 export async function getInboxThread(
