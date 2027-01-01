@@ -70,6 +70,7 @@ import type { McpClient } from '../server/mcp-clients'
 import { listMcpClients, revokeMcpClient } from '../server/mcp-clients'
 import { SecuritySettings } from '../components/settings/SecuritySettings'
 import { ProfileSidebar } from '../components/settings/ProfileSidebar'
+import { AvatarSidebar } from '../components/settings/AvatarSidebar'
 import { WorkspaceSettings } from '../components/settings/WorkspaceSettings'
 import { SecurityManagerPanel } from '../components/settings/SecurityManagerPanel'
 import { AuditLogPanel } from '../components/settings/AuditLogPanel'
@@ -484,6 +485,7 @@ function SettingsPage() {
   const openChoice = useSidebarChoice()
   const [theme, setTheme] = useThemeChoice()
   const [editingProfile, setEditingProfile] = useState(false)
+  const [editingAvatar, setEditingAvatar] = useState(false)
   const activeTab: SettingsTab = tab ?? 'general'
   const [origin, setOrigin] = useState('')
   const [copiedReferral, setCopiedReferral] = useState(false)
@@ -790,15 +792,23 @@ function SettingsPage() {
                   <div className="flex flex-col gap-5">
                     <div className="flex flex-col items-start justify-between gap-5 sm:flex-row sm:items-start">
                       <div className="flex min-w-0 flex-1 items-center gap-4">
-                        <IdentityAvatar
-                          src={user.image}
-                          userId={user.id}
-                          displayName={profile?.displayName ?? user.name}
-                          username={user.username}
-                          email={user.email}
-                          size={68}
-                          borderRadius={22}
-                        />
+                        <button
+                          type="button"
+                          onClick={() => setEditingAvatar(true)}
+                          aria-label="Change profile picture"
+                          title="Change profile picture"
+                          className="shrink-0 cursor-pointer rounded-[22px] transition-shadow hover:ring-2 hover:ring-[var(--ob-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ob-primary)]"
+                        >
+                          <IdentityAvatar
+                            src={user.image}
+                            userId={user.id}
+                            displayName={profile?.displayName ?? user.name}
+                            username={user.username}
+                            email={user.email}
+                            size={68}
+                            borderRadius={22}
+                          />
+                        </button>
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
                             <h2 className="m-0 truncate text-xl font-black text-[var(--ob-text-strong)] [font-family:var(--font-display)]">
@@ -1253,6 +1263,21 @@ function SettingsPage() {
           )}
         </div>
       </div>
+      {user && (
+        <AvatarSidebar
+          open={editingAvatar}
+          onClose={() => setEditingAvatar(false)}
+          user={user}
+          profile={profile}
+          onProfileUpdated={(next) => {
+            setSettingsData((previous) => {
+              const updated = { ...previous, profile: next }
+              void writeCache(settingsCacheKey(user.id), [updated])
+              return updated
+            })
+          }}
+        />
+      )}
       {user && (
         <ProfileSidebar
           open={editingProfile}

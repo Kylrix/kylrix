@@ -1,4 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
+import type { AvatarStyle } from '../lib/avatar-style'
+import { sanitizeAvatarStyle } from '../lib/avatar-style'
 import { sanitizeProfileBanner } from '../lib/profile-banner'
 import type { ProfileBannerStyle } from '../lib/profile-banner'
 import type { FeedItem } from '../lib/feed'
@@ -27,6 +29,8 @@ export type ProfileDetails = {
   bio: string | null
   website: string | null
   banner: ProfileBannerStyle | null
+  avatarStyle?: AvatarStyle | null
+  providerAvatarUrl?: string | null
 }
 
 export const getMyProfileDetails = createServerFn({ method: 'GET' }).handler(
@@ -49,11 +53,14 @@ export const updateProfileDetails = createServerFn({ method: 'POST' })
       bio?: string
       website?: string
       banner?: unknown
+      avatarStyle?: unknown
     }) => ({
       displayName: typeof input.displayName === 'string' ? input.displayName : undefined,
       bio: typeof input.bio === 'string' ? input.bio : undefined,
       website: typeof input.website === 'string' ? input.website : undefined,
       banner: input.banner === undefined ? undefined : sanitizeProfileBanner(input.banner),
+      avatarStyle:
+        input.avatarStyle === undefined ? undefined : sanitizeAvatarStyle(input.avatarStyle),
     }),
   )
   .handler(({ data }) => updateProfileDetailsForRequest(data))

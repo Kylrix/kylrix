@@ -1,6 +1,8 @@
 import type { ContributorOverview } from '../../server/contributors'
 import type { ProfileDetails, PublicProfile } from '../../server/profiles'
 import { updateProfileDetails } from '../../server/profiles'
+import type { AvatarStyle } from '../avatar-style'
+import { sanitizeAvatarStyle } from '../avatar-style'
 import type { ProfileBannerStyle } from '../profile-banner'
 import { sanitizeProfileBanner } from '../profile-banner'
 import {
@@ -15,6 +17,7 @@ export type LocalProfilePatch = {
   bio?: string
   website?: string
   banner?: ProfileBannerStyle | null
+  avatarStyle?: AvatarStyle | null
 }
 
 type CachedOwnProfile = ProfileDetails & {
@@ -64,6 +67,7 @@ export function profileOwnContributorCacheKey(userId: string): string {
 
 function applyPatchToDetails(base: ProfileDetails, patch: LocalProfilePatch): ProfileDetails {
   return {
+    ...base,
     displayName:
       patch.displayName !== undefined
         ? patch.displayName.trim().slice(0, 120) || null
@@ -72,6 +76,10 @@ function applyPatchToDetails(base: ProfileDetails, patch: LocalProfilePatch): Pr
     website:
       patch.website !== undefined ? patch.website.trim().slice(0, 300) || null : base.website,
     banner: patch.banner !== undefined ? sanitizeProfileBanner(patch.banner) : base.banner,
+    avatarStyle:
+      patch.avatarStyle !== undefined
+        ? sanitizeAvatarStyle(patch.avatarStyle)
+        : base.avatarStyle,
   }
 }
 
@@ -127,6 +135,8 @@ export function readCachedOwnProfileSync(userId: string): ProfileDetails | null 
     bio: cached.bio,
     website: cached.website,
     banner: cached.banner,
+    avatarStyle: cached.avatarStyle,
+    providerAvatarUrl: cached.providerAvatarUrl,
   }
   return pending ? applyPatchToDetails(details, pending.patch) : details
 }

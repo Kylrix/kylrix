@@ -1,6 +1,8 @@
 import { eq, inArray } from 'drizzle-orm'
+import type { AvatarStyle } from '../lib/avatar-style'
+import { initialsAvatarDataUri, sanitizeAvatarStyle } from '../lib/avatar-style'
 import { db } from './db/client'
-import { account, user } from './db/schema'
+import { account, profiles, user } from './db/schema'
 
 type AvatarAccountRow = {
   userId: string
@@ -184,7 +186,29 @@ async function resolveAvatarForAccounts(rows: AvatarAccountRow[]): Promise<strin
   return null
 }
 
-export async function resolveUserAvatars(
+type AvatarIdentityRow = {
+  id: string
+  name: string
+  username: string | null
+  displayName: string | null
+  profileUsername: string | null
+  metadata: string | null
+}
+
+export function avatarStyleFromMetadata(raw: string | null): AvatarStyle | null {
+  if (!raw) return null
+  try {
+    const value: unknown = JSON.parse(raw)
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+      return sanitizeAvatarStyle((value as Record<string, unknown>).avatarStyle)
+    }
+  } catch {
+    // ignore malformed metadata
+  }
+  return null
+}
+
+export async function resolveProviderAvatars(
   userIds: Array<string | null | undefined>,
 ): Promise<Map<string, string | null>> {
   const unique = Array.from(
@@ -250,10 +274,77 @@ export async function resolveUserAvatars(
   return resolved
 }
 
+export async function resolveUserAvatars(
+  userIds: Array<string | null | undefined>,
+): Promise<Map<string, string | null>> {
+  const unique = Array.from(
+    new Set(
+      userIds.filter(
+        (id): id is string => typeof id === 'string' && id.trim().length > 0,
+      ),
+    ),
+  )
+  const resolved = new Map<string, string | null>()
+  if (unique.length === 0) return resolved
+
+  const providerAvatars = await resolveProviderAvatars(unique)
+  const identities = new Map<string, AvatarIdentityRow>()
+  for (let index = 0; index < unique.length; index += QUERY_CHUNK_SIZE) {
+    const chunk = unique.slice(index, index + QUERY_CHUNK_SIZE)
+    try {
+      const rows = await db
+        .select({
+          id: user.id,
+          name: user.name,
+          username: user.username,
+          displayName: profiles.displayName,
+          profileUsername: profiles.username,
+          metadata: profiles.metadata,
+        })
+        .from(user)
+        .leftJoin(profiles, eq(profiles.userId, user.id))
+        .where(inArray(user.id, chunk))
+      for (const row of rows) identities.set(row.id, row)
+    } catch (error) {
+      console.warn(
+        '[avatars] Failed to load avatar preferences:',
+        error instanceof Error ? error.message : error,
+      )
+    }
+  }
+
+  for (const userId of unique) {
+    const identity = identities.get(userId)
+    const style = avatarStyleFromMetadata(identity?.metadata ?? null) ?? 'provider'
+    if (style === 'initials') {
+      resolved.set(
+        userId,
+        initialsAvatarDataUri(
+          identity?.displayName || identity?.name,
+          identity?.profileUsername || identity?.username,
+        ),
+      )
+    } else if (style === 'identicon') {
+      resolved.set(userId, null)
+    } else {
+      resolved.set(userId, providerAvatars.get(userId) ?? null)
+    }
+  }
+  return resolved
+}
+
 export async function resolveUserAvatar(userId: string | null | undefined): Promise<string | null> {
   if (!userId || !userId.trim()) return null
   const resolved = await resolveUserAvatars([userId])
   return resolved.get(userId) as string | null
+}
+
+export async function resolveProviderAvatar(
+  userId: string | null | undefined,
+): Promise<string | null> {
+  if (!userId || !userId.trim()) return null
+  const resolved = await resolveProviderAvatars([userId])
+  return resolved.get(userId) ?? null
 }
 
 export async function syncUserImageForUser(userId: string): Promise<string | null> {

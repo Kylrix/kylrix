@@ -1,8 +1,10 @@
 import { ulid } from '@kylrix/protocol'
 import { getRequestHeaders } from '@tanstack/react-start/server'
 import { eq } from 'drizzle-orm'
+import type { AvatarStyle } from '../lib/avatar-style'
+import { sanitizeAvatarStyle } from '../lib/avatar-style'
 import { auth } from './auth'
-import { resolveUserAvatar } from './avatars'
+import { avatarStyleFromMetadata, resolveProviderAvatar, resolveUserAvatar, syncUserImageForUser } from './avatars'
 import { db } from './db/client'
 import { profiles, user } from './db/schema'
 import { listPublishedFeedForUser } from './feed.server'
@@ -260,6 +262,7 @@ export async function updateProfileForUser(
     bio?: string
     website?: string
     banner?: ProfileBannerStyle | null
+    avatarStyle?: AvatarStyle | null
   },
 ): Promise<void> {
   await ensureProfileForUser(userId)
@@ -270,7 +273,7 @@ export async function updateProfileForUser(
   }
   if (patch.bio !== undefined) next.bio = patch.bio.trim().slice(0, 500) || null
   if (patch.website !== undefined) next.website = sanitizeProfileWebsite(patch.website)
-  if (patch.banner !== undefined) {
+  if (patch.banner !== undefined || patch.avatarStyle !== undefined) {
     const existing = (
       await db
         .select({ metadata: profiles.metadata })
@@ -279,12 +282,20 @@ export async function updateProfileForUser(
         .limit(1)
     ).at(0)
     const metadata = parseMetadataRecord(existing?.metadata ?? null)
-    const banner = sanitizeProfileBanner(patch.banner)
-    if (banner) metadata.banner = banner
-    else delete metadata.banner
+    if (patch.banner !== undefined) {
+      const banner = sanitizeProfileBanner(patch.banner)
+      if (banner) metadata.banner = banner
+      else delete metadata.banner
+    }
+    if (patch.avatarStyle !== undefined) {
+      const style = sanitizeAvatarStyle(patch.avatarStyle)
+      if (style && style !== 'provider') metadata.avatarStyle = style
+      else delete metadata.avatarStyle
+    }
     next.metadata = Object.keys(metadata).length > 0 ? JSON.stringify(metadata) : null
   }
   await db.update(profiles).set(next).where(eq(profiles.userId, userId))
+  if (patch.avatarStyle !== undefined) await syncUserImageForUser(userId)
 }
 
 async function loadProfileDetails(userId: string): Promise<ProfileDetails | null> {
@@ -306,6 +317,8 @@ async function loadProfileDetails(userId: string): Promise<ProfileDetails | null
     bio: row.bio,
     website: row.website ? sanitizeProfileWebsite(row.website) : null,
     banner: bannerFromMetadata(row.metadata),
+    avatarStyle: avatarStyleFromMetadata(row.metadata),
+    providerAvatarUrl: await resolveProviderAvatar(userId),
   }
 }
 
@@ -370,6 +383,7 @@ export async function updateProfileDetailsForRequest(data: {
   bio?: string
   website?: string
   banner?: ProfileBannerStyle | null
+  avatarStyle?: AvatarStyle | null
 }): Promise<{ ok: true }> {
   const session = await auth.api.getSession({ headers: getRequestHeaders() })
   if (!session) throw new Error('Sign in to edit your profile')
