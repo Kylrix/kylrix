@@ -1,12 +1,17 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { ogImageUrl, pageHead, plainExcerpt } from '../lib/site-meta'
 import type { FormEvent } from 'react'
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, redirect } from '@tanstack/react-router'
 import { ArrowLeft, BarChart3, CheckCircle2, FileSpreadsheet, Pencil, RotateCcw } from 'lucide-react'
 import { SharedPageShell, SharedUnavailable } from '../components/share/SharedPageShell'
 import { SharedWorkspaceBar } from '../components/share/SharedWorkspaceBar'
 import type { FormField, PollResults, PublicFormSubmission } from '../server/forms'
-import { getPublicForm, getPublicFormSubmission, submitFormResponse } from '../server/forms'
+import {
+  getFormDetail,
+  getPublicForm,
+  getPublicFormSubmission,
+  submitFormResponse,
+} from '../server/forms'
 import { listObjectComments } from '../server/comments'
 import type { NoteComment } from '../server/comments'
 import { getCurrentSession } from '../server/session'
@@ -26,6 +31,11 @@ const ObjectComments = lazy(() =>
 
 export const Route = createFileRoute('/form/$id')({
   loader: async ({ params }) => {
+    const user = await getCurrentSession().catch(() => null)
+    if (user) {
+      const ownForm = await getFormDetail({ data: { id: params.id } }).catch(() => null)
+      if (ownForm) throw redirect({ to: '/forms/$id', params: { id: params.id } })
+    }
     const form = await getPublicForm({ data: { id: params.id } }).catch(() => null)
     return { form }
   },

@@ -16,6 +16,7 @@ import { emitFlowEvent } from './flow-runtime'
 import { ensureFeedSchema } from './db/migrate-feed'
 import { syncPublishedObjectToFeed } from './feed.server'
 import { broadcastRealtimeEvent } from './realtime'
+import { userHasResourceAccess } from './access.server'
 import { conflictResult, isStaleExpected, parseExpectedUpdatedAt } from './sync-guard'
 import type { SyncMutationResult } from './sync-guard'
 
@@ -52,7 +53,7 @@ function parseTags(raw: string | null): string[] {
 
 async function canModifyIdea(
   userId: string,
-  existing: { userId: string; isEncrypted: boolean | null; workspaceId: string | null },
+  existing: { id: string; userId: string; isEncrypted: boolean | null; workspaceId: string | null },
 ): Promise<boolean> {
   if (existing.workspaceId) {
     return (
@@ -60,15 +61,19 @@ async function canModifyIdea(
       (!existing.isEncrypted || (await canUseWorkspaceKeychain(userId, existing.workspaceId)))
     )
   }
-  return (
-    existing.userId === userId ||
-    (await canAccessPersonalWorkspaceEntity(
+  if (existing.userId === userId) return true
+  if (
+    await canAccessPersonalWorkspaceEntity(
       userId,
       existing.userId,
       'write',
       Boolean(existing.isEncrypted),
-    ))
-  )
+    )
+  ) {
+    return true
+  }
+  if (existing.isEncrypted) return false
+  return userHasResourceAccess(userId, 'note', existing.id, 'write')
 }
 
 async function currentUserId(): Promise<string | null> {
@@ -218,7 +223,9 @@ export const __serverFn_createIdea_handler = async ({ data }: { data: ReturnType
     const existing = existingRows.at(0)
 
     if (existing && existing.userId !== userId) {
-      throw new Error('Idea not found')
+      if (!(await userHasResourceAccess(userId, 'note', data.id!, 'write'))) {
+        throw new Error('Idea not found')
+      }
     }
     if (
       existing?.workspaceId &&
@@ -389,14 +396,47 @@ export const __serverFn_getIdea_handler = async ({ data }: { data: ReturnType<ty
       .where(and(eq(ideas.id, data.id), scope, eq(ideas.isTrashed, false)))
       .limit(1)
 
-    const row = rows.at(0)
-    if (!row) return null
-    if (row.workspaceId) {
-      if (!wsIds.includes(row.workspaceId)) return null
-      if (row.isEncrypted && !keychainIds.has(row.workspaceId)) return null
-    } else if (row.userId !== userId) {
-      if (!personalReadOwnerIds.includes(row.userId)) return null
-      if (row.isEncrypted && !keychainIds.has(row.userId)) return null
+    let row = rows.at(0)
+    if (row) {
+      if (row.workspaceId) {
+        if (!wsIds.includes(row.workspaceId)) return null
+        if (row.isEncrypted && !keychainIds.has(row.workspaceId)) return null
+      } else if (row.userId !== userId) {
+        if (!personalReadOwnerIds.includes(row.userId)) return null
+        if (row.isEncrypted && !keychainIds.has(row.userId)) return null
+      }
+    } else {
+      if (!(await userHasResourceAccess(userId, 'note', data.id))) return null
+      const sharedRows = await db
+        .select({
+          id: ideas.id,
+          userId: ideas.userId,
+          title: ideas.title,
+          content: ideas.content,
+          summary: ideas.summary,
+          tags: ideas.tags,
+          isPinned: ideas.isPinned,
+          isPublished: ideas.isPublished,
+          isPublic: ideas.isPublic,
+          isGuest: ideas.isGuest,
+          isArticle: ideas.isArticle,
+          isLocked: ideas.isLocked,
+          isEncrypted: ideas.isEncrypted,
+          workspaceId: ideas.workspaceId,
+          createdAt: ideas.createdAt,
+          updatedAt: ideas.updatedAt,
+        })
+        .from(ideas)
+        .where(and(eq(ideas.id, data.id), eq(ideas.isTrashed, false)))
+        .limit(1)
+      row = sharedRows.at(0)
+      if (!row) return null
+      if (
+        row.isEncrypted &&
+        !(await canUseWorkspaceKeychain(userId, row.workspaceId ?? row.userId))
+      ) {
+        return null
+      }
     }
 
     return {
@@ -456,6 +496,7 @@ export const __serverFn_updateIdea_handler = async ({ data }: { data: ReturnType
 
     const rows = await db
       .select({
+        id: ideas.id,
         userId: ideas.userId,
         isEncrypted: ideas.isEncrypted,
         isLocked: ideas.isLocked,
@@ -554,6 +595,7 @@ export const __serverFn_deleteIdea_handler = async ({ data }: { data: ReturnType
 
     const rows = await db
       .select({
+        id: ideas.id,
         userId: ideas.userId,
         workspaceId: ideas.workspaceId,
         title: ideas.title,

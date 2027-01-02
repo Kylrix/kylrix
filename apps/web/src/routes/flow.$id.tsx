@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ogImageUrl, pageHead, plainExcerpt } from '../lib/site-meta'
-import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
+import { createFileRoute, Link, redirect, useRouter } from '@tanstack/react-router'
 import {
   ArrowLeft,
   Check,
@@ -14,16 +14,18 @@ import { useLoginDrawer } from '../components/auth/LoginDrawerProvider'
 import { ObjectComments } from '../components/comments/ObjectComments'
 import { SharedPageShell, SharedUnavailable } from '../components/share/SharedPageShell'
 import { listObjectComments } from '../server/comments'
-import { getPublicFlow, installFlow } from '../server/flows'
+import { getFlow, getPublicFlow, installFlow } from '../server/flows'
 import { getCurrentSession } from '../server/session'
 import { MarkdownContent } from '../components/markdown/MarkdownContent'
 
 export const Route = createFileRoute('/flow/$id')({
   loader: async ({ params }) => {
-    const [user, flow] = await Promise.all([
-      getCurrentSession().catch(() => null),
-      getPublicFlow({ data: { id: params.id } }).catch(() => null),
-    ])
+    const user = await getCurrentSession().catch(() => null)
+    if (user) {
+      const ownFlow = await getFlow({ data: { id: params.id } }).catch(() => null)
+      if (ownFlow) throw redirect({ to: '/flows/$id', params: { id: params.id } })
+    }
+    const flow = await getPublicFlow({ data: { id: params.id } }).catch(() => null)
     const comments = flow
       ? await listObjectComments({ data: { targetType: 'flow', targetId: flow.id } }).catch(() => [])
       : []

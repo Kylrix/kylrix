@@ -475,6 +475,25 @@ export async function resolveUserResourceAccess(
   return makeDecision(permission, false, loaded)
 }
 
+/**
+ * Check whether a signed-in human can read or write a resource as its owner,
+ * a workspace collaborator, or an object-level collaborator.
+ */
+export async function userHasResourceAccess(
+  userId: string | null | undefined,
+  resourceType: string,
+  resourceId: string,
+  need: 'read' | 'write' = 'read',
+): Promise<boolean> {
+  if (!userId || !resourceId) return false
+  try {
+    const decision = await resolveUserResourceAccess(userId, resourceType, resourceId)
+    return need === 'write' ? decision.canWrite : decision.canRead
+  } catch {
+    return false
+  }
+}
+
 function grantResources(grant: TokenGrantView): TokenGrantResource[] {
   if (grant.resources.length) return grant.resources
   return [{ resourceType: grant.resourceType, resourceId: grant.resourceId }]

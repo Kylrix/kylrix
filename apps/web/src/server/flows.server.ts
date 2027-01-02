@@ -16,6 +16,7 @@ import { conflictResult, isStaleExpected, parseExpectedUpdatedAt } from './sync-
 import type { SyncMutationResult } from './sync-guard'
 import { assertProFeature, resolveUserPlanContext } from './billing/entitlements'
 import { canWriteToWorkspace, getWorkspaceCapabilities } from './workspaces.server'
+import { userHasResourceAccess } from './access.server'
 import {
   getFlowAction,
   getFlowTrigger,
@@ -284,6 +285,18 @@ function parseTriggers(raw: string | null): FlowStep[] {
   return parseFlowEntries(raw, 'trigger')
 }
 
+async function canAccessFlowAsCollaborator(
+  userId: string,
+  row: { id: string; workflowId: string | null },
+  need: 'read' | 'write',
+): Promise<boolean> {
+  const candidates = [row.workflowId, row.id].filter((value): value is string => Boolean(value))
+  for (const candidate of candidates) {
+    if (await userHasResourceAccess(userId, 'flow', candidate, need)) return true
+  }
+  return false
+}
+
 async function loadFlowRow(id: string, userId: string) {
   const rows = await db
     .select()
@@ -366,8 +379,11 @@ export const getFlow = createServerFn({ method: 'GET' }).validator(__serverFn_ge
 
 export async function getFlowForUser(userId: string, id: string): Promise<FlowDetail | null> {
   const row = await loadFlowRow(id, userId)
-  if (!row) return null
-  return toFlowDetail(row, true)
+  if (row) return toFlowDetail(row, true)
+  const shared = await loadAnyFlowRow(id)
+  if (!shared) return null
+  if (!(await canAccessFlowAsCollaborator(userId, shared, 'read'))) return null
+  return toFlowDetail(shared, shared.ownerId === userId)
 }
 
 export async function getFlowById(
@@ -494,6 +510,8 @@ export const __serverFn_createFlow_handler = async ({ data }: { data: ReturnType
     const existingRows = data.id
       ? await db
           .select({
+            id: workflows.id,
+            workflowId: workflows.workflowId,
             ownerId: workflows.ownerId,
             metadata: workflows.metadata,
             isTrash: workflows.isTrash,
@@ -506,7 +524,9 @@ export const __serverFn_createFlow_handler = async ({ data }: { data: ReturnType
       : []
     const existing = existingRows.at(0)
     if (existing && existing.ownerId !== userId) {
-      throw new Error('Flow not found')
+      if (!(await canAccessFlowAsCollaborator(userId, existing, 'write'))) {
+        throw new Error('Flow not found')
+      }
     }
     if (existing?.isTrash) {
       return conflictResult(data.id as string, 'trashed', existing.updatedAt ?? existing.deletedAt)
@@ -653,7 +673,13 @@ export async function updateFlowForUser(
   patch: FlowPatch,
   expectedUpdatedAt?: string | null,
 ): Promise<SyncMutationResult> {
-  const row = await loadFlowRow(id, userId)
+  let row = await loadFlowRow(id, userId)
+  if (!row) {
+    const shared = await loadAnyFlowRow(id)
+    if (shared && (await canAccessFlowAsCollaborator(userId, shared, 'write'))) {
+      row = shared
+    }
+  }
   if (!row) {
     const state = await loadFlowTrashState(userId, id)
     if (state && (state.isTrash || state.deletedAt)) {

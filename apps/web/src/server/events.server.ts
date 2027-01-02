@@ -15,6 +15,7 @@ import { isReminderEnabled, syncEventReminder, setEventReminderEnabled as applyE
 import { emitFlowEvent } from './flow-runtime'
 import { ensureFeedSchema } from './db/migrate-feed'
 import { broadcastRealtimeEvent } from './realtime'
+import { userHasResourceAccess } from './access.server'
 import { conflictResult, isStaleExpected, parseExpectedUpdatedAt } from './sync-guard'
 import type { SyncMutationResult } from './sync-guard'
 
@@ -76,7 +77,8 @@ async function canEditEvent(userId: string, eventId: string): Promise<boolean> {
   const event = rows.at(0)
   if (!event) return false
   if (event.workspaceId) return canWriteToWorkspace(userId, event.workspaceId)
-  return canAccessPersonalWorkspaceEntity(userId, event.creatorId, 'write')
+  if (await canAccessPersonalWorkspaceEntity(userId, event.creatorId, 'write')) return true
+  return userHasResourceAccess(userId, 'event', eventId, 'write')
 }
 
 async function eventReadScope(userId: string) {
@@ -227,7 +229,9 @@ export const __serverFn_createEvent_handler = async ({ data }: { data: ReturnTyp
       : []
     const existing = existingRows.at(0)
     if (existing && existing.creatorId !== userId) {
-      throw new Error('Event not found')
+      if (!(await userHasResourceAccess(userId, 'event', data.id!, 'write'))) {
+        throw new Error('Event not found')
+      }
     }
     if (
       existing?.workspaceId &&
@@ -491,12 +495,46 @@ export const __serverFn_getEvent_handler = async ({ data }: { data: ReturnType<t
       )
       .limit(1)
 
-    const row = rows.at(0)
-    if (!row) return null
-    if (row.workspaceId) {
-      if (!wsIds.includes(row.workspaceId)) return null
-    } else if (row.creatorId !== userId && !personalOwners.includes(row.creatorId)) {
-      return null
+    let row = rows.at(0)
+    if (row) {
+      if (row.workspaceId) {
+        if (!wsIds.includes(row.workspaceId)) return null
+      } else if (row.creatorId !== userId && !personalOwners.includes(row.creatorId)) {
+        return null
+      }
+    } else {
+      if (!(await userHasResourceAccess(userId, 'event', data.id))) return null
+      const sharedRows = await db
+        .select({
+          id: events.id,
+          creatorId: events.creatorId,
+          title: events.title,
+          description: events.description,
+          startTime: events.startTime,
+          endTime: events.endTime,
+          location: events.location,
+          meetingUrl: events.meetingUrl,
+          isAllDay: events.isAllDay,
+          isPublic: events.isPublic,
+          isGuest: events.isGuest,
+          isPublished: events.isPublished,
+          workspaceId: events.workspaceId,
+          status: events.status,
+          metadata: events.metadata,
+          createdAt: events.createdAt,
+          updatedAt: events.updatedAt,
+        })
+        .from(events)
+        .where(
+          and(
+            eq(events.id, data.id),
+            eq(events.isDeleted, false),
+            eq(events.isTrash, false),
+          ),
+        )
+        .limit(1)
+      row = sharedRows.at(0)
+      if (!row) return null
     }
 
     return {

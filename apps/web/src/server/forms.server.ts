@@ -18,6 +18,7 @@ import {
 import { emitFlowEvent } from './flow-runtime'
 import { syncPublishedObjectToFeed } from './feed.server'
 import { broadcastRealtimeEvent } from './realtime'
+import { userHasResourceAccess } from './access.server'
 import { conflictResult, isStaleExpected, parseExpectedUpdatedAt } from './sync-guard'
 import type { SyncMutationResult } from './sync-guard'
 import { isFormEffectivelyClosed, normalizeFormClosesAt } from '../lib/form-closure'
@@ -169,7 +170,8 @@ async function canEditForm(userId: string, formId: string): Promise<boolean> {
   const form = rows.at(0)
   if (!form) return false
   if (form.workspaceId) return canWriteToWorkspace(userId, form.workspaceId)
-  return canAccessPersonalWorkspaceEntity(userId, form.userId, 'write')
+  if (await canAccessPersonalWorkspaceEntity(userId, form.userId, 'write')) return true
+  return userHasResourceAccess(userId, 'form', formId, 'write')
 }
 
 async function formReadScope(userId: string) {
@@ -378,7 +380,9 @@ export const __serverFn_createForm_handler = async ({ data }: { data: ReturnType
       : []
     const existing = existingRows.at(0)
     if (existing && existing.userId !== userId) {
-      throw new Error('Form not found')
+      if (!(await userHasResourceAccess(userId, 'form', data.id!, 'write'))) {
+        throw new Error('Form not found')
+      }
     }
     if (
       existing?.workspaceId &&
@@ -620,9 +624,19 @@ export const __serverFn_getFormDetail_handler = async ({ data }: { data: ReturnT
       .from(forms)
       .where(and(eq(forms.id, data.id), scope, eq(forms.isTrash, false)))
       .limit(1)
-    const row = rows.at(0)
-    if (!row) return null
-    if (!(await formRowReadable(userId, row))) return null
+    let row = rows.at(0)
+    if (row) {
+      if (!(await formRowReadable(userId, row))) return null
+    } else {
+      if (!(await userHasResourceAccess(userId, 'form', data.id))) return null
+      const sharedRows = await db
+        .select()
+        .from(forms)
+        .where(and(eq(forms.id, data.id), eq(forms.isTrash, false)))
+        .limit(1)
+      row = sharedRows.at(0)
+      if (!row) return null
+    }
 
     const [{ total }] = await db
       .select({ total: count() })

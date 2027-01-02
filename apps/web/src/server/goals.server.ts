@@ -17,6 +17,7 @@ import { emitFlowEvent } from './flow-runtime'
 import { ensureFeedSchema } from './db/migrate-feed'
 import { syncPublishedObjectToFeed } from './feed.server'
 import { broadcastRealtimeEvent } from './realtime'
+import { userHasResourceAccess } from './access.server'
 import { conflictResult, isStaleExpected, parseExpectedUpdatedAt } from './sync-guard'
 import type { SyncMutationResult } from './sync-guard'
 import {
@@ -230,7 +231,9 @@ export const __serverFn_createGoal_handler = async ({ data }: { data: ReturnType
       : []
     const existing = existingRows.at(0)
     if (existing && existing.userId !== userId) {
-      throw new Error('Goal not found')
+      if (!(await userHasResourceAccess(userId, 'goal', data.id!, 'write'))) {
+        throw new Error('Goal not found')
+      }
     }
     if (
       existing?.workspaceId &&
@@ -385,14 +388,20 @@ export const createGoal = createServerFn({ method: 'POST' }).validator(__serverF
 
 async function canMutateGoal(
   userId: string,
-  row: { userId: string; workspaceId: string | null; isEncrypted: boolean | null },
+  row: { id: string; userId: string; workspaceId: string | null; isEncrypted: boolean | null },
 ): Promise<boolean> {
   if (row.workspaceId) {
     if (!(await canWriteToWorkspace(userId, row.workspaceId))) return false
     return !row.isEncrypted || canUseWorkspaceKeychain(userId, row.workspaceId)
   }
   if (row.userId === userId) return true
-  return canAccessPersonalWorkspaceEntity(userId, row.userId, 'write', Boolean(row.isEncrypted))
+  if (
+    await canAccessPersonalWorkspaceEntity(userId, row.userId, 'write', Boolean(row.isEncrypted))
+  ) {
+    return true
+  }
+  if (row.isEncrypted) return false
+  return userHasResourceAccess(userId, 'goal', row.id, 'write')
 }
 
 export const __serverFn_updateGoalStatus_validator = (input: { id: string; status: string; expectedUpdatedAt?: string | null }) => ({
@@ -407,6 +416,7 @@ export const __serverFn_updateGoalStatus_handler = async ({ data }: { data: Retu
 
     const rows = await db
       .select({
+        id: goals.id,
         userId: goals.userId,
         workspaceId: goals.workspaceId,
         isEncrypted: goals.isEncrypted,
@@ -480,6 +490,7 @@ export const __serverFn_deleteGoal_handler = async ({ data }: { data: ReturnType
 
     const rows = await db
       .select({
+        id: goals.id,
         userId: goals.userId,
         workspaceId: goals.workspaceId,
         isEncrypted: goals.isEncrypted,
@@ -589,14 +600,47 @@ export const __serverFn_getGoal_handler = async ({ data }: { data: ReturnType<ty
       .where(and(eq(goals.id, data.id), scope, eq(goals.isTrashed, false)))
       .limit(1)
 
-    const row = rows.at(0)
-    if (!row) return null
-    if (row.workspaceId) {
-      if (!wsIds.includes(row.workspaceId)) return null
-      if (row.isEncrypted && !keychainIds.has(row.workspaceId)) return null
-    } else if (row.userId !== userId) {
-      if (!personalReadOwnerIds.includes(row.userId)) return null
-      if (row.isEncrypted && !keychainIds.has(row.userId)) return null
+    let row = rows.at(0)
+    if (row) {
+      if (row.workspaceId) {
+        if (!wsIds.includes(row.workspaceId)) return null
+        if (row.isEncrypted && !keychainIds.has(row.workspaceId)) return null
+      } else if (row.userId !== userId) {
+        if (!personalReadOwnerIds.includes(row.userId)) return null
+        if (row.isEncrypted && !keychainIds.has(row.userId)) return null
+      }
+    } else {
+      if (!(await userHasResourceAccess(userId, 'goal', data.id))) return null
+      const sharedRows = await db
+        .select({
+          id: goals.id,
+          userId: goals.userId,
+          title: goals.title,
+          description: goals.description,
+          status: goals.status,
+          priority: goals.priority,
+          dueDate: goals.dueDate,
+          completedAt: goals.completedAt,
+          workspaceId: goals.workspaceId,
+          tags: goals.tags,
+          metadata: goals.metadata,
+          isEncrypted: goals.isEncrypted,
+          isPublished: goals.isPublished,
+          isGuest: goals.isGuest,
+          createdAt: goals.createdAt,
+          updatedAt: goals.updatedAt,
+        })
+        .from(goals)
+        .where(and(eq(goals.id, data.id), eq(goals.isTrashed, false)))
+        .limit(1)
+      row = sharedRows.at(0)
+      if (!row) return null
+      if (
+        row.isEncrypted &&
+        !(await canUseWorkspaceKeychain(userId, row.workspaceId ?? row.userId))
+      ) {
+        return null
+      }
     }
 
     return {
@@ -663,6 +707,7 @@ export const __serverFn_updateGoal_handler = async ({ data }: { data: ReturnType
 
     const rows = await db
       .select({
+        id: goals.id,
         userId: goals.userId,
         workspaceId: goals.workspaceId,
         isEncrypted: goals.isEncrypted,
@@ -751,6 +796,7 @@ export const __serverFn_setGoalPublic_handler = async ({ data }: { data: ReturnT
 
     const rows = await db
       .select({
+        id: goals.id,
         metadata: goals.metadata,
         userId: goals.userId,
         workspaceId: goals.workspaceId,
@@ -876,6 +922,7 @@ export const __serverFn_setGoalReminderEnabled_handler = async ({ data }: { data
 
     const rows = await db
       .select({
+        id: goals.id,
         userId: goals.userId,
         workspaceId: goals.workspaceId,
         isEncrypted: goals.isEncrypted,

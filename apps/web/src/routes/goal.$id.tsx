@@ -1,4 +1,4 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, redirect } from '@tanstack/react-router'
 import { ogImageUrl, pageHead, plainExcerpt } from '../lib/site-meta'
 import { CalendarClock, Globe, Target } from 'lucide-react'
 import { ObjectComments } from '../components/comments/ObjectComments'
@@ -6,16 +6,18 @@ import { SharedPageShell, SharedUnavailable } from '../components/share/SharedPa
 import { SharedWorkspaceBar } from '../components/share/SharedWorkspaceBar'
 import { formatDateLabel } from '../lib/format'
 import { listObjectComments } from '../server/comments'
-import { getPublicGoal } from '../server/goals'
+import { getGoal, getPublicGoal } from '../server/goals'
 import { getCurrentSession } from '../server/session'
 import { MarkdownContent } from '../components/markdown/MarkdownContent'
 
 export const Route = createFileRoute('/goal/$id')({
   loader: async ({ params }) => {
-    const [user, goal] = await Promise.all([
-      getCurrentSession().catch(() => null),
-      getPublicGoal({ data: { id: params.id } }).catch(() => null),
-    ])
+    const user = await getCurrentSession().catch(() => null)
+    if (user) {
+      const ownGoal = await getGoal({ data: { id: params.id } }).catch(() => null)
+      if (ownGoal) throw redirect({ to: '/goals/$id', params: { id: params.id } })
+    }
+    const goal = await getPublicGoal({ data: { id: params.id } }).catch(() => null)
     const comments = goal
       ? await listObjectComments({ data: { targetType: 'goal', targetId: goal.id } }).catch(() => [])
       : []
